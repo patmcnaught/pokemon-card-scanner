@@ -1,0 +1,23 @@
+# Core server
+fastapi>=0.100.0
+uvicorn[standard]>=0.20.0
+python-multipart
+python-dotenv
+httpx
+pydantic>=2.0.0
+sse-starlette
+aiofiles
+
+# Image processing
+pillow
+
+# Claude Vision API
+anthropic
+
+# Card recognition (GPU)
+torch
+torchvision
+pokemon-card-recognizer
+
+# Scanner control (optional - requires system libsane-dev)
+# python-sane

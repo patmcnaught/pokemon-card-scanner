@@ -1,0 +1,517 @@
+/* Pokemon Card Scanner Styles */
+
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #1a1a2e;
+  --bg-secondary: #16213e;
+  --text: #eee;
+  --text-muted: #888;
+  --accent: #e94560;
+  --accent-hover: #ff6b6b;
+  --success: #4caf50;
+  --warning: #ff9800;
+  --error: #f44336;
+  --border: #333;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.app {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+header {
+  text-align: center;
+  margin-bottom: 30px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 2rem;
+  color: var(--accent);
+}
+
+/* Folder Select */
+.folder-select {
+  max-width: 600px;
+  margin: 60px auto;
+  text-align: center;
+}
+
+.folder-select h2 {
+  margin-bottom: 30px;
+  font-size: 1.8rem;
+}
+
+.folder-select h3 {
+  margin: 0 0 15px;
+  font-size: 1.1rem;
+  color: var(--text-muted);
+}
+
+/* Scanner Section */
+.scanner-section {
+  background: var(--bg-secondary);
+  padding: 25px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+
+.scanner-status {
+  margin: 0 0 15px;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.scanner-status.success {
+  background: rgba(76, 175, 80, 0.15);
+  color: var(--success);
+}
+
+.scanner-status.warning {
+  background: rgba(255, 152, 0, 0.15);
+  color: var(--warning);
+}
+
+.scan-button {
+  width: 100%;
+  padding: 16px 24px;
+  font-size: 1.1rem;
+  background: var(--success);
+  margin-bottom: 10px;
+}
+
+.scan-button:hover:not(:disabled) {
+  background: #66bb6a;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* Divider */
+.divider {
+  display: flex;
+  align-items: center;
+  margin: 25px 0;
+  color: var(--text-muted);
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.divider span {
+  padding: 0 15px;
+  font-size: 0.9rem;
+}
+
+/* Folder Section */
+.folder-section {
+  background: var(--bg-secondary);
+  padding: 25px;
+  border-radius: 12px;
+}
+
+.folder-select form {
+  display: flex;
+  gap: 10px;
+}
+
+.folder-select input {
+  flex: 1;
+  padding: 12px 16px;
+  font-size: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text);
+}
+
+.folder-select input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.folder-select button,
+button {
+  padding: 12px 24px;
+  font-size: 1rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: white;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.secondary {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+}
+
+.error {
+  color: var(--error);
+  margin-top: 10px;
+}
+
+/* Processing View */
+.processing-view {
+  max-width: 600px;
+  margin: 100px auto;
+  text-align: center;
+}
+
+.progress-bar {
+  height: 20px;
+  background: var(--bg-secondary);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 20px 0;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  transition: width 0.3s ease;
+}
+
+.progress-text {
+  font-size: 1.2rem;
+  color: var(--text-muted);
+}
+
+.current-card {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* Review View */
+.review-view {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.review-header h2 {
+  margin: 0;
+}
+
+.stats {
+  display: flex;
+  gap: 15px;
+}
+
+.stat {
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+.stat.matched {
+  background: rgba(76, 175, 80, 0.2);
+  color: var(--success);
+}
+
+.stat.review {
+  background: rgba(255, 152, 0, 0.2);
+  color: var(--warning);
+}
+
+.stat.error {
+  background: rgba(244, 67, 54, 0.2);
+  color: var(--error);
+}
+
+/* Bulk Bar */
+.bulk-bar {
+  display: flex;
+  gap: 20px;
+  padding: 15px;
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.bulk-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bulk-group label {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.bulk-group select,
+select {
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Card Grid */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px;
+}
+
+.card-item {
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  border: 2px solid transparent;
+}
+
+.card-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.card-item.matched {
+  border-color: var(--success);
+}
+
+.card-item.review {
+  border-color: var(--warning);
+}
+
+.card-item.error {
+  border-color: var(--error);
+}
+
+.card-image {
+  aspect-ratio: 5 / 7;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.card-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-info {
+  padding: 12px;
+}
+
+.card-name {
+  font-weight: 600;
+  font-size: 1rem;
+  margin-bottom: 4px;
+}
+
+.card-set {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.card-variant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.85rem;
+}
+
+.confidence {
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.confidence.high {
+  background: rgba(76, 175, 80, 0.2);
+  color: var(--success);
+}
+
+.confidence.medium {
+  background: rgba(255, 152, 0, 0.2);
+  color: var(--warning);
+}
+
+.confidence.low {
+  background: rgba(244, 67, 54, 0.2);
+  color: var(--error);
+}
+
+.card-price {
+  margin-top: 8px;
+  font-size: 0.9rem;
+  color: var(--success);
+}
+
+.card-error {
+  margin-top: 8px;
+  font-size: 0.85rem;
+  color: var(--error);
+}
+
+/* Card Details (expanded) */
+.card-details {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.detail-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.detail-row label {
+  width: 80px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.detail-row input,
+.detail-row select {
+  flex: 1;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text);
+}
+
+.detail-row input:focus,
+.detail-row select:focus {
+  outline: 1px solid var(--accent);
+}
+
+/* Grading Info */
+.grading-info {
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--bg-secondary);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.grading-info h4 {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+
+.grade-likelihood {
+  padding: 4px 8px;
+  border-radius: 4px;
+  margin-bottom: 8px;
+  display: inline-block;
+}
+
+.grade-likelihood.high {
+  background: rgba(76, 175, 80, 0.2);
+  color: var(--success);
+}
+
+.grade-likelihood.medium {
+  background: rgba(255, 152, 0, 0.2);
+  color: var(--warning);
+}
+
+.grade-likelihood.low {
+  background: rgba(244, 67, 54, 0.2);
+  color: var(--error);
+}
+
+/* Export Bar */
+.export-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+}
+
+.export-bar .button,
+.export-bar a.button {
+  padding: 12px 24px;
+  font-size: 1rem;
+  border: none;
+  border-radius: 6px;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.export-bar .button.primary,
+.export-bar a.button.primary {
+  background: var(--success);
+  color: white;
+}
+
+.export-bar .button.primary:hover,
+.export-bar a.button.primary:hover {
+  background: #66bb6a;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .bulk-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bulk-group {
+    justify-content: space-between;
+  }
+
+  .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+
+  .export-bar {
+    flex-direction: column;
+  }
+}
