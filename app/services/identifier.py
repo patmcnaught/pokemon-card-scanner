@@ -65,43 +65,49 @@ class HybridIdentifier:
         """
         try:
             recognizer = self._get_recognizer()
-            result = recognizer.recognize(str(image_path))
+            result = recognizer.exec(str(image_path))
 
-            if result is None or not result:
+            # result is a CardPredictionResult object
+            if result is None:
                 return None
 
-            # The recognizer returns different formats depending on version
-            # Handle both list and dict returns
-            if isinstance(result, list) and len(result) > 0:
-                result = result[0]
+            # Check if we have any predictions
+            if not hasattr(result, 'predictions') or len(result.predictions) == 0:
+                print(f"Recognizer returned no predictions for {image_path}")
+                return None
 
-            if isinstance(result, dict):
-                return {
-                    "name": result.get("name", ""),
-                    "set": result.get("set", ""),
-                    "number": result.get("number", ""),
-                    "confidence": result.get("confidence", 0.5),
-                }
+            # Get the best prediction (first one, sorted by confidence)
+            prediction = result.predictions[0]
+            card_index = prediction.card_index_in_reference
+            confidence = prediction.conf
 
-            # Try to extract from result object attributes
-            if hasattr(result, 'name'):
-                return {
-                    "name": getattr(result, 'name', ''),
-                    "set": getattr(result, 'set', getattr(result, 'set_name', '')),
-                    "number": getattr(result, 'number', ''),
-                    "confidence": getattr(result, 'confidence', 0.5),
-                }
+            # Look up the card data from the reference
+            reference = recognizer.classifier.reference
+            if card_index < 0 or card_index >= len(reference.cards):
+                print(f"Invalid card index {card_index}")
+                return None
 
-            return None
+            card = reference.cards[card_index]
+
+            # Extract card info
+            return {
+                "name": card.name,
+                "set": card.set.name if hasattr(card, 'set') and card.set else "",
+                "number": card.number,
+                "confidence": confidence,
+            }
 
         except Exception as e:
             print(f"Recognizer error: {e}")
+            import traceback
+            traceback.print_exc()
             return None
 
     def identify(
         self,
         image_path: Path,
         use_grading: bool = False,
+        rotation_angle: int = 0,
     ) -> tuple[Identification, Optional[GradingAssessment]]:
         """
         Identify a card from an image.
@@ -109,61 +115,44 @@ class HybridIdentifier:
         Args:
             image_path: Path to the card image
             use_grading: Whether to assess grading candidacy
+            rotation_angle: Degrees to rotate the image (0, 90, 180, 270)
 
         Returns:
             Tuple of (Identification, optional GradingAssessment)
         """
         grading = None
 
-        # Step 1: Try the recognizer
-        recog_result = self._run_recognizer(image_path)
-
-        if recog_result and recog_result.get("confidence", 0) >= 0.5:
-            # Good confidence - use recognizer result
-            name = recog_result["name"]
-            set_name = recog_result["set"]
-            number = recog_result["number"]
-
-            # Step 2: Check catalog for variants
-            variants = self.catalog.find_all_variants(set_name, number)
-
-            if len(variants) > 1 and self.claude:
-                # Multiple variants exist - use Claude for classification
-                variant, conf = self.claude.classify_variant(
-                    image_path, name, set_name, number
-                )
-                source = "hybrid"
-            else:
-                # Single variant or no Claude - default to normal
-                variant = Variant.NORMAL
-                conf = Confidence.HIGH
-                source = "recognizer"
-
-            identification = Identification(
-                name=name,
-                set_name=set_name,
-                number=number,
-                variant=variant,
-                hp=None,
-                confidence=conf,
-                source=source,
-            )
-
-        elif self.claude:
-            # Low confidence or failed - fall back to Claude Vision
-            identification = self.claude.full_identify(image_path)
-
+        # Use Claude Vision for identification (more accurate than local recognizer)
+        if self.claude:
+            identification = self.claude.full_identify(image_path, rotation_angle=rotation_angle)
         else:
-            # No Claude available and recognizer failed
-            identification = Identification(
-                name="Unknown",
-                set_name="Unknown",
-                number="0",
-                variant=Variant.NORMAL,
-                hp=None,
-                confidence=Confidence.LOW,
-                source="recognizer",
-            )
+            # No Claude available - try the recognizer as fallback
+            recog_result = self._run_recognizer(image_path)
+
+            if recog_result and recog_result.get("confidence", 0) >= 0.5:
+                name = recog_result["name"]
+                set_name = recog_result["set"]
+                number = recog_result["number"]
+
+                identification = Identification(
+                    name=name,
+                    set_name=set_name,
+                    number=number,
+                    variant=Variant.NORMAL,
+                    hp=None,
+                    confidence=Confidence.MEDIUM,
+                    source="recognizer",
+                )
+            else:
+                identification = Identification(
+                    name="Unknown",
+                    set_name="Unknown",
+                    number="0",
+                    variant=Variant.NORMAL,
+                    hp=None,
+                    confidence=Confidence.LOW,
+                    source="recognizer",
+                )
 
         # Step 3: Grading assessment (if enabled and high-value)
         if use_grading and self.claude:
@@ -171,7 +160,8 @@ class HybridIdentifier:
             catalog_entry = self.catalog.find(
                 identification.set_name,
                 identification.number,
-                identification.variant.value
+                identification.variant.value,
+                identification.name,
             )
 
             if catalog_entry and catalog_entry.market_price:
@@ -184,6 +174,7 @@ class HybridIdentifier:
         self,
         image_path: Path,
         use_grading: bool = False,
+        rotation_angle: int = 0,
     ) -> tuple[Identification, Optional[GradingAssessment]]:
         """Synchronous wrapper for identify()."""
-        return self.identify(image_path, use_grading)
+        return self.identify(image_path, use_grading, rotation_angle)

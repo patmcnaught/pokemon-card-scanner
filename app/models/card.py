@@ -36,8 +36,27 @@ class Variant(str, Enum):
     HOLO = "holo"
     REVERSE_HOLO = "reverse_holo"
     FULL_ART = "full_art"
+    ILLUSTRATION_RARE = "illustration_rare"
+    SPECIAL_ART_RARE = "special_art_rare"
     SECRET_RARE = "secret_rare"
     OTHER = "other"
+
+
+class Language(str, Enum):
+    ENGLISH = "English"
+    JAPANESE = "Japanese"
+    KOREAN = "Korean"
+    CHINESE_S = "Chinese (S)"
+    CHINESE_T = "Chinese (T)"
+    GERMAN = "German"
+    FRENCH = "French"
+    ITALIAN = "Italian"
+    SPANISH = "Spanish"
+    PORTUGUESE = "Portuguese"
+
+    def to_tcgplayer(self) -> str:
+        """Return TCGPlayer-compatible language string."""
+        return self.value
 
 
 class Confidence(str, Enum):
@@ -52,9 +71,21 @@ class Identification(BaseModel):
     set_name: str
     number: str
     variant: Variant
+    language: Language = Language.ENGLISH
     hp: Optional[str] = None
     confidence: Confidence
     source: str  # "recognizer", "claude", "hybrid"
+
+
+class CenteringAnalysis(BaseModel):
+    """Result from OpenCV centering analysis."""
+    left_right: str  # e.g., "55/45"
+    top_bottom: str  # e.g., "50/50"
+    left_pct: int
+    right_pct: int
+    top_pct: int
+    bottom_pct: int
+    grade_estimate: str  # e.g., "PSA 10 eligible"
 
 
 class GradingAssessment(BaseModel):
@@ -78,8 +109,19 @@ class Card(BaseModel):
     condition: Condition = Condition.NM
     quantity: int = 1
     price_cents: Optional[int] = None
+    centering: Optional[CenteringAnalysis] = None
     grading_assessment: Optional[GradingAssessment] = None
     error: Optional[str] = None
+    confirmed: bool = False  # Must be confirmed before counting as processed
+    rotation_angle: int = 0  # Pre-processing rotation (0, 90, 180, 270)
+
+    # eBay listing fields
+    ebay_sku: Optional[str] = None
+    ebay_listing_id: Optional[str] = None
+    ebay_offer_id: Optional[str] = None
+    ebay_status: str = "not_listed"
+    ebay_error: Optional[str] = None
+    ebay_image_urls: list[str] = []
 
     class Config:
         from_attributes = True

@@ -2,17 +2,29 @@
 
 export type CardStatus = "pending" | "identifying" | "matched" | "review" | "error";
 export type Condition = "NM" | "LP" | "MP" | "HP" | "DMG";
-export type Variant = "normal" | "holo" | "reverse_holo" | "full_art" | "secret_rare" | "other";
+export type Variant = "normal" | "holo" | "reverse_holo" | "full_art" | "illustration_rare" | "special_art_rare" | "secret_rare" | "other";
 export type Confidence = "high" | "medium" | "low";
+export type Language = "English" | "Japanese" | "Korean" | "Chinese (S)" | "Chinese (T)" | "German" | "French" | "Italian" | "Spanish" | "Portuguese";
 
 export interface Identification {
   name: string;
   set_name: string;
   number: string;
   variant: Variant;
+  language: Language;
   hp: string | null;
   confidence: Confidence;
   source: string;
+}
+
+export interface CenteringAnalysis {
+  left_right: string;
+  top_bottom: string;
+  left_pct: number;
+  right_pct: number;
+  top_pct: number;
+  bottom_pct: number;
+  grade_estimate: string;
 }
 
 export interface GradingAssessment {
@@ -33,6 +45,8 @@ export interface CatalogEntry {
   market_price: number | null;
 }
 
+export type EbayListingStatus = "not_listed" | "inventory_created" | "offer_created" | "published" | "failed";
+
 export interface Card {
   id: string;
   filename: string;
@@ -43,8 +57,16 @@ export interface Card {
   condition: Condition;
   quantity: number;
   price_cents: number | null;
+  centering: CenteringAnalysis | null;
   grading_assessment: GradingAssessment | null;
   error: string | null;
+  confirmed: boolean;
+  ebay_sku: string | null;
+  ebay_listing_id: string | null;
+  ebay_offer_id: string | null;
+  ebay_status: EbayListingStatus;
+  ebay_error: string | null;
+  ebay_image_urls: string[];
 }
 
 export interface BulkSettings {
@@ -94,6 +116,8 @@ export const VARIANT_LABELS: Record<Variant, string> = {
   holo: "Holo",
   reverse_holo: "Reverse Holo",
   full_art: "Full Art",
+  illustration_rare: "Illustration Rare",
+  special_art_rare: "Special Art Rare",
   secret_rare: "Secret Rare",
   other: "Other",
 };

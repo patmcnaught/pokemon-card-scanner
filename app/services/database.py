@@ -1,0 +1,663 @@
+"""
+Database Service
+
+SQLite-based persistence for sessions and cards.
+"""
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from app.models.card import (
+    Card, CardStatus, Condition, Identification, GradingAssessment, CenteringAnalysis
+)
+from app.models.catalog import CatalogEntry
+from app.models.session import Session, BulkSettings
+
+
+class DatabaseService:
+    """SQLite database for persisting sessions and cards."""
+
+    def __init__(self, db_path: Optional[Path] = None):
+        self.db_path = db_path or Path("data/scanner.db")
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_db()
+
+    @contextmanager
+    def _get_conn(self):
+        """Get a database connection with row factory."""
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _init_db(self):
+        """Initialize database schema."""
+        with self._get_conn() as conn:
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS sessions (
+                    id TEXT PRIMARY KEY,
+                    folder TEXT,
+                    bulk_settings TEXT,
+                    total_scanned INTEGER DEFAULT 0,
+                    total_identified INTEGER DEFAULT 0,
+                    total_matched INTEGER DEFAULT 0,
+                    total_errors INTEGER DEFAULT 0,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+                );
+
+                CREATE TABLE IF NOT EXISTS cards (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    status TEXT DEFAULT 'pending',
+                    identification TEXT,
+                    catalog_entry TEXT,
+                    condition TEXT DEFAULT 'NM',
+                    quantity INTEGER DEFAULT 1,
+                    price_cents INTEGER,
+                    grading_assessment TEXT,
+                    error TEXT,
+                    sort_order INTEGER DEFAULT 0,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_cards_session_id ON cards(session_id);
+                CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions(created_at);
+            """)
+
+            # Add centering column if it doesn't exist (migration)
+            try:
+                conn.execute("ALTER TABLE cards ADD COLUMN centering TEXT")
+            except sqlite3.OperationalError:
+                pass  # Column already exists
+
+            # Add confirmed column if it doesn't exist (migration)
+            try:
+                conn.execute("ALTER TABLE cards ADD COLUMN confirmed INTEGER DEFAULT 0")
+            except sqlite3.OperationalError:
+                pass  # Column already exists
+
+            # Add eBay columns if they don't exist (migration)
+            ebay_columns = [
+                ("ebay_sku", "TEXT"),
+                ("ebay_listing_id", "TEXT"),
+                ("ebay_offer_id", "TEXT"),
+                ("ebay_status", "TEXT DEFAULT 'not_listed'"),
+                ("ebay_error", "TEXT"),
+                ("ebay_image_urls", "TEXT"),
+            ]
+            for col_name, col_type in ebay_columns:
+                try:
+                    conn.execute(f"ALTER TABLE cards ADD COLUMN {col_name} {col_type}")
+                except sqlite3.OperationalError:
+                    pass  # Column already exists
+
+            # Create image hash cache table for learned identifications
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS image_hashes (
+                    hash TEXT PRIMARY KEY,
+                    identification TEXT NOT NULL,
+                    catalog_entry TEXT,
+                    source_card_id TEXT,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            # Create queued images table for file watcher
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS queued_images (
+                    id TEXT PRIMARY KEY,
+                    filename TEXT NOT NULL,
+                    path TEXT UNIQUE NOT NULL,
+                    detected_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    batch_hint TEXT,
+                    status TEXT DEFAULT 'queued'
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_queued_status ON queued_images(status)")
+
+    # Session operations
+
+    def create_session(self, session: Session) -> Session:
+        """Create a new session."""
+        with self._get_conn() as conn:
+            conn.execute("""
+                INSERT INTO sessions (id, folder, bulk_settings, total_scanned,
+                    total_identified, total_matched, total_errors)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                session.id,
+                session.folder,
+                session.bulk_settings.model_dump_json(),
+                session.total_scanned,
+                session.total_identified,
+                session.total_matched,
+                session.total_errors,
+            ))
+
+            # Insert cards
+            for idx, card in enumerate(session.cards):
+                self._insert_card(conn, session.id, card, idx)
+
+        return session
+
+    def get_session(self, session_id: str) -> Optional[Session]:
+        """Get a session by ID."""
+        with self._get_conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM sessions WHERE id = ?", (session_id,)
+            ).fetchone()
+
+            if not row:
+                return None
+
+            # Get cards
+            card_rows = conn.execute(
+                "SELECT * FROM cards WHERE session_id = ? ORDER BY sort_order",
+                (session_id,)
+            ).fetchall()
+
+            cards = [self._row_to_card(r) for r in card_rows]
+
+            return Session(
+                id=row["id"],
+                folder=row["folder"],
+                cards=cards,
+                bulk_settings=BulkSettings.model_validate_json(row["bulk_settings"]) if row["bulk_settings"] else BulkSettings(),
+                total_scanned=row["total_scanned"],
+                total_identified=row["total_identified"],
+                total_matched=row["total_matched"],
+                total_errors=row["total_errors"],
+            )
+
+    def update_session(self, session: Session) -> Session:
+        """Update an existing session."""
+        with self._get_conn() as conn:
+            conn.execute("""
+                UPDATE sessions SET
+                    folder = ?,
+                    bulk_settings = ?,
+                    total_scanned = ?,
+                    total_identified = ?,
+                    total_matched = ?,
+                    total_errors = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (
+                session.folder,
+                session.bulk_settings.model_dump_json(),
+                session.total_scanned,
+                session.total_identified,
+                session.total_matched,
+                session.total_errors,
+                session.id,
+            ))
+
+        return session
+
+    def delete_session(self, session_id: str) -> bool:
+        """Delete a session and all its cards."""
+        with self._get_conn() as conn:
+            # Delete cards first (foreign key)
+            conn.execute("DELETE FROM cards WHERE session_id = ?", (session_id,))
+            result = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+            return result.rowcount > 0
+
+    def list_sessions(self, limit: int = 50, offset: int = 0) -> list[Session]:
+        """List sessions, most recent first."""
+        with self._get_conn() as conn:
+            rows = conn.execute("""
+                SELECT * FROM sessions
+                ORDER BY created_at DESC
+                LIMIT ? OFFSET ?
+            """, (limit, offset)).fetchall()
+
+            sessions = []
+            for row in rows:
+                # Get card count without loading all card data
+                card_count = conn.execute(
+                    "SELECT COUNT(*) FROM cards WHERE session_id = ?",
+                    (row["id"],)
+                ).fetchone()[0]
+
+                sessions.append(Session(
+                    id=row["id"],
+                    folder=row["folder"],
+                    cards=[],  # Don't load cards for list view
+                    bulk_settings=BulkSettings.model_validate_json(row["bulk_settings"]) if row["bulk_settings"] else BulkSettings(),
+                    total_scanned=row["total_scanned"],
+                    total_identified=row["total_identified"],
+                    total_matched=row["total_matched"],
+                    total_errors=row["total_errors"],
+                ))
+                # Store card count for display
+                sessions[-1].total_scanned = card_count
+
+            return sessions
+
+    # Card operations
+
+    def _insert_card(self, conn, session_id: str, card: Card, sort_order: int):
+        """Insert a card (internal, uses existing connection)."""
+        conn.execute("""
+            INSERT INTO cards (id, session_id, filename, path, status, identification,
+                catalog_entry, condition, quantity, price_cents, grading_assessment,
+                centering, error, sort_order, confirmed, ebay_sku, ebay_listing_id,
+                ebay_offer_id, ebay_status, ebay_error, ebay_image_urls)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            card.id,
+            session_id,
+            card.filename,
+            card.path,
+            card.status.value,
+            card.identification.model_dump_json() if card.identification else None,
+            card.catalog_entry.model_dump_json() if card.catalog_entry else None,
+            card.condition.value,
+            card.quantity,
+            card.price_cents,
+            card.grading_assessment.model_dump_json() if card.grading_assessment else None,
+            card.centering.model_dump_json() if card.centering else None,
+            card.error,
+            sort_order,
+            1 if card.confirmed else 0,
+            card.ebay_sku,
+            card.ebay_listing_id,
+            card.ebay_offer_id,
+            card.ebay_status,
+            card.ebay_error,
+            json.dumps(card.ebay_image_urls) if card.ebay_image_urls else None,
+        ))
+
+    def add_card(self, session_id: str, card: Card) -> Card:
+        """Add a card to a session."""
+        with self._get_conn() as conn:
+            # Get next sort order
+            result = conn.execute(
+                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM cards WHERE session_id = ?",
+                (session_id,)
+            ).fetchone()
+            sort_order = result[0]
+
+            self._insert_card(conn, session_id, card, sort_order)
+
+        return card
+
+    def get_card(self, card_id: str) -> Optional[Card]:
+        """Get a card by ID."""
+        with self._get_conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM cards WHERE id = ?", (card_id,)
+            ).fetchone()
+
+            if not row:
+                return None
+
+            return self._row_to_card(row)
+
+    def update_card(self, card: Card) -> Card:
+        """Update an existing card."""
+        with self._get_conn() as conn:
+            conn.execute("""
+                UPDATE cards SET
+                    status = ?,
+                    identification = ?,
+                    catalog_entry = ?,
+                    condition = ?,
+                    quantity = ?,
+                    price_cents = ?,
+                    grading_assessment = ?,
+                    centering = ?,
+                    error = ?,
+                    confirmed = ?,
+                    ebay_sku = ?,
+                    ebay_listing_id = ?,
+                    ebay_offer_id = ?,
+                    ebay_status = ?,
+                    ebay_error = ?,
+                    ebay_image_urls = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (
+                card.status.value,
+                card.identification.model_dump_json() if card.identification else None,
+                card.catalog_entry.model_dump_json() if card.catalog_entry else None,
+                card.condition.value,
+                card.quantity,
+                card.price_cents,
+                card.grading_assessment.model_dump_json() if card.grading_assessment else None,
+                card.centering.model_dump_json() if card.centering else None,
+                card.error,
+                1 if card.confirmed else 0,
+                card.ebay_sku,
+                card.ebay_listing_id,
+                card.ebay_offer_id,
+                card.ebay_status,
+                card.ebay_error,
+                json.dumps(card.ebay_image_urls) if card.ebay_image_urls else None,
+                card.id,
+            ))
+
+        return card
+
+    def delete_card(self, card_id: str) -> bool:
+        """Delete a card."""
+        with self._get_conn() as conn:
+            result = conn.execute("DELETE FROM cards WHERE id = ?", (card_id,))
+            return result.rowcount > 0
+
+    def get_session_cards(self, session_id: str) -> list[Card]:
+        """Get all cards for a session."""
+        with self._get_conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM cards WHERE session_id = ? ORDER BY sort_order",
+                (session_id,)
+            ).fetchall()
+
+            return [self._row_to_card(r) for r in rows]
+
+    def bulk_update_cards(self, session_id: str, condition: Optional[Condition] = None,
+                          price_percent: Optional[int] = None) -> int:
+        """Bulk update cards in a session."""
+        updated = 0
+        with self._get_conn() as conn:
+            if condition:
+                result = conn.execute(
+                    "UPDATE cards SET condition = ?, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+                    (condition.value, session_id)
+                )
+                updated = result.rowcount
+
+            if price_percent is not None:
+                # Update prices based on market price
+                rows = conn.execute(
+                    "SELECT id, catalog_entry FROM cards WHERE session_id = ? AND catalog_entry IS NOT NULL",
+                    (session_id,)
+                ).fetchall()
+
+                for row in rows:
+                    entry = CatalogEntry.model_validate_json(row["catalog_entry"])
+                    if entry.market_price:
+                        price_cents = int(entry.market_price * price_percent)
+                        conn.execute(
+                            "UPDATE cards SET price_cents = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                            (price_cents, row["id"])
+                        )
+                        updated += 1
+
+        return updated
+
+    def _row_to_card(self, row: sqlite3.Row) -> Card:
+        """Convert a database row to a Card object."""
+        # Parse eBay image URLs from JSON
+        ebay_image_urls = []
+        if "ebay_image_urls" in row.keys() and row["ebay_image_urls"]:
+            try:
+                ebay_image_urls = json.loads(row["ebay_image_urls"])
+            except (json.JSONDecodeError, TypeError):
+                ebay_image_urls = []
+
+        return Card(
+            id=row["id"],
+            filename=row["filename"],
+            path=row["path"],
+            status=CardStatus(row["status"]),
+            identification=Identification.model_validate_json(row["identification"]) if row["identification"] else None,
+            catalog_entry=CatalogEntry.model_validate_json(row["catalog_entry"]) if row["catalog_entry"] else None,
+            condition=Condition(row["condition"]),
+            quantity=row["quantity"],
+            price_cents=row["price_cents"],
+            grading_assessment=GradingAssessment.model_validate_json(row["grading_assessment"]) if row["grading_assessment"] else None,
+            centering=CenteringAnalysis.model_validate_json(row["centering"]) if row["centering"] else None,
+            error=row["error"],
+            confirmed=bool(row["confirmed"]) if row["confirmed"] is not None else False,
+            ebay_sku=row.get("ebay_sku"),
+            ebay_listing_id=row.get("ebay_listing_id"),
+            ebay_offer_id=row.get("ebay_offer_id"),
+            ebay_status=row.get("ebay_status", "not_listed"),
+            ebay_error=row.get("ebay_error"),
+            ebay_image_urls=ebay_image_urls,
+        )
+
+    def get_processed_image_paths(self) -> dict[str, str]:
+        """
+        Get all CONFIRMED image paths mapped to their session IDs.
+
+        Only returns cards that have been confirmed by the user.
+
+        Returns:
+            Dict mapping image path -> session_id
+        """
+        with self._get_conn() as conn:
+            rows = conn.execute(
+                "SELECT path, session_id FROM cards WHERE confirmed = 1"
+            ).fetchall()
+
+            return {row["path"]: row["session_id"] for row in rows}
+
+    def confirm_card(self, card_id: str) -> bool:
+        """Mark a card as confirmed."""
+        with self._get_conn() as conn:
+            result = conn.execute(
+                "UPDATE cards SET confirmed = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (card_id,)
+            )
+            return result.rowcount > 0
+
+    def confirm_all_cards(self, session_id: str) -> int:
+        """Confirm all cards in a session. Returns count of confirmed cards."""
+        with self._get_conn() as conn:
+            result = conn.execute(
+                "UPDATE cards SET confirmed = 1, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+                (session_id,)
+            )
+            return result.rowcount
+
+    def store_image_hash(
+        self,
+        image_hash: str,
+        identification: Identification,
+        catalog_entry: Optional[CatalogEntry] = None,
+        source_card_id: Optional[str] = None
+    ) -> None:
+        """Store an image hash with its confirmed identification."""
+        with self._get_conn() as conn:
+            conn.execute("""
+                INSERT OR REPLACE INTO image_hashes (hash, identification, catalog_entry, source_card_id)
+                VALUES (?, ?, ?, ?)
+            """, (
+                image_hash,
+                identification.model_dump_json(),
+                catalog_entry.model_dump_json() if catalog_entry else None,
+                source_card_id,
+            ))
+
+    def get_identification_by_hash(self, image_hash: str) -> Optional[tuple[Identification, Optional[CatalogEntry]]]:
+        """Look up a cached identification by image hash."""
+        with self._get_conn() as conn:
+            row = conn.execute(
+                "SELECT identification, catalog_entry FROM image_hashes WHERE hash = ?",
+                (image_hash,)
+            ).fetchone()
+
+            if not row:
+                return None
+
+            identification = Identification.model_validate_json(row["identification"])
+            catalog_entry = None
+            if row["catalog_entry"]:
+                catalog_entry = CatalogEntry.model_validate_json(row["catalog_entry"])
+
+            return (identification, catalog_entry)
+
+    def get_all_cards(
+        self,
+        status: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[Card]:
+        """
+        Get all cards across all sessions.
+
+        Args:
+            status: Filter by status (matched, review, error, etc.)
+            limit: Max cards to return
+            offset: Pagination offset
+
+        Returns:
+            List of Card objects
+        """
+        with self._get_conn() as conn:
+            if status:
+                rows = conn.execute(
+                    """SELECT * FROM cards
+                       WHERE status = ?
+                       ORDER BY updated_at DESC
+                       LIMIT ? OFFSET ?""",
+                    (status, limit, offset)
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """SELECT * FROM cards
+                       ORDER BY updated_at DESC
+                       LIMIT ? OFFSET ?""",
+                    (limit, offset)
+                ).fetchall()
+
+            return [self._row_to_card(row) for row in rows]
+
+    def get_card_count(self, status: Optional[str] = None) -> int:
+        """Get total card count, optionally filtered by status."""
+        with self._get_conn() as conn:
+            if status:
+                result = conn.execute(
+                    "SELECT COUNT(*) FROM cards WHERE status = ?",
+                    (status,)
+                ).fetchone()
+            else:
+                result = conn.execute("SELECT COUNT(*) FROM cards").fetchone()
+
+            return result[0]
+
+    def get_collection_stats(self) -> dict:
+        """Get statistics for the collection view."""
+        with self._get_conn() as conn:
+            total = conn.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
+            matched = conn.execute(
+                "SELECT COUNT(*) FROM cards WHERE status = 'matched'"
+            ).fetchone()[0]
+            review = conn.execute(
+                "SELECT COUNT(*) FROM cards WHERE status = 'review'"
+            ).fetchone()[0]
+            error = conn.execute(
+                "SELECT COUNT(*) FROM cards WHERE status = 'error'"
+            ).fetchone()[0]
+
+            # Get total value of matched cards
+            value_result = conn.execute(
+                """SELECT SUM(price_cents) FROM cards
+                   WHERE status = 'matched' AND price_cents IS NOT NULL"""
+            ).fetchone()
+            total_value_cents = value_result[0] or 0
+
+            return {
+                "total": total,
+                "matched": matched,
+                "review": review,
+                "error": error,
+                "total_value_cents": total_value_cents,
+            }
+
+    # Queued images operations (for file watcher)
+
+    def add_queued_image(self, path: str, filename: str, batch_hint: Optional[str] = None) -> str:
+        """Add an image to the queue. Returns the generated ID."""
+        import uuid
+        image_id = str(uuid.uuid4())[:8]
+        with self._get_conn() as conn:
+            try:
+                conn.execute("""
+                    INSERT INTO queued_images (id, filename, path, batch_hint)
+                    VALUES (?, ?, ?, ?)
+                """, (image_id, filename, path, batch_hint))
+                return image_id
+            except sqlite3.IntegrityError:
+                # Already exists (path is unique)
+                return ""
+
+    def get_queued_images(self, status: str = 'queued') -> list[dict]:
+        """Get queued images by status."""
+        with self._get_conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM queued_images WHERE status = ? ORDER BY detected_at DESC",
+                (status,)
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def get_queued_count(self, status: str = 'queued') -> int:
+        """Get count of queued images."""
+        with self._get_conn() as conn:
+            result = conn.execute(
+                "SELECT COUNT(*) FROM queued_images WHERE status = ?",
+                (status,)
+            ).fetchone()
+            return result[0]
+
+    def update_queued_status(self, path: str, status: str) -> bool:
+        """Update the status of a queued image."""
+        with self._get_conn() as conn:
+            result = conn.execute(
+                "UPDATE queued_images SET status = ? WHERE path = ?",
+                (status, path)
+            )
+            return result.rowcount > 0
+
+    def remove_queued_image(self, path: str) -> bool:
+        """Remove an image from the queue."""
+        with self._get_conn() as conn:
+            result = conn.execute(
+                "DELETE FROM queued_images WHERE path = ?",
+                (path,)
+            )
+            return result.rowcount > 0
+
+    def is_image_queued_or_processed(self, path: str) -> bool:
+        """Check if an image is already queued or has been processed (confirmed card)."""
+        with self._get_conn() as conn:
+            # Check queued_images table
+            queued = conn.execute(
+                "SELECT 1 FROM queued_images WHERE path = ?",
+                (path,)
+            ).fetchone()
+            if queued:
+                return True
+
+            # Check cards table (confirmed = processed)
+            processed = conn.execute(
+                "SELECT 1 FROM cards WHERE path = ? AND confirmed = 1",
+                (path,)
+            ).fetchone()
+            return processed is not None
+
+
+# Singleton instance
+_db_service: Optional[DatabaseService] = None
+
+
+def get_database() -> DatabaseService:
+    """Get or create the database service singleton."""
+    global _db_service
+    if _db_service is None:
+        _db_service = DatabaseService()
+    return _db_service

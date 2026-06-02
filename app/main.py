@@ -13,10 +13,16 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import sessions, scanner
+from app.routers import sessions, scanner, images, collection, ebay
+from app.routers import catalog as catalog_router
 from app.services.catalog import TCGCatalog
 from app.services.identifier import HybridIdentifier
 from app.services.claude_vision import ClaudeVisionService
+from app.services.watcher import FileWatcherService, set_watcher, notify_new_file
+from app.services.ebay_client import EbayClient
+from app.services.ebay_mapping import EbayMapper
+from app.services.ebay_listing import EbayListingService
+from app.services.database import get_database
 
 
 # Load environment variables
@@ -28,6 +34,8 @@ PORT = int(os.getenv("PORT", "9000"))
 DATA_DIR = Path(__file__).parent.parent / "data"
 CATALOG_DIR = DATA_DIR / "tcgcsv"
 GRADING_THRESHOLD = float(os.getenv("GRADING_VALUE_THRESHOLD", "25.0"))
+NAS_SCAN_PATH = Path(os.getenv("NAS_SCAN_PATH", "/mnt/192.168.1.186/card-scans"))
+BATCH_GAP_MINUTES = int(os.getenv("BATCH_GAP_MINUTES", "5"))
 
 
 @asynccontextmanager
@@ -61,10 +69,86 @@ async def lifespan(app: FastAPI):
 
     # Inject services into routers
     sessions.set_services(catalog, identifier)
+    catalog_router.set_catalog(catalog)
+    collection.set_catalog(catalog)
+
+    # Initialize eBay services (if configured)
+    ebay_client = None
+    ebay_mapper = None
+    ebay_listing_service = None
+    ebay_enabled = False
+
+    ebay_required_vars = [
+        "EBAY_CLIENT_ID",
+        "EBAY_CLIENT_SECRET",
+        "EBAY_REFRESH_TOKEN",
+        "EBAY_PAYMENT_POLICY_ID",
+        "EBAY_RETURN_POLICY_ID",
+        "EBAY_FULFILLMENT_POLICY_ID",
+        "EBAY_MERCHANT_LOCATION_KEY",
+    ]
+
+    if all(os.getenv(var) for var in ebay_required_vars):
+        try:
+            ebay_client = EbayClient(
+                client_id=os.getenv("EBAY_CLIENT_ID"),
+                client_secret=os.getenv("EBAY_CLIENT_SECRET"),
+                refresh_token=os.getenv("EBAY_REFRESH_TOKEN"),
+                env=os.getenv("EBAY_ENV", "sandbox"),
+                marketplace_id=os.getenv("EBAY_MARKETPLACE_ID", "EBAY_US"),
+            )
+
+            ebay_mapper = EbayMapper(
+                client=ebay_client,
+                category_id=os.getenv("EBAY_DEFAULT_CATEGORY_ID", "183454"),
+                payment_policy_id=os.getenv("EBAY_PAYMENT_POLICY_ID"),
+                return_policy_id=os.getenv("EBAY_RETURN_POLICY_ID"),
+                fulfillment_policy_id=os.getenv("EBAY_FULFILLMENT_POLICY_ID"),
+                merchant_location_key=os.getenv("EBAY_MERCHANT_LOCATION_KEY"),
+                listing_duration=os.getenv("EBAY_LISTING_DURATION", "GTC"),
+            )
+
+            # Initialize metadata
+            await ebay_mapper.init_metadata()
+
+            ebay_listing_service = EbayListingService(
+                client=ebay_client,
+                mapper=ebay_mapper,
+                db=get_database(),
+            )
+
+            ebay_enabled = True
+            print("eBay integration initialized")
+        except Exception as e:
+            print(f"Warning: Failed to initialize eBay services: {e}")
+    else:
+        missing = [var for var in ebay_required_vars if not os.getenv(var)]
+        print(f"Warning: eBay integration disabled. Missing env vars: {', '.join(missing)}")
+
+    # Inject eBay services into router
+    ebay.set_services(ebay_client, ebay_mapper, ebay_listing_service, ebay_enabled)
+
+    # Initialize file watcher
+    watcher = None
+    if NAS_SCAN_PATH.exists():
+        watcher = FileWatcherService(
+            watch_path=NAS_SCAN_PATH,
+            on_new_file=notify_new_file,
+            batch_gap_minutes=BATCH_GAP_MINUTES,
+        )
+        set_watcher(watcher)
+        await watcher.scan_existing()
+        await watcher.start()
+    else:
+        print(f"Warning: NAS_SCAN_PATH not found: {NAS_SCAN_PATH}")
 
     yield
 
     # Cleanup
+    if watcher:
+        await watcher.stop()
+    if ebay_client:
+        await ebay_client.close()
     print("Shutting down...")
 
 
@@ -88,6 +172,10 @@ app.add_middleware(
 # Include routers
 app.include_router(sessions.router)
 app.include_router(scanner.router)
+app.include_router(catalog_router.router)
+app.include_router(images.router)
+app.include_router(collection.router)
+app.include_router(ebay.router)
 
 
 @app.get("/api/health")

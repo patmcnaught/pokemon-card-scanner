@@ -1,25 +1,18 @@
 """
-SANE Scanner Service
+Remote Scanner Service
 
-Controls the Fujitsu FI-7160 document scanner via SANE (Scanner Access Now Easy).
-Requires: libsane-dev, sane-utils system packages + python-sane pip package
-
-Note: This module will gracefully degrade if SANE is not available,
-allowing the app to work with pre-scanned images.
+Controls the Fujitsu FI-7160 via a Windows VM running the TWAIN scan server.
+Falls back to SANE if configured, or gracefully degrades if neither is available.
 """
 
+import base64
 import os
 import tempfile
 from pathlib import Path
 from typing import Optional, Generator
 from datetime import datetime
 
-try:
-    import sane
-    SANE_AVAILABLE = True
-except ImportError:
-    SANE_AVAILABLE = False
-    sane = None
+import httpx
 
 
 class ScannerNotFoundError(Exception):
@@ -27,145 +20,141 @@ class ScannerNotFoundError(Exception):
     pass
 
 
-class ScannerService:
+class RemoteScannerService:
     """
-    SANE-based scanner control.
+    Remote scanner control via Windows VM.
 
-    Supports the Fujitsu FI-7160 auto-document feeder.
+    Connects to the TWAIN scan server running on a Windows machine
+    with USB passthrough for the scanner.
     """
 
-    SUPPORTED_MODELS = [
-        "fujitsu",
-        "fi-7160",
-        "fi-7180",
-        "fi-7260",
-        "fi-7280",
-    ]
+    def __init__(
+        self,
+        host: str = "192.168.1.185",
+        port: int = 8080,
+        output_dir: Optional[Path] = None,
+        timeout: float = 120.0,
+    ):
+        self._host = host
+        self._port = port
+        self._base_url = f"http://{host}:{port}"
+        self._base_output_dir = output_dir or Path(tempfile.gettempdir()) / "pokemon-scans"
+        self._base_output_dir.mkdir(parents=True, exist_ok=True)
+        self._current_batch_dir: Optional[Path] = None
+        self._timeout = timeout
 
-    def __init__(self, output_dir: Optional[Path] = None):
-        self.output_dir = output_dir or Path(tempfile.gettempdir()) / "pokemon-scans"
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        self._device = None
-        self._initialized = False
+    @property
+    def output_dir(self) -> Path:
+        """Get current batch output directory."""
+        return self._current_batch_dir or self._base_output_dir
+
+    def _create_batch_dir(self) -> Path:
+        """Create a new timestamped batch directory."""
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        batch_dir = self._base_output_dir / f"batch-{timestamp}"
+        batch_dir.mkdir(parents=True, exist_ok=True)
+        self._current_batch_dir = batch_dir
+        return batch_dir
 
     @property
     def available(self) -> bool:
-        """Check if SANE is available."""
-        return SANE_AVAILABLE
-
-    def initialize(self) -> None:
-        """Initialize SANE and find the scanner."""
-        if not SANE_AVAILABLE:
-            raise ImportError(
-                "python-sane not installed. Run: pip install python-sane\n"
-                "Also ensure libsane-dev is installed: sudo apt install libsane-dev sane-utils"
-            )
-
-        if self._initialized:
-            return
-
-        sane.init()
-        self._initialized = True
-
-    def find_scanner(self) -> Optional[str]:
-        """
-        Find a compatible scanner.
-
-        Returns device name or None if not found.
-        """
-        self.initialize()
-
-        devices = sane.get_devices()
-        for device in devices:
-            name, vendor, model, dev_type = device
-            # Check if it's a supported model
-            model_lower = model.lower() if model else ""
-            vendor_lower = vendor.lower() if vendor else ""
-
-            for supported in self.SUPPORTED_MODELS:
-                if supported in model_lower or supported in vendor_lower:
-                    return name
-
-        return None
+        """Check if remote scanner server is reachable."""
+        try:
+            with httpx.Client(timeout=5.0) as client:
+                response = client.get(f"{self._base_url}/")
+                return response.status_code == 200
+        except Exception:
+            return False
 
     def open(self) -> None:
-        """Open connection to the scanner."""
-        device_name = self.find_scanner()
-        if not device_name:
+        """Verify connection to remote scanner server."""
+        if not self.available:
             raise ScannerNotFoundError(
-                "No compatible scanner found. Ensure the Fujitsu FI-7160 is connected "
-                "and USB passthrough is configured in Proxmox."
+                f"Cannot connect to scanner server at {self._base_url}. "
+                f"Ensure the Windows VM is running and the scan server is started."
             )
 
-        self._device = sane.open(device_name)
-
-        # Configure for Pokemon cards (2.5" x 3.5" at 300 DPI)
-        # These settings may need adjustment based on actual scanner capabilities
-        try:
-            self._device.mode = 'color'
-            self._device.resolution = 300
-
-            # Card dimensions in mm (approximate)
-            # 2.5" x 3.5" = 63.5mm x 88.9mm
-            # Add some margin for the scanner
-            self._device.br_x = 70  # Bottom-right X (width)
-            self._device.br_y = 95  # Bottom-right Y (height)
-
-            # Enable duplex if available (for front/back)
-            if hasattr(self._device, 'source'):
-                # Try to set ADF duplex mode
-                try:
-                    self._device.source = 'ADF Duplex'
-                except Exception:
-                    try:
-                        self._device.source = 'ADF'
-                    except Exception:
-                        pass
-
-        except Exception as e:
-            print(f"Warning: Could not configure all scanner options: {e}")
-
     def close(self) -> None:
-        """Close the scanner connection."""
-        if self._device:
-            self._device.close()
-            self._device = None
+        """No-op for remote scanner (HTTP is stateless)."""
+        pass
 
     def scan_batch(self) -> Generator[Path, None, None]:
         """
         Scan all cards in the ADF.
 
-        Yields paths to scanned images as they complete.
-        Uses naming convention: scan-{timestamp}-{index}-front.jpg
+        Yields paths to scanned images as they're downloaded.
+        Each batch goes to its own timestamped subfolder.
         """
-        if not self._device:
-            self.open()
+        batch_dir = self._create_batch_dir()
 
-        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        index = 1
-
+        # Call the Windows scan server
         try:
-            while True:
-                try:
-                    # Scan one page
-                    image = self._device.snap()
+            with httpx.Client(timeout=self._timeout) as client:
+                response = client.post(f"{self._base_url}/scan")
+                response.raise_for_status()
 
-                    # Save as JPEG
-                    filename = f"scan-{timestamp}-{index:03d}-front.jpg"
-                    filepath = self.output_dir / filename
-                    image.save(str(filepath), "JPEG", quality=95)
+                result = response.json()
+
+                if not result.get("success"):
+                    error = result.get("error", "Unknown error")
+                    raise ScannerNotFoundError(f"Scan failed: {error}")
+
+                # Process each image
+                for img in result.get("images", []):
+                    filename = img["filename"]
+                    b64_data = img["data"]
+
+                    # Decode and save
+                    jpeg_data = base64.b64decode(b64_data)
+                    filepath = batch_dir / filename
+                    with open(filepath, "wb") as f:
+                        f.write(jpeg_data)
 
                     yield filepath
-                    index += 1
 
-                except Exception as e:
-                    # End of pages in ADF
-                    if "no document" in str(e).lower() or "empty" in str(e).lower():
-                        break
-                    raise
+        except httpx.HTTPError as e:
+            raise ScannerNotFoundError(f"HTTP error communicating with scanner: {e}")
 
-        finally:
-            pass  # Keep device open for potential next batch
+    def scan_batch_streaming(self) -> Generator[Path, None, None]:
+        """
+        Scan all cards with streaming response.
+
+        Uses NDJSON streaming endpoint for real-time progress.
+        """
+        batch_dir = self._create_batch_dir()
+
+        try:
+            with httpx.Client(timeout=self._timeout) as client:
+                with client.stream("GET", f"{self._base_url}/scan/stream") as response:
+                    response.raise_for_status()
+
+                    for line in response.iter_lines():
+                        if not line:
+                            continue
+
+                        import json
+                        event = json.loads(line)
+
+                        if event.get("event") == "error":
+                            raise ScannerNotFoundError(f"Scan failed: {event.get('error')}")
+
+                        if event.get("event") == "scanned":
+                            filename = event["filename"]
+                            b64_data = event["data"]
+
+                            # Decode and save
+                            jpeg_data = base64.b64decode(b64_data)
+                            filepath = batch_dir / filename
+                            with open(filepath, "wb") as f:
+                                f.write(jpeg_data)
+
+                            yield filepath
+
+                        if event.get("event") == "complete":
+                            break
+
+        except httpx.HTTPError as e:
+            raise ScannerNotFoundError(f"HTTP error communicating with scanner: {e}")
 
     def scan_single(self) -> Optional[Path]:
         """Scan a single card."""
@@ -174,31 +163,25 @@ class ScannerService:
         return None
 
     def get_status(self) -> dict:
-        """Get scanner status."""
-        if not SANE_AVAILABLE:
+        """Get scanner status from remote server."""
+        try:
+            with httpx.Client(timeout=5.0) as client:
+                response = client.get(f"{self._base_url}/status")
+                response.raise_for_status()
+                return response.json()
+        except httpx.ConnectError:
             return {
                 "available": False,
-                "error": "SANE not installed",
+                "error": f"Cannot connect to scanner server at {self._base_url}",
             }
-
-        try:
-            device_name = self.find_scanner()
-            if device_name:
-                return {
-                    "available": True,
-                    "device": device_name,
-                    "ready": True,
-                }
-            else:
-                return {
-                    "available": True,
-                    "device": None,
-                    "ready": False,
-                    "error": "No scanner found",
-                }
+        except httpx.HTTPError as e:
+            return {
+                "available": False,
+                "error": f"HTTP error: {e}",
+            }
         except Exception as e:
             return {
-                "available": True,
+                "available": False,
                 "error": str(e),
             }
 
@@ -208,6 +191,37 @@ class ScannerService:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
+
+
+# Legacy SANE support (optional fallback)
+try:
+    import sane
+    SANE_AVAILABLE = True
+except ImportError:
+    SANE_AVAILABLE = False
+    sane = None
+
+
+class ScannerService(RemoteScannerService):
+    """
+    Scanner service that uses the remote Windows VM.
+
+    This is the main scanner service class. It inherits from RemoteScannerService
+    and can be configured via environment variables.
+    """
+
+    def __init__(self, output_dir: Optional[Path] = None):
+        # Get config from environment
+        host = os.environ.get("SCANNER_HOST", "192.168.1.185")
+        port = int(os.environ.get("SCANNER_PORT", "8080"))
+        timeout = float(os.environ.get("SCANNER_TIMEOUT", "120"))
+
+        super().__init__(
+            host=host,
+            port=port,
+            output_dir=output_dir,
+            timeout=timeout,
+        )
 
 
 # Singleton instance for the app
