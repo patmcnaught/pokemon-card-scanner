@@ -5,8 +5,8 @@ Pydantic models for eBay listing functionality.
 """
 
 from enum import Enum
-from typing import Optional
-from pydantic import BaseModel
+from typing import Literal, Optional
+from pydantic import BaseModel, Field
 
 
 class EbayListingStatus(str, Enum):
@@ -14,6 +14,7 @@ class EbayListingStatus(str, Enum):
     NOT_LISTED = "not_listed"
     INVENTORY_CREATED = "inventory_created"
     OFFER_CREATED = "offer_created"
+    PUBLISHING = "publishing"  # publish call made, outcome not yet confirmed
     PUBLISHED = "published"
     FAILED = "failed"
 
@@ -36,7 +37,12 @@ class EbayHealthCheck(BaseModel):
 
 class PublishRequest(BaseModel):
     """Request to publish cards to eBay."""
-    card_ids: Optional[list[str]] = None  # None = publish all matched cards
+    # Explicit selection only. There is no "publish everything" mode.
+    card_ids: list[str] = Field(min_length=1)
+    # Must equal the server's EBAY_ENV, so the UI states which environment it targets.
+    environment: Literal["sandbox", "production"]
+    # Set by the final confirmation screen.
+    confirm: bool
 
 
 class EbayCardStatus(BaseModel):

@@ -504,6 +504,9 @@ async def create_session_from_queue(request: CreateSessionRequest):
     else:
         image_list = [(path, 0) for path in request.image_paths]
 
+    from app.services.ingest import attach_back
+    pair_cache: dict = {}
+
     # Add cards from selected images
     for idx, (path, rotation) in enumerate(image_list):
         img_path = Path(path)
@@ -514,6 +517,7 @@ async def create_session_from_queue(request: CreateSessionRequest):
             status=CardStatus.PENDING,
             rotation_angle=rotation,
         )
+        attach_back(card, pair_cache)  # missing_back cards cannot be approved or published
         session.cards.append(card)
 
         # Update queue status

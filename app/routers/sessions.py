@@ -45,12 +45,15 @@ def set_services(cat: TCGCatalog, ident: HybridIdentifier):
 
 class CreateSessionRequest(BaseModel):
     folder: Optional[str] = None  # Path to folder with scans
+    # Opt-in for legacy scans with no manifest and no -front/-back names.
+    allow_alternating: bool = False
     use_scanner: bool = False  # If true, use direct scanning
 
 
 class CreateSessionResponse(BaseModel):
     session_id: str
     total: int
+    quarantined_images: int = 0
 
 
 class CardUpdate(BaseModel):
@@ -109,34 +112,18 @@ async def create_session(request: CreateSessionRequest):
         cards=[],
     )
 
+    quarantined = 0
     if request.folder:
         # Load images from folder
         folder = Path(request.folder)
         if not folder.exists():
             raise HTTPException(404, f"Folder not found: {request.folder}")
 
-        # Find front images (skip -back files and macOS resource forks)
-        images = []
-        for ext in ['*.jpg', '*.jpeg', '*.png', '*.JPG', '*.JPEG', '*.PNG']:
-            for img in folder.glob(ext):
-                # Skip hidden files and macOS resource forks (._*)
-                if img.name.startswith('.'):
-                    continue
-                if '-back' not in img.stem.lower():
-                    images.append(img)
-
-        images.sort()
-
-        for idx, img_path in enumerate(images):
-            card = Card(
-                id=f"{session_id}-{idx:04d}",
-                filename=img_path.name,
-                path=str(img_path),
-                status=CardStatus.PENDING,
-            )
-            session.cards.append(card)
-
-        session.total_scanned = len(images)
+        from app.services.ingest import ingest_folder
+        cards, pairing = ingest_folder(db, session_id, folder, request.allow_alternating)
+        session.cards.extend(cards)
+        quarantined = sum(len(q.files) for q in pairing.quarantined)
+        session.total_scanned = len(cards)
 
     # Save to database
     db.create_session(session)
@@ -144,7 +131,57 @@ async def create_session(request: CreateSessionRequest):
     return CreateSessionResponse(
         session_id=session_id,
         total=len(session.cards),
+        quarantined_images=quarantined if request.folder else 0,
     )
+
+
+class ApproveRequest(BaseModel):
+    card_ids: list[str]
+    approved: bool = True
+    # Required to approve a card whose pairing was inferred (alternating mode):
+    # the reviewer confirms they checked the front and back belong together.
+    pairing_verified: bool = False
+
+
+@router.post("/{session_id}/approve")
+async def approve_cards(session_id: str, request: ApproveRequest):
+    """Explicitly approve (or unapprove) selected cards for eBay publishing."""
+    from app.services.publish_guard import listing_problems
+
+    db = get_database()
+    if not db.get_session(session_id):
+        raise HTTPException(404, "Session not found")
+    if not request.card_ids:
+        raise HTTPException(400, "No cards selected")
+
+    changed, refused = [], {}
+    for cid in dict.fromkeys(request.card_ids):
+        card = db.get_card(cid)
+        if not card or not cid.startswith(f"{session_id}-"):
+            refused[cid] = ["card not in this session"]
+            continue
+        if not request.approved:
+            card.approved = False
+            db.update_card(card)
+            changed.append(cid)
+            continue
+        if card.pair_status == "uncertain" and request.pairing_verified:
+            card.pair_status = "paired"
+            card.pair_method = f"{card.pair_method}+reviewed"
+        problems = listing_problems(card)
+        if problems:
+            refused[cid] = problems
+            continue
+        card.approved = True
+        db.update_card(card)
+        changed.append(cid)
+    return {"changed": changed, "refused": refused}
+
+
+@router.get("/{session_id}/quarantine")
+async def list_quarantine(session_id: str):
+    """Images that could not be paired with certainty."""
+    return get_database().list_quarantine(session_id)
 
 
 @router.get("/{session_id}")
@@ -220,34 +257,8 @@ async def confirm_card(session_id: str, card_id: str):
         except Exception:
             pass  # Hash storage failure shouldn't block confirmation
 
-    # Move image to processed/ subfolder
-    original_path = card.path
-    try:
-        source_path = Path(card.path)
-        if source_path.exists():
-            processed_dir = source_path.parent / "processed"
-            processed_dir.mkdir(exist_ok=True)
-            dest_path = processed_dir / source_path.name
-
-            # Handle filename conflicts
-            counter = 1
-            while dest_path.exists():
-                stem = source_path.stem
-                suffix = source_path.suffix
-                dest_path = processed_dir / f"{stem}_{counter}{suffix}"
-                counter += 1
-
-            shutil.move(str(source_path), str(dest_path))
-
-            # Update card path in database
-            card.path = str(dest_path)
-            db.update_card(card)
-
-            # Remove from queue table if it was queued
-            db.remove_queued_image(original_path)
-    except Exception as e:
-        # Log but don't fail - image move is best-effort
-        print(f"Warning: Failed to move image to processed: {e}")
+    # Originals are immutable: confirmation no longer moves the image file.
+    # (The old move left the DB pointing at a path that no longer existed.)
 
     return {"confirmed": card_id}
 
@@ -269,7 +280,6 @@ async def confirm_all_cards(session_id: str):
 
     # Store hashes and move files for all cards with identifications
     hashed = 0
-    moved = 0
     for card in session.cards:
         if card.identification and not card.confirmed:
             try:
@@ -284,34 +294,9 @@ async def confirm_all_cards(session_id: str):
             except Exception:
                 pass
 
-        # Move image to processed/ subfolder
-        if not card.confirmed:
-            original_path = card.path
-            try:
-                source_path = Path(card.path)
-                if source_path.exists():
-                    processed_dir = source_path.parent / "processed"
-                    processed_dir.mkdir(exist_ok=True)
-                    dest_path = processed_dir / source_path.name
-
-                    # Handle filename conflicts
-                    counter = 1
-                    while dest_path.exists():
-                        stem = source_path.stem
-                        suffix = source_path.suffix
-                        dest_path = processed_dir / f"{stem}_{counter}{suffix}"
-                        counter += 1
-
-                    shutil.move(str(source_path), str(dest_path))
-                    card.path = str(dest_path)
-                    db.update_card(card)
-                    db.remove_queued_image(original_path)
-                    moved += 1
-            except Exception:
-                pass
 
     count = db.confirm_all_cards(session_id)
-    return {"confirmed_count": count, "hashed_count": hashed, "moved_count": moved}
+    return {"confirmed_count": count, "hashed_count": hashed, "moved_count": 0}
 
 
 @router.get("/{session_id}/events")
@@ -361,6 +346,7 @@ async def process_card(session: Session, card: Card):
     from app.services.image_processing import analyze_centering_from_path, compute_image_hash
 
     card.status = CardStatus.IDENTIFYING
+    card.approved = False  # identification may change
     db = get_database()
 
     try:
@@ -558,6 +544,8 @@ async def update_card(session_id: str, card_id: str, update: CardUpdate):
                 price = entry.market_price * session.bulk_settings.price_percent / 100
                 card.price_cents = int(price * 100)
 
+    if any(v is not None for v in (update.condition, update.quantity, update.price_cents, update.product_id)):
+        card.approved = False  # listing data changed: approval must be given again
     db.update_card(card)
     return card
 

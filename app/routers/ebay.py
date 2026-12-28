@@ -5,12 +5,14 @@ API endpoints for eBay listing functionality.
 """
 
 import os
+import json
 import asyncio
 import secrets
 from typing import Optional
 from urllib.parse import urlencode
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Query
 from fastapi.responses import StreamingResponse, RedirectResponse, HTMLResponse
+from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 import httpx
 
@@ -302,92 +304,159 @@ async def check_health():
     return EbayHealthCheck(configured=configured, errors=errors, warnings=warnings)
 
 
-@router.post("/sessions/{session_id}/publish", response_model=dict)
-async def publish_session(
-    session_id: str,
-    request: PublishRequest,
-    background_tasks: BackgroundTasks,
-):
-    """
-    Initiate publishing cards to eBay.
+# ---------------------------------------------------------------- publishing
+#
+# Publishing is started only by POST /sessions/{id}/publish with an explicit,
+# non-empty card selection, confirm=true and the matching environment name.
+# GET /sessions/{id}/events is read-only: it streams the progress of a job that
+# was already started and never starts one (EventSource reconnects and browser
+# refreshes therefore cannot publish anything).
 
-    Returns immediately with a status. Progress is sent via SSE on /sessions/{id}/ebay-events.
-    """
-    service = get_ebay_service()
+_jobs: dict[str, dict] = {}  # session_id -> {"status", "events": [...], "result"}
 
-    # Validate session exists
+
+def _server_env() -> str:
+    return os.getenv("EBAY_ENV", "sandbox")
+
+
+def _check_environment(requested: str) -> None:
+    env = _server_env()
+    if requested != env:
+        raise HTTPException(409, f"Request targets {requested!r} but the server is configured for {env!r}")
+    if env == "production" and os.getenv("EBAY_ALLOW_PRODUCTION", "").lower() != "true":
+        raise HTTPException(403, "Production eBay operations are disabled. Set EBAY_ALLOW_PRODUCTION=true to enable.")
+
+
+def _fee_estimate(price_cents: int) -> dict:
+    # Configurable assumptions, not verified current eBay fees.
+    pct = float(os.getenv("EBAY_FVF_PERCENT", "13.25"))
+    per_order = float(os.getenv("EBAY_PER_ORDER_FEE", "0.40"))
+    fees = round(price_cents / 100 * pct / 100 + per_order, 2)
+    return {"fees": fees, "net_before_shipping_and_supplies": round(price_cents / 100 - fees, 2)}
+
+
+class PreviewRequest(BaseModel):
+    card_ids: list[str]
+
+
+@router.post("/sessions/{session_id}/publish/preview")
+async def publish_preview(session_id: str, request: PreviewRequest):
+    """Data for the final confirmation screen. Makes no eBay calls."""
+    from app.services.publish_guard import publish_problems
+
     db = get_database()
-    session = db.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    # Start publishing in background
-    # For now, we'll do it synchronously but could use background tasks
-    # background_tasks.add_task(service.publish_session_to_ebay, session_id, request.card_ids)
-
+    if not db.get_session(session_id):
+        raise HTTPException(404, "Session not found")
+    rows, total_price, total_fees = [], 0, 0.0
+    for cid in dict.fromkeys(request.card_ids):
+        card = db.get_card(cid)
+        if not card or not cid.startswith(f"{session_id}-"):
+            rows.append({"card_id": cid, "problems": ["card not in this session"]})
+            continue
+        problems = publish_problems(card)
+        est = _fee_estimate(card.price_cents or 0)
+        rows.append({
+            "card_id": cid,
+            "title": _ebay_mapper.build_title(card) if _ebay_mapper else None,
+            "price_cents": card.price_cents,
+            "condition": card.condition.value,
+            "front": card.filename, "back": card.back_filename,
+            **est,
+            "problems": problems,
+        })
+        if not problems:
+            total_price += card.price_cents or 0
+            total_fees += est["fees"]
     return {
-        "status": "started",
-        "message": "Publishing initiated. Subscribe to /api/ebay/sessions/{session_id}/events for progress.",
+        "environment": _server_env(),
+        "production_enabled": os.getenv("EBAY_ALLOW_PRODUCTION", "").lower() == "true",
+        "cards": rows,
+        "publishable": sum(1 for r in rows if not r["problems"]),
+        "blocked": sum(1 for r in rows if r["problems"]),
+        "total_price": round(total_price / 100, 2),
+        "estimated_fees": round(total_fees, 2),
+        "fee_assumptions": "EBAY_FVF_PERCENT / EBAY_PER_ORDER_FEE settings; shipping and supplies not included",
     }
+
+
+@router.post("/sessions/{session_id}/publish", status_code=202)
+async def publish_session(session_id: str, request: PublishRequest):
+    """Start publishing the selected, approved cards. Refuses the whole request if any card is blocked."""
+    from app.services.publish_guard import publish_problems
+
+    if not request.confirm:
+        raise HTTPException(400, "Publishing requires confirm=true from the confirmation screen")
+    _check_environment(request.environment)
+    service = get_ebay_service()
+    db = get_database()
+    if not db.get_session(session_id):
+        raise HTTPException(404, "Session not found")
+    if any(j["status"] == "running" for j in _jobs.values()):
+        raise HTTPException(409, "A publish job is already running")
+
+    blocked = {}
+    for cid in dict.fromkeys(request.card_ids):
+        card = db.get_card(cid)
+        problems = (["card not in this session"] if not card or not cid.startswith(f"{session_id}-")
+                    else publish_problems(card))
+        if problems:
+            blocked[cid] = problems
+    if blocked:
+        raise HTTPException(409, {"message": "Some selected cards cannot be published", "blocked": blocked})
+
+    job = {"status": "running", "events": [], "result": None, "card_ids": list(request.card_ids),
+           "environment": request.environment}
+    _jobs[session_id] = job
+
+    async def progress(data):
+        job["events"].append(data)
+
+    async def run():
+        try:
+            result = await service.publish_session_to_ebay(session_id, request.card_ids, progress)
+            job["result"] = result.model_dump()
+            job["status"] = "complete"
+        except Exception as e:
+            job["result"] = {"error": str(e)}
+            job["status"] = "error"
+
+    job["task"] = asyncio.create_task(run())
+    return {"status": "started", "cards": len(request.card_ids), "environment": request.environment}
 
 
 @router.get("/sessions/{session_id}/events")
 async def ebay_publish_events(session_id: str):
-    """
-    SSE endpoint for eBay publishing progress.
-
-    Publishes cards and streams progress events.
-    """
-    service = get_ebay_service()
-    db = get_database()
-
-    # Validate session
-    session = db.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    """Read-only SSE stream of an already-started publish job. Never starts publishing."""
 
     async def event_generator():
-        """Generate SSE events during publishing."""
-        progress_queue = asyncio.Queue()
-
-        async def progress_callback(progress_data):
-            await progress_queue.put(progress_data)
-
-        # Start publishing task
-        publish_task = asyncio.create_task(
-            service.publish_session_to_ebay(
-                session_id,
-                card_ids=None,
-                progress_callback=progress_callback,
-            )
-        )
-
-        # Stream progress events
-        while not publish_task.done():
-            try:
-                progress = await asyncio.wait_for(progress_queue.get(), timeout=0.5)
-                yield {
-                    "event": "progress",
-                    "data": progress,
-                }
-            except asyncio.TimeoutError:
-                # Send keepalive
-                yield {"event": "ping", "data": "{}"}
-
-        # Get result
-        try:
-            result = await publish_task
-            yield {
-                "event": "complete",
-                "data": result.model_dump(),
-            }
-        except Exception as e:
-            yield {
-                "event": "error",
-                "data": {"error": str(e)},
-            }
+        job = _jobs.get(session_id)
+        if not job:
+            yield {"event": "idle", "data": json.dumps({"message": "no publish job for this session"})}
+            return
+        sent = 0
+        while True:
+            while sent < len(job["events"]):
+                yield {"event": "progress", "data": json.dumps(job["events"][sent])}
+                sent += 1
+            if job["status"] != "running":
+                yield {"event": "complete" if job["status"] == "complete" else "error",
+                       "data": json.dumps(job["result"])}
+                return
+            yield {"event": "ping", "data": "{}"}
+            await asyncio.sleep(0.5)
 
     return EventSourceResponse(event_generator())
+
+
+@router.post("/cards/{card_id}/reconcile")
+async def reconcile_card(card_id: str):
+    """Read a stuck card's offer state from eBay (read-only on eBay's side)."""
+    service = get_ebay_service()
+    try:
+        card = await service.reconcile_card(card_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"card_id": card.id, "ebay_status": card.ebay_status, "ebay_listing_id": card.ebay_listing_id}
 
 
 @router.get("/sessions/{session_id}/status", response_model=EbaySessionStatus)
@@ -413,8 +482,9 @@ async def get_session_ebay_status(session_id: str):
 
 
 @router.post("/cards/{card_id}/end")
-async def end_card_listing(card_id: str):
+async def end_card_listing(card_id: str, environment: str = Query(...)):
     """End an active eBay listing for a card."""
+    _check_environment(environment)
     service = get_ebay_service()
 
     try:
@@ -430,8 +500,9 @@ async def end_card_listing(card_id: str):
 
 
 @router.post("/cards/{card_id}/reprice")
-async def reprice_card_listing(card_id: str, new_price_cents: int):
+async def reprice_card_listing(card_id: str, new_price_cents: int, environment: str = Query(...)):
     """Update the price of an active eBay listing."""
+    _check_environment(environment)
     service = get_ebay_service()
 
     if new_price_cents <= 0:

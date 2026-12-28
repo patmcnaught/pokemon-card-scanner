@@ -439,7 +439,7 @@ class DatabaseService:
         with self._get_conn() as conn:
             if condition:
                 result = conn.execute(
-                    "UPDATE cards SET condition = ?, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+                    "UPDATE cards SET condition = ?, approved = 0, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
                     (condition.value, session_id)
                 )
                 updated = result.rowcount
@@ -456,7 +456,7 @@ class DatabaseService:
                     if entry.market_price:
                         price_cents = int(entry.market_price * price_percent)
                         conn.execute(
-                            "UPDATE cards SET price_cents = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                            "UPDATE cards SET price_cents = ?, approved = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                             (price_cents, row["id"])
                         )
                         updated += 1

@@ -120,38 +120,31 @@ class EbayMapper:
 
         return "\n".join(parts)
 
+    # Ungraded trading cards (category 183454). Verified 2026-12-28 against
+    # developer.ebay.com mip-enum-condition-descriptor-ids-for-trading-cards:
+    # condition USED_VERY_GOOD, descriptor 40001 "Card Condition".
+    # 400011-400013 are not valid for 183454. There is no value for Damaged.
+    CARD_CONDITION_DESCRIPTOR = "40001"
+    CARD_CONDITION_VALUES = {
+        Condition.NM: "400010",  # Near Mint or Better
+        Condition.LP: "400015",  # Lightly Played (Excellent)
+        Condition.MP: "400016",  # Moderately Played (Very Good)
+        Condition.HP: "400017",  # Heavily Played (Poor)
+    }
+
     def map_condition(self, condition: Condition) -> tuple[str, list[dict]]:
         """
-        Map Pokemon card condition to eBay condition enum and descriptors.
+        Map card condition to the eBay condition enum and descriptors.
 
-        Returns:
-            (condition_id, condition_descriptors)
+        The previous mapping sent condition "3000" with free-text descriptor
+        names, which the Inventory API does not accept for this category.
         """
-        # For Pokemon cards, we use "USED_VERY_GOOD" for all conditions
-        # and vary the condition descriptors
-        condition_id = "3000"  # USED_VERY_GOOD
-
-        # Build condition descriptors
-        descriptors = []
-
-        # Map condition to descriptor strings
-        condition_map = {
-            Condition.NM: ["No major flaws", "Minimal wear"],
-            Condition.LP: ["Light wear on edges", "Minor surface scratching"],
-            Condition.MP: ["Moderate edge wear", "Noticeable surface wear"],
-            Condition.HP: ["Heavy edge wear", "Significant surface wear"],
-            Condition.DMG: ["Damaged", "Major flaws"],
-        }
-
-        descriptor_names = condition_map.get(condition, ["Used"])
-
-        for name in descriptor_names:
-            descriptors.append({
-                "name": "Item Condition",
-                "values": [name]
-            })
-
-        return condition_id, descriptors
+        if condition not in self.CARD_CONDITION_VALUES:
+            raise ValueError(f"No eBay ungraded card-condition value for {condition.value}; list manually")
+        return "USED_VERY_GOOD", [{
+            "name": self.CARD_CONDITION_DESCRIPTOR,
+            "values": [self.CARD_CONDITION_VALUES[condition]],
+        }]
 
     def build_aspects(self, card: Card) -> dict:
         """Build item specifics (aspects) from card identification."""

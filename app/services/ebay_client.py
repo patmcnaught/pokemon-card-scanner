@@ -14,6 +14,16 @@ from datetime import datetime, timedelta
 import httpx
 
 
+class EbayApiError(Exception):
+    """eBay returned an HTTP error. Carries status and parsed body for the audit log."""
+
+    def __init__(self, status_code: int, body, path: str = ""):
+        self.status_code = status_code
+        self.body = body
+        self.path = path
+        super().__init__(f"eBay API {status_code} on {path}: {str(body)[:500]}")
+
+
 class EbayClient:
     """eBay API client with OAuth token management."""
 
@@ -29,6 +39,9 @@ class EbayClient:
         self.client_secret = client_secret
         self.refresh_token = refresh_token
         self.marketplace_id = marketplace_id
+        if env not in ("sandbox", "production"):
+            raise ValueError(f"EBAY_ENV must be 'sandbox' or 'production', got {env!r}")
+        self.env = env
 
         # API endpoints
         if env == "production":
@@ -123,46 +136,71 @@ class EbayClient:
             await asyncio.sleep(retry_after)
             return await self._make_request(method, path, json_data, params, retry_on_401=False)
 
-        # Return response (let caller handle errors)
         try:
-            return response.json()
+            body = response.json() if response.content else {}
         except Exception:
-            return {"status_code": response.status_code, "text": response.text}
+            body = {"text": response.text}
+        # Bulk calls return 207 Multi-Status with per-item results; anything
+        # >= 400 is a failure the caller must see (previously swallowed).
+        if response.status_code >= 400:
+            raise EbayApiError(response.status_code, body, path)
+        if response.status_code == 204 and not body:
+            return {}
+        return body
+
+    @property
+    def media_base(self) -> str:
+        return "https://apim.ebay.com" if self.env == "production" else "https://apim.sandbox.ebay.com"
 
     async def upload_image_from_file(self, file_path: Path) -> str:
-        """Upload an image to eBay Picture Services and return the URL."""
+        """
+        Upload an image via the Commerce Media API (createImageFromFile) and
+        return its EPS URL.
+
+        The previous code posted to /sell/inventory/v1/inventory_item/image,
+        which is not an Inventory API method. Host, path and multipart field
+        name below follow eBay's Media API docs but are NOT yet verified
+        against the sandbox (see TEST_RESULTS.md).
+        """
         token = await self.get_access_token()
-
-        # Read image file
-        with open(file_path, "rb") as f:
-            image_data = f.read()
-
-        # Determine content type
         suffix = file_path.suffix.lower()
-        content_type_map = {
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".png": "image/png",
-        }
-        content_type = content_type_map.get(suffix, "image/jpeg")
-
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": content_type,
-        }
-
+        content_type = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}.get(suffix, "image/jpeg")
+        with open(file_path, "rb") as f:
+            files = {"image": (file_path.name, f.read(), content_type)}
+        path = "/commerce/media/v1_beta/image/create_image_from_file"
         response = await self._client.post(
-            f"{self.api_base}/sell/inventory/v1/inventory_item/image",
-            headers=headers,
-            content=image_data,
+            f"{self.media_base}{path}",
+            headers={"Authorization": f"Bearer {token}"},
+            files=files,
         )
+        if response.status_code >= 400:
+            raise EbayApiError(response.status_code, response.text, path)
+        try:
+            data = response.json() if response.content else {}
+        except Exception:
+            data = {}
+        if data.get("imageUrl"):
+            return data["imageUrl"]
+        location = response.headers.get("Location")
+        if not location:
+            raise EbayApiError(response.status_code, "no imageUrl or Location in response", path)
+        got = await self._client.get(location, headers={"Authorization": f"Bearer {token}"})
+        if got.status_code >= 400 or not got.json().get("imageUrl"):
+            raise EbayApiError(got.status_code, got.text, location)
+        return got.json()["imageUrl"]
 
-        if response.status_code not in [200, 201]:
-            raise Exception(f"Failed to upload image: {response.text}")
+    async def get_offers_for_sku(self, sku: str) -> list[dict]:
+        """Existing offers for a SKU (used to reconcile instead of creating duplicates)."""
+        try:
+            data = await self._make_request("GET", "/sell/inventory/v1/offer", params={"sku": sku})
+        except EbayApiError as e:
+            if e.status_code == 404:
+                return []
+            raise
+        return data.get("offers", [])
 
-        data = response.json()
-        # The URL is in the response
-        return data.get("imageUrl", "")
+    async def get_offer(self, offer_id: str) -> dict:
+        return await self._make_request("GET", f"/sell/inventory/v1/offer/{offer_id}")
 
     async def bulk_create_inventory_items(self, items: list[dict]) -> dict:
         """Create multiple inventory items in batches of 25."""
@@ -271,23 +309,26 @@ class EbayClient:
         )
         return response
 
-    async def update_offer_price(self, offer_id: str, price: float) -> dict:
-        """Update the price of an existing offer."""
-        payload = {
-            "pricingSummary": {
-                "price": {
-                    "value": str(price),
-                    "currency": "USD",
-                }
-            }
-        }
+    async def update_offer_price(self, offer_id: str, price: float, sku: str = "", quantity: int = 1) -> dict:
+        """
+        Change the price of an existing offer.
 
-        response = await self._make_request(
-            "PUT",
-            f"/sell/inventory/v1/offer/{offer_id}",
-            json_data=payload,
+        Uses bulkUpdatePriceQuantity. The previous code sent PUT /offer/{id}
+        with only pricingSummary; updateOffer replaces the whole offer, which
+        would drop policies and category. Not yet verified against sandbox.
+        """
+        payload = {"requests": [{
+            "sku": sku,
+            "shipToLocationAvailability": {"quantity": quantity},
+            "offers": [{
+                "offerId": offer_id,
+                "availableQuantity": quantity,
+                "price": {"value": f"{price:.2f}", "currency": "USD"},
+            }],
+        }]}
+        return await self._make_request(
+            "POST", "/sell/inventory/v1/bulk_update_price_quantity", json_data=payload,
         )
-        return response
 
     async def close(self):
         """Close the HTTP client."""

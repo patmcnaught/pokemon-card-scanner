@@ -178,6 +178,8 @@ async def update_card(card_id: str, update: CardUpdate):
             if entry.market_price:
                 card.price_cents = int(entry.market_price * 90)
 
+    if any(v is not None for v in (update.condition, update.quantity, update.price_cents, update.product_id)):
+        card.approved = False  # listing data changed: approval must be given again
     db.update_card(card)
     return card
 
