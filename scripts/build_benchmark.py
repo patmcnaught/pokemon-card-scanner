@@ -69,9 +69,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--english", type=int, default=1100)
     ap.add_argument("--japanese", type=int, default=150)
+    ap.add_argument("--fresh-holdout", action="store_true",
+                    help="new held-out set: only base names in the test hash bucket that are not in dataset.json")
+    ap.add_argument("--seed", type=int, default=2026)
     a = ap.parse_args()
+    used_names = set()
+    if a.fresh_holdout:
+        used_names = {norm_name(d["name"]) for d in json.loads((B / "dataset.json").read_text())}
     scale = a.english / sum(QUOTA.values())
-    rnd = random.Random(2026)
+    rnd = random.Random(a.seed)
     con = sqlite3.connect(ROOT / "data" / "catalog.db")
     con.row_factory = sqlite3.Row
     by_group = defaultdict(list)
@@ -111,11 +117,13 @@ def main():
                 stats["cards excluded: ambiguous or missing truth"] += 1
                 continue
             r = hits[0]
+            if a.fresh_holdout and (split_of(r["name"]) != "test" or norm_name(r["name"]) in used_names):
+                continue
             pool[s["series"]].append({
                 "id": c["id"], "source": "pokemontcg", "independent": True, "product_id": r["product_id"],
                 "name": r["name"], "set": r["set_name"], "number": r["number"], "language": "English",
                 "series": s["series"], "rarity": c.get("rarity", ""), "supertype": c.get("supertype", ""),
-                "url": c["images"]["large"], "split": split_of(r["name"])})
+                "url": c["images"]["large"], "split": "test2" if a.fresh_holdout else split_of(r["name"])})
     (B / "meta" / "set_mapping.json").write_text(json.dumps(mapping, indent=1))
 
     chosen = []
@@ -138,11 +146,14 @@ def main():
     # Japanese, same-source
     jp = [dict(r) for r in con.execute("SELECT * FROM products WHERE category=85 AND image_url != '' AND number_total IS NOT NULL")]
     rnd.shuffle(jp)
+    if a.fresh_holdout:
+        jp = [r for r in jp if split_of(r["name"]) == "test" and norm_name(r["name"]) not in used_names]
     for r in jp[: a.japanese]:
         chosen.append({"id": f"tcg-{r['product_id']}", "source": "tcgplayer", "independent": False,
                        "product_id": r["product_id"], "name": r["name"], "set": r["set_name"], "number": r["number"],
                        "language": "Japanese", "series": "Japanese", "rarity": r["rarity"] or "", "supertype": r["card_type"] or "",
-                       "url": r["image_url"].replace("_200w", "_in_1000x1000"), "split": split_of(r["name"])})
+                       "url": r["image_url"].replace("_200w", "_in_1000x1000"),
+                       "split": "test2" if a.fresh_holdout else split_of(r["name"])})
 
     out = []
     for i, it in enumerate(chosen):
@@ -159,14 +170,14 @@ def main():
             sim = B / "sim" / f"{it['id']}.jpg"
             if not sim.exists():
                 sim.parent.mkdir(parents=True, exist_ok=True)
-                cv2.imwrite(str(sim), simulate(card, seed=1000 + i), [cv2.IMWRITE_JPEG_QUALITY, 95])
+                cv2.imwrite(str(sim), simulate(card, seed=(50000 if a.fresh_holdout else 1000) + i), [cv2.IMWRITE_JPEG_QUALITY, 95])
             raw.unlink()     # keep only the derived clean/sim JPEGs
             out.append({**it, "clean": str(clean.relative_to(B)), "sim": str(sim.relative_to(B))})
         except Exception as e:
             stats[f"download/convert failed: {type(e).__name__}"] += 1
         if i % 100 == 0:
             print(f"{i}/{len(chosen)}", flush=True)
-    (B / "dataset.json").write_text(json.dumps(out, indent=1))
+    (B / ("dataset_test2.json" if a.fresh_holdout else "dataset.json")).write_text(json.dumps(out, indent=1))
     print("cards:", len(out), "| splits:", Counter(o["split"] for o in out), "| series:", Counter(o["series"] for o in out))
     print("sets mapped:", len(mapping), "|", dict(stats))
 
