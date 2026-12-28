@@ -64,6 +64,7 @@ class Config:
     visual: bool = True
     llm_select: bool = True
     max_visual_candidates: int = 16
+    always_llm: bool = False          # calibration: ask the model for every multi-candidate pool
     thresholds: Thresholds = field(default_factory=Thresholds)
 
 
@@ -225,24 +226,6 @@ class Recognizer:
             c.visual_distance = s.featureprint
             setattr(c, "sift", s.sift)
 
-    def visual_winner(self, pool: list[Candidate]) -> Optional[Candidate]:
-        t = self.cfg.thresholds
-        scored = [c for c in pool if c.visual_distance is not None]
-        if not scored:
-            return None
-        by_fp = sorted(scored, key=lambda c: c.visual_distance)
-        by_sift = sorted(scored, key=lambda c: -(getattr(c, "sift", 0) or 0))
-        best = by_fp[0]
-        if best is not by_sift[0] or best.visual_distance > t.fp_max or (getattr(best, "sift", 0) or 0) < t.sift_min:
-            return None
-        if len(scored) > 1:
-            fp2 = by_fp[1].visual_distance
-            s2 = max(1, getattr(by_sift[1], "sift", 0) or 0)
-            if fp2 - best.visual_distance < t.fp_margin or (getattr(best, "sift", 0) or 0) / s2 < t.sift_ratio:
-                return None
-        best.visual_confirmed = True
-        return best
-
     # ---------------------------------------------------------------- E
     def llm_choice(self, path: Path, key: str, pool: list[Candidate]) -> Optional[Candidate]:
         if not (self.cfg.llm_select and self.llm and hasattr(self.llm, "choose") and len(pool) > 1):
@@ -281,6 +264,48 @@ class Recognizer:
         res.seconds = round(time.monotonic() - t0, 3)
         return res
 
+    @staticmethod
+    def gate(sig: dict, t: Thresholds) -> tuple[Optional[int], str]:
+        """
+        Pure acceptance decision from recorded signals (also used to replay
+        threshold calibration). sig: numbered/corrected/named lists of product
+        ids (name matched), scores {id: (featureprint, sift)}, llm: id or None.
+        """
+        numbered, corrected, named = sig["numbered"], sig["corrected"], sig["named"]
+        scores = sig.get("scores", {})
+        pool = numbered or corrected or named
+        if not pool:
+            return None, "no candidate with matching number and name"
+        if len(numbered) == 1:
+            fp = scores.get(numbered[0], (None, None))[0]
+            if fp is not None and fp > t.fp_contradict:
+                return None, f"visual check contradicts OCR match (distance {fp:.2f})"
+            return numbered[0], "number + total + name agree; unique candidate"
+        v = Recognizer.visual_pick(pool, scores, t)
+        llm = sig.get("llm")
+        if v is not None and numbered:
+            return v, "visual separates candidates sharing number and name"
+        if v is not None and llm == v:
+            return v, "visual and local vision model agree"
+        if v is not None and corrected and not numbered and len(corrected) == 1 and llm is None:
+            return v, "visual confirms the corrected-number candidate"
+        return None, "candidates not separated"
+
+    @staticmethod
+    def visual_pick(pool: list[int], scores: dict, t: Thresholds) -> Optional[int]:
+        sc = [(pid, *scores[pid]) for pid in pool if pid in scores and scores[pid][0] is not None]
+        if not sc:
+            return None
+        by_fp = sorted(sc, key=lambda x: x[1])
+        by_sift = sorted(sc, key=lambda x: -(x[2] or 0))
+        best = by_fp[0]
+        if best[0] != by_sift[0][0] or best[1] > t.fp_max or (best[2] or 0) < t.sift_min:
+            return None
+        if len(sc) > 1:
+            if by_fp[1][1] - best[1] < t.fp_margin or (best[2] or 0) / max(1, by_sift[1][2] or 0) < t.sift_ratio:
+                return None
+        return best[0]
+
     def _decide(self, path, key, cands: list[Candidate], res: IdResult) -> bool:
         t = self.cfg.thresholds
         res.candidates = cands[:8]
@@ -294,38 +319,28 @@ class Recognizer:
         corrected = [c for c in cands if "corrected" in kinds(c) and c.name_score >= NAME_OK]
         named = [c for c in cands if "name" in kinds(c) and c.name_score >= NAME_OK]
         pool = numbered or corrected or named
-        if not pool:
+        by_id = {c.product.product_id: c for c in cands}
+        sig = {"numbered": [c.product.product_id for c in numbered], "corrected": [c.product.product_id for c in corrected],
+               "named": [c.product.product_id for c in named][: self.cfg.max_visual_candidates], "scores": {}, "llm": None}
+        if pool:
+            res.base_identity = {"name": pool[0].product.name.split(" - ")[0], "number": pool[0].product.number}
+            self.visual_scores(path, pool)
+            sig["scores"] = {c.product.product_id: (c.visual_distance, getattr(c, "sift", None))
+                             for c in pool if c.visual_distance is not None}
+            need_llm = len(pool) > 1 and (self.cfg.always_llm or len(numbered) != 1 and
+                                          (not numbered or self.visual_pick(sig["numbered"], sig["scores"], t) is None))
+            if need_llm:
+                c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates])
+                sig["llm"] = c.product.product_id if c else None
+        res.signals = sig
+        winner_id, how = self.gate(sig, t)
+        if winner_id is None:
             res.status, res.needs = "review", ["product"]
-            res.evidence.append("no candidate with matching number and name")
-            return False
-        res.base_identity = {"name": pool[0].product.name.split(" - ")[0], "number": pool[0].product.number}
-        self.visual_scores(path, pool)
-        winner, how = None, ""
-        if numbered and len(numbered) == 1:
-            c = numbered[0]
-            if c.visual_distance is not None and c.visual_distance > t.fp_contradict:
-                res.evidence.append(f"visual check contradicts OCR match (distance {c.visual_distance:.2f})")
-            else:
-                winner, how = c, "number + total + name agree; unique candidate"
-        else:
-            v = self.visual_winner(pool)
-            llm = self.llm_choice(path, key, pool) if (v is None or not numbered) else None
-            if v and numbered:
-                # number + total + name agree for all of them; visual separates clearly
-                winner, how = v, "visual separates candidates sharing number and name"
-            elif v and llm is v:
-                # two independent signals agree (feature print/SIFT and the local model)
-                winner, how = v, "visual and local vision model agree"
-            elif v and corrected and llm is None:
-                # one-digit corrected number + name, confirmed by a clear visual match
-                winner, how = v, "visual confirms the corrected-number candidate"
-            if winner is None:
-                res.evidence.append("candidates not separated: " + "; ".join(
-                    f"{c.product.set_name} #{c.product.number} ({c.product.language})" for c in pool[:4]))
-        if winner is None:
-            res.status, res.needs = "review", ["product"]
+            res.evidence.append(how + (": " + "; ".join(f"{c.product.set_name} #{c.product.number} ({c.product.language})"
+                                                         for c in pool[:4]) if pool else ""))
             res.bulk_review = max((self._max_price(c.product) for c in pool), default=0) < LOW_VALUE_USD
             return False
+        winner = by_id[winner_id]
         res.product = winner.product
         res.evidence += winner.evidence + [how]
         res.status, res.needs = "matched", []

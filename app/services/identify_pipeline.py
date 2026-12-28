@@ -89,6 +89,7 @@ class IdResult:
     base_identity: Optional[dict] = None
     needs: list[str] = field(default_factory=list)   # "product", "finish"
     bulk_review: bool = False            # low value: review in bulk, never auto-identified
+    signals: dict = field(default_factory=dict)   # recorded evidence behind the decision
     printing: Optional[str] = None       # set only when certain
     price_printing: Optional[str] = None # printing used for pricing
     candidates: list[Candidate] = field(default_factory=list)
