@@ -56,3 +56,44 @@ Calibration (replay of the acceptance gates over a threshold grid, target zero w
 | Region OCR, first number found | 60 dev cards | lost 3 cards versus milestone 2 (noise read as numbers) | replaced by collecting all readings |
 | qwen4 constrained choice on hard pools | 147 calibration pools | right 83, wrong 32, cannot tell 32; 0.6 s | yes, only in agreement with visual |
 | qwen3.6 constrained choice | same 147 pools | right 85, wrong 39, cannot tell 23; 0.6 s | no (more wrong answers) |
+
+## Fresh held-out test2 (1,401 cards), code as of the original-test fixes
+
+Base names never used in dev, calibration or test (isolation verified by `scripts/check_benchmark_isolation.py`). Evaluated before any fix it informed.
+
+| Run | Split / variant | n | Correct auto | Wrong auto | Review | Precision (95% CI) | Wrong rate (95% CI) | Top-3 recall | Printing determined | Mean / P95 s | CPU s | Peak RSS MB | Refs fetched |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+Full recognizer on test2: English independent images 969 of 1,263 correct (76.7%), 2 wrong; Japanese same-source 121 of 138 (87.7%), 1 wrong. Precision 99.73% (95% CI 99.2 to 99.9); wrong-match rate 0.21% (95% CI 0.07 to 0.63), so the 0.5% target is met on the point estimate but not proven by the interval. Base identity correct for 1,227 of 1,401. Mean 1.0 s, median 0.16 s, P95 2.8 s per card.
+
+Wrong matches on test2 (fixed afterwards with regression tests): Unown [W] matched as Unown [M] (prefix name containment); Leavanny matched as its Deck Exclusives variant (visual alone on a subtle variant); Japanese Will's Xatu matched as Will's Exeggutor (one-digit misread plus weak single-candidate visual confirmation).
+
+Remaining reviews on test2 (308): number ties with the truth in the pool 167 (qwen4 right 66, no answer 56, wrong 45), name-only pools with the truth in the pool 83, truth not among candidates 46, Japanese number pools 9. The most frequent competitor in unresolved ties was a World Championship Deck reprint (168 competitor entries), then Prize Pack (44), League & Championship (26), Deck Exclusives (16), Blister Exclusives (13).
+
+## Local model comparison for constrained candidate choice (147 hard calibration pools)
+
+| Model | Right | Wrong | Cannot tell | Mean time per call | Resident memory |
+|---|---|---|---|---|---|
+| qwen4:35b-a3b-nvfp4 | 83 | 32 | 32 | 0.6 s | about 32 GB (8k context) |
+| qwen3.6:35b-mlx | 85 | 39 | 23 | 0.6 s | 46.6 GB |
+| qwen3-vl:32b | **96** | **9** | 42 | 16.7 s | 22.7 GB |
+| qwen3-vl:30b | 87 | 27 | 33 | 6.0 s | 20.0 GB |
+| gemma3:27b | 84 | 40 | 23 | 2.4 s | 16.8 GB |
+
+qwen3-vl:32b makes a quarter of qwen4's wrong choices but is about 28 times slower, so it is used only as an escalation when qwen4's choice is not accepted, and its answer still needs to agree with the visual winner. New models pulled for this comparison (disk): qwen3-vl:32b 20 GB, qwen3-vl:30b 19 GB, gemma3:27b 17 GB.
+
+## Rules evaluated by calibration replay (no held-out data used)
+
+| Rule | Calibration effect | Kept? |
+|---|---|---|
+| Stamped variants (League, Prize Pack, Battle Academy, ...) need visual + model agreement | 302 to 299 correct, 0 wrong | yes (safety) |
+| Deck/Blister Exclusives as subtle variants; single-candidate visual confirmation requires feature print <= 0.55 and SIFT >= 80 | to 284 correct, 0 wrong | yes (safety) |
+| Exclude World Championship Deck products when pairing recognized a standard back | 284 to 290 correct, 0 wrong | yes (assumption: WCD cards have a distinct back; verify physically) |
+
+## Benchmark isolation and reproducibility
+
+- Dataset files are never overwritten by the builder (explicit `--force` required); result files are never overwritten (timestamp suffix); every result records git commit, dataset SHA-256 and thresholds.
+- `data/benchmark2/MANIFEST.json` holds dataset hashes.
+- Known flaw: the original dev, calibration and test splits share 4 to 7 base names each, because the name normalizer was fixed after those splits were drawn (the split is a hash of the normalized name). test2 and test3 share no base names or products with any other set.
+- The benchmark passes "standard back" to the recognizer because its cards come from regular sets; in production this comes from duplex pairing.
+
