@@ -190,6 +190,9 @@ class OllamaVisionIdentifier:
                               "images": [_encode(Path(p), self.max_edge) for p in image_paths]}]}
         with _semaphore():
             r = self.client.post(f"{self.base_url}/api/chat", json=body)
+            if r.status_code == 400 and "think" in r.text.lower():
+                body.pop("think", None)   # models without a thinking mode reject the field
+                r = self.client.post(f"{self.base_url}/api/chat", json=body)
         r.raise_for_status()
         data = json.loads(r.json()["message"]["content"])
         c = int(data.get("choice", 0))
