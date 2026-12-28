@@ -10,33 +10,25 @@
 
 ```
  fi-7160 ADF (duplex)
-      |  TWAIN, one page at a time
-      v
- Windows scan_server.py ── BatchWriter ──> <SCAN_OUTPUT_DIR>/batch-YYYYMMDD-HHMMSS/
-      |                                        pages + manifest.json (sheet, side, sha256)
-      |  HTTP (X-Scanner-Token), read-only batch/file endpoints
-      v
- Sol  scan_transfer.py: pull finished batches, verify sha256, resume,
-      stage in .incoming/, rename into place when complete
-      |
-      v
- pairing.py: manifest -> pairs keyed by sheet; uncertain -> quarantine table
-      |
-      v
- ingest.py: one Card per physical sheet (front path, back path, pair status)
-      |
-      v
- identification: local Ollama vision (qwen4) -> catalog match (TCGCSV)
-      |            [Claude only if CLOUD_AI_ENABLED=true and local is low confidence]
-      v
- review + pricing (UI) -> explicit approval per card
-      |
-      v
- POST /api/ebay/sessions/{id}/publish (selected ids, confirm, environment)
-      -> publish_guard re-check -> per-card resumable state machine
-      -> eBay Media API (front, back) -> inventory item -> offer (reuse by SKU)
-      -> publish; every call in external_ops
-      GET .../events streams progress only
+   | pytwain event loop (MSG_XFERREADY), one page at a time
+   v
+ Windows scan_server.py -> BatchWriter -> <SCAN_OUTPUT_DIR>/batch-.../ pages + manifest.json v2
+   |   per page: sheet (driver document number, else duplex order), side, sha256, raw driver metadata
+   |   HTTP, X-Scanner-Token, read-only batch/file endpoints
+   v
+ Sol job queue (SQLite, data/scanner.db)
+   transfer  -> pull finished batches, verify sha256, stage, rename into data/scans/
+   ingest    -> pairing.py (visual front/back check, cascade on anomaly)
+                one card record per physical sheet; inventory slot + SKU in feed order
+   identify  -> Apple Vision OCR -> catalog index (number + total + name)
+                -> qwen4 only if undecided or high value -> matched | review
+   price     -> eBay price from TCGplayer reference, fees/shipping/supplies -> individual | lot | bulk
+   draft     -> local eBay listing draft (no eBay call)
+   backup    -> NAS copy, sha256-verified, retried while NAS is offline
+   |
+   v
+ review (condition, variant, approval) -> POST publish (selected, approved, confirmed, environment)
+   -> eBay Media API (front, back) -> inventory item -> offer -> publish ; withdrawOffer to end
 ```
 
 ## Key modules
@@ -51,7 +43,14 @@
 | `app/services/local_vision.py` | Ollama vision provider: JSON schema, validation, retries, concurrency cap, versioned `source` |
 | `app/services/publish_guard.py` | Single eligibility check for approval and publishing |
 | `app/services/ebay_listing.py` | Publish state machine, reconcile, reprice, end |
-| `app/services/database.py` | SQLite: cards (front and back, pairing, approval), quarantine, external_ops; backup before migration |
+| `app/services/database.py` | SQLite: cards (front and back, pairing, approval, inventory slot, details JSON), quarantine, external_ops, settings, pricing_history; backup before migration |
+| `app/services/card_visual.py` | Card crop, front/back features, back library, geometry |
+| `app/services/catalog_index.py` | SQLite index over TCGCSV (English + Japanese, per-printing prices) |
+| `app/services/ocr.py`, `identify_pipeline.py`, `jp_names.py` | OCR, candidate ranking, decision rules, Japanese species names |
+| `app/services/inventory.py` | Atomic slot allocation, SKUs, labels |
+| `app/services/jobs.py`, `processing.py` | Persistent queue and stage handlers |
+| `app/services/pricing.py`, `listing_draft.py` | Liquidation pricing, local drafts |
+| `windows-scanner/twain_ext.py`, `fake_twain.py`, `diagnose.py` | Driver metadata, simulated driver, diagnostics |
 
 ## Invariants
 
@@ -63,4 +62,4 @@
 
 ## Not built yet
 
-Persistent job queue, inventory locations and labels, pricing engine, orders sync, auth on the main app, AI provider dashboard. See ROADMAP.md.
+Review UI for the new endpoints, condition assessment, orders and sold sync, auth on the main app, AI provider dashboard. See ROADMAP.md.

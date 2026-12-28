@@ -2,6 +2,19 @@
 
 ## Unreleased (branch dev/sol-phase0-1)
 
+### Second milestone (2026-12-28)
+- Windows acquisition rewritten on pytwain's event loop; the old loop called methods that do not exist in pytwain 2.3.0 and could deliver at most one image per batch.
+- Per-page driver metadata (document number, page side) and manifest v2; simulate mode; install/start/stop/diagnose scripts.
+- Drop-safe duplex pairing with a local visual front/back classifier and learned back library.
+- TCGCSV catalog (English + Japanese) indexed in SQLite; Apple Vision OCR identification with qwen4 fallback; 133-card benchmark.
+- One record and storage slot per physical sheet; SKUs; labels.
+- Persistent job queue: transfer, ingest, identify, price, draft, NAS backup; session event stream read-only.
+- eBay: listings ended with withdrawOffer; condition must be reviewed before publishing; drafts generated locally.
+- TCGplayer CSV exports deprecated (eBay only).
+- Acceptance report with sticker-based pairing proof; WINDOWS_HANDOFF.md.
+
+### First milestone
+
 ### Fixed
 - App could not start without the CUDA-oriented `pokemon-card-recognizer`; now optional.
 - Every card read crashed (`sqlite3.Row.get`).
