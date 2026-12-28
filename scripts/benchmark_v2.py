@@ -99,8 +99,20 @@ def run(configs, split, variant, limit, thresholds_file=None):
                         "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 1),
                         "references_downloaded": refs_after - refs_before,
                         "pipeline_stats": getattr(pipe, "stats", {})})
+        import hashlib, subprocess
+        ds_file = B / (f"dataset_{split}.json" if split.startswith("test") and split != "test" else "dataset.json")
+        summary["provenance"] = {
+            "git_commit": subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                                         capture_output=True, text=True).stdout.strip(),
+            "dataset_file": ds_file.name, "dataset_sha256": hashlib.sha256(ds_file.read_bytes()).hexdigest()[:16],
+            "thresholds": getattr(getattr(pipe, "cfg", None), "thresholds", None).__dict__ if hasattr(pipe, "cfg") else None,
+            "escalate_model": getattr(getattr(pipe, "escalate", None), "model", None),
+            "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
         name = f"{config}_{split}_{variant}_{len(rows)}"
-        (B / "results" / f"{name}.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=1))
+        dest = B / "results" / f"{name}.json"
+        if dest.exists():   # never overwrite an earlier result
+            dest = B / "results" / f"{name}_{time.strftime('%Y%m%d-%H%M%S')}.json"
+        dest.write_text(json.dumps({"summary": summary, "rows": rows}, indent=1))
         print(line(summary), flush=True)
 
 

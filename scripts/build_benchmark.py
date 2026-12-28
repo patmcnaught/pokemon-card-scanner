@@ -73,7 +73,11 @@ def main():
                     help="new held-out set: only base names in the test hash bucket that are not in dataset.json")
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--holdout-name", default="test2")
+    ap.add_argument("--force", action="store_true", help="allow overwriting an existing dataset file")
     a = ap.parse_args()
+    target = B / (f"dataset_{a.holdout_name}.json" if a.fresh_holdout else "dataset.json")
+    if target.exists() and not a.force:
+        raise SystemExit(f"{target} exists; refusing to overwrite a benchmark dataset (use --force deliberately)")
     used_names = set()
     if a.fresh_holdout:
         for f in B.glob("dataset*.json"):   # every base name used in any earlier set
