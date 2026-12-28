@@ -287,3 +287,19 @@ def test_ebay_client_raises_on_http_error():
     with pytest.raises(EbayApiError) as e:
         asyncio.run(c._make_request("POST", "/sell/inventory/v1/bulk_create_offer", json_data={}))
     assert e.value.status_code == 400
+
+
+def test_end_listing_uses_withdraw_and_blocks_relist(env):
+    import httpx, datetime as dt
+    from app.services.ebay_client import EbayClient
+    seen = []
+    c = EbayClient("id", "secret", "refresh", env="sandbox")
+    c._access_token, c._token_expiry = "t", dt.datetime.now() + dt.timedelta(hours=1)
+    c._client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda req: (seen.append((req.method, req.url.path)), httpx.Response(204))[1]))
+    asyncio.run(c.end_listing("OFF1"))
+    assert seen == [("POST", "/sell/inventory/v1/offer/OFF1/withdraw")]
+    client, db, fake = env
+    card = db.get_card("s1-0000"); card.ebay_status = "ended"; card.ebay_offer_id = "OFF1"; db.update_card(card)
+    r = _approve(client, ["s1-0000"])
+    assert "s1-0000" in r["refused"] and "already listed (ended)" in r["refused"]["s1-0000"]

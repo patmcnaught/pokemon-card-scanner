@@ -240,10 +240,10 @@ class EbayListingService:
 
         try:
             await self.client.end_listing(card.ebay_offer_id)
-            card.ebay_status = EbayListingStatus.NOT_LISTED
-            card.ebay_listing_id = None
-            card.ebay_offer_id = None
+            # Keep ids for history; "ended" blocks accidental relisting (publish_guard).
+            card.ebay_status = EbayListingStatus.ENDED
             self.db.update_card(card)
+            self._log(card.id, "withdraw_offer", "ok", card.ebay_offer_id)
             return True
         except Exception as e:
             card.ebay_error = f"Failed to end listing: {str(e)}"

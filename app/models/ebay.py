@@ -16,6 +16,7 @@ class EbayListingStatus(str, Enum):
     OFFER_CREATED = "offer_created"
     PUBLISHING = "publishing"  # publish call made, outcome not yet confirmed
     PUBLISHED = "published"
+    ENDED = "ended"            # listing withdrawn; offer kept
     FAILED = "failed"
 
 

@@ -301,13 +301,15 @@ class EbayClient:
         self._condition_descriptors_cache[category_id] = response
         return response
 
-    async def end_listing(self, listing_id: str) -> dict:
-        """End (delete) an active listing."""
-        response = await self._make_request(
-            "DELETE",
-            f"/sell/inventory/v1/offer/{listing_id}",
-        )
-        return response
+    async def end_listing(self, offer_id: str) -> dict:
+        """
+        End a published listing with withdrawOffer (POST /offer/{offerId}/withdraw).
+
+        The previous code called deleteOffer, which per eBay's Inventory API
+        contract permanently deletes an offer and is meant for unpublished
+        offers. withdrawOffer ends the listing and keeps the offer.
+        """
+        return await self._make_request("POST", f"/sell/inventory/v1/offer/{offer_id}/withdraw")
 
     async def update_offer_price(self, offer_id: str, price: float, sku: str = "", quantity: int = 1) -> dict:
         """
