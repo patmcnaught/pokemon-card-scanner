@@ -15,6 +15,11 @@ from datetime import datetime
 import httpx
 
 
+def _auth_headers() -> dict:
+    """Shared secret for the Windows scan server (SCANNER_TOKEN in .env)."""
+    return {"X-Scanner-Token": os.environ.get("SCANNER_TOKEN", "")}
+
+
 class ScannerNotFoundError(Exception):
     """Raised when no compatible scanner is found."""
     pass
@@ -60,7 +65,7 @@ class RemoteScannerService:
     def available(self) -> bool:
         """Check if remote scanner server is reachable."""
         try:
-            with httpx.Client(timeout=5.0) as client:
+            with httpx.Client(headers=_auth_headers(), timeout=5.0) as client:
                 response = client.get(f"{self._base_url}/")
                 return response.status_code == 200
         except Exception:
@@ -89,7 +94,7 @@ class RemoteScannerService:
 
         # Call the Windows scan server
         try:
-            with httpx.Client(timeout=self._timeout) as client:
+            with httpx.Client(headers=_auth_headers(), timeout=self._timeout) as client:
                 response = client.post(f"{self._base_url}/scan")
                 response.raise_for_status()
 
@@ -124,7 +129,7 @@ class RemoteScannerService:
         batch_dir = self._create_batch_dir()
 
         try:
-            with httpx.Client(timeout=self._timeout) as client:
+            with httpx.Client(headers=_auth_headers(), timeout=self._timeout) as client:
                 with client.stream("GET", f"{self._base_url}/scan/stream") as response:
                     response.raise_for_status()
 
@@ -165,7 +170,7 @@ class RemoteScannerService:
     def get_status(self) -> dict:
         """Get scanner status from remote server."""
         try:
-            with httpx.Client(timeout=5.0) as client:
+            with httpx.Client(headers=_auth_headers(), timeout=5.0) as client:
                 response = client.get(f"{self._base_url}/status")
                 response.raise_for_status()
                 return response.json()
@@ -212,7 +217,7 @@ class ScannerService(RemoteScannerService):
 
     def __init__(self, output_dir: Optional[Path] = None):
         # Get config from environment
-        host = os.environ.get("SCANNER_HOST", "192.168.1.185")
+        host = os.environ.get("SCANNER_HOST", "192.168.1.148")
         port = int(os.environ.get("SCANNER_PORT", "8080"))
         timeout = float(os.environ.get("SCANNER_TIMEOUT", "120"))
 

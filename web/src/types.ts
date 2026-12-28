@@ -45,7 +45,7 @@ export interface CatalogEntry {
   market_price: number | null;
 }
 
-export type EbayListingStatus = "not_listed" | "inventory_created" | "offer_created" | "published" | "failed";
+export type EbayListingStatus = "publishing" | "not_listed" | "inventory_created" | "offer_created" | "published" | "failed";
 
 export interface Card {
   id: string;
@@ -67,6 +67,11 @@ export interface Card {
   ebay_status: EbayListingStatus;
   ebay_error: string | null;
   ebay_image_urls: string[];
+  back_filename: string | null;
+  back_path: string | null;
+  pair_status: "paired" | "unpaired" | "missing_back" | "uncertain";
+  pair_method: string | null;
+  approved: boolean;
 }
 
 export interface BulkSettings {

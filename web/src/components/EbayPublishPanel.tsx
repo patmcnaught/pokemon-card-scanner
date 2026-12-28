@@ -7,10 +7,14 @@
 import { useState } from "react";
 import type { Session } from "../types";
 import {
+  approveCards,
   checkEbayHealth,
+  previewPublish,
+  publishCards,
   subscribeToEbayPublish,
   type EbayHealthCheck,
   type EbayPublishProgress,
+  type PublishPreview,
 } from "../api";
 
 interface EbayPublishPanelProps {
@@ -18,67 +22,103 @@ interface EbayPublishPanelProps {
   onPublishComplete: () => void;
 }
 
+interface PublishError {
+  card_id: string;
+  error: string;
+}
+
+interface PublishResultView {
+  total: number;
+  published: number;
+  failed: number;
+  skipped: number;
+  errors: PublishError[];
+}
+
+// Publishing flow: select cards -> approve -> confirmation screen (preview) ->
+// POST publish with the explicit selection -> read-only progress stream.
 export function EbayPublishPanel({ session, onPublishComplete }: EbayPublishPanelProps) {
   const [healthCheck, setHealthCheck] = useState<EbayHealthCheck | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [progress, setProgress] = useState<EbayPublishProgress | null>(null);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<PublishResultView | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [preview, setPreview] = useState<PublishPreview | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
-  // Count publishable cards
-  const publishableCards = session.cards.filter(
+  // Candidates: matched, priced, not yet listed. Approval is explicit per card.
+  const candidates = session.cards.filter(
     (card) =>
       card.status === "matched" &&
-      card.price_cents &&
+      !!card.price_cents &&
       card.price_cents > 0 &&
-      card.ebay_status !== "published"
+      !["published", "publishing"].includes(card.ebay_status)
   );
+  const selectedIds = candidates.filter((c) => selected.has(c.id)).map((c) => c.id);
+
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
 
   const handleHealthCheck = async () => {
     setCheckingHealth(true);
     try {
-      const health = await checkEbayHealth();
-      setHealthCheck(health);
+      setHealthCheck(await checkEbayHealth());
     } catch (error) {
       console.error("Health check failed:", error);
-      setHealthCheck({
-        configured: false,
-        errors: ["Failed to check eBay configuration"],
-        warnings: [],
-      });
+      setHealthCheck({ configured: false, errors: ["Failed to check eBay configuration"], warnings: [] });
     } finally {
       setCheckingHealth(false);
     }
   };
 
-  const handlePublish = async () => {
+  const handleApprove = async (approved: boolean) => {
+    const r = await approveCards(session.id, selectedIds, approved);
+    const refused = Object.entries(r.refused);
+    setMessage(
+      `${r.changed.length} card(s) ${approved ? "approved" : "unapproved"}` +
+        (refused.length ? `; refused: ${refused.map(([id, why]) => `${id} (${why.join(", ")})`).join("; ")}` : "")
+    );
+    onPublishComplete(); // reload session so approval state shows
+  };
+
+  const handlePreview = async () => {
+    setMessage(null);
+    setPreview(await previewPublish(session.id, selectedIds));
+  };
+
+  const handleConfirmPublish = async () => {
+    if (!preview) return;
+    const ids = preview.cards.filter((c) => c.problems.length === 0).map((c) => c.card_id);
     setPublishing(true);
     setProgress(null);
     setResult(null);
-
-    const unsubscribe = subscribeToEbayPublish(session.id, (event) => {
+    try {
+      await publishCards(session.id, ids, preview.environment);
+    } catch (e) {
+      setPublishing(false);
+      setMessage(`Publish refused: ${(e as Error).message}`);
+      return;
+    }
+    setPreview(null);
+    subscribeToEbayPublish(session.id, (event) => {
       if (event.type === "progress") {
         setProgress(event.data as EbayPublishProgress);
       } else if (event.type === "complete") {
-        setResult(event.data);
+        setResult(event.data as PublishResultView);
         setPublishing(false);
         onPublishComplete();
       } else if (event.type === "error") {
-        console.error("Publish error:", event.data);
         setPublishing(false);
-        setResult({
-          total: 0,
-          published: 0,
-          failed: 1,
-          skipped: 0,
-          errors: [{ card_id: "unknown", error: (event.data as any).error || "Unknown error" }],
-        });
+        const err = (event.data as { error?: string }).error || "Unknown error";
+        setResult({ total: 0, published: 0, failed: 1, skipped: 0, errors: [{ card_id: "-", error: err }] });
       }
     });
-
-    // Cleanup on unmount
-    return () => unsubscribe();
   };
 
   const getProgressPercentage = () => {
@@ -137,25 +177,76 @@ export function EbayPublishPanel({ session, onPublishComplete }: EbayPublishPane
         </div>
       )}
 
-      {publishableCards.length > 0 && (
+      {message && <div className="alert">{message}</div>}
+
+      {candidates.length > 0 && !preview && (
         <div className="publish-section">
+          <ul className="publish-select">
+            {candidates.map((card) => (
+              <li key={card.id}>
+                <label>
+                  <input type="checkbox" checked={selected.has(card.id)} onChange={() => toggle(card.id)} />{" "}
+                  {card.identification?.name ?? card.filename} {card.identification?.number ?? ""} ·{" "}
+                  ${((card.price_cents ?? 0) / 100).toFixed(2)} · {card.condition} ·{" "}
+                  {card.approved ? "approved" : "not approved"}
+                  {card.pair_status !== "paired" ? ` · back image: ${card.pair_status}` : ""}
+                </label>
+              </li>
+            ))}
+          </ul>
           <div className="publish-info">
             <p>
-              <strong>{publishableCards.length}</strong> cards ready to publish
+              <strong>{selectedIds.length}</strong> of {candidates.length} selected
             </p>
           </div>
-
+          <button onClick={() => setSelected(new Set(candidates.map((c) => c.id)))} className="btn-secondary">
+            Select all
+          </button>{" "}
+          <button onClick={() => handleApprove(true)} disabled={!selectedIds.length} className="btn-secondary">
+            Approve selected
+          </button>{" "}
+          <button onClick={() => handleApprove(false)} disabled={!selectedIds.length} className="btn-secondary">
+            Unapprove
+          </button>{" "}
           <button
-            onClick={handlePublish}
-            disabled={
-              publishing ||
-              !healthCheck ||
-              !healthCheck.configured ||
-              publishableCards.length === 0
-            }
+            onClick={handlePreview}
+            disabled={publishing || !healthCheck?.configured || !selectedIds.length}
             className="btn-primary publish-btn"
           >
-            {publishing ? "Publishing..." : "Publish to eBay"}
+            Review and publish...
+          </button>
+        </div>
+      )}
+
+      {preview && (
+        <div className="publish-section confirm-section">
+          <h3>
+            Confirm: publish {preview.publishable} listing(s) to eBay{" "}
+            {preview.environment === "production" ? "PRODUCTION (live)" : "sandbox"}
+          </h3>
+          <p>
+            Total price ${preview.total_price.toFixed(2)} · estimated fees ${preview.estimated_fees.toFixed(2)} (
+            {preview.fee_assumptions})
+          </p>
+          <ul className="publish-select">
+            {preview.cards.map((c) => (
+              <li key={c.card_id}>
+                {c.title ?? c.card_id} · ${((c.price_cents ?? 0) / 100).toFixed(2)}
+                {c.problems.length > 0 ? ` · BLOCKED: ${c.problems.join("; ")}` : ` · net est. $${c.net_before_shipping_and_supplies?.toFixed(2)}`}
+              </li>
+            ))}
+          </ul>
+          <button onClick={() => setPreview(null)} className="btn-secondary">
+            Cancel
+          </button>{" "}
+          <button
+            onClick={handleConfirmPublish}
+            disabled={publishing || preview.publishable === 0 || preview.blocked > 0}
+            className="btn-primary publish-btn"
+          >
+            {preview.blocked > 0
+              ? "Remove or fix blocked cards first"
+              : `Publish ${preview.publishable} to ${preview.environment}`}
           </button>
         </div>
       )}
@@ -214,7 +305,7 @@ export function EbayPublishPanel({ session, onPublishComplete }: EbayPublishPane
               </button>
               {showErrors && (
                 <ul className="error-list">
-                  {result.errors.map((error: any, idx: number) => (
+                  {result.errors.map((error, idx) => (
                     <li key={idx}>
                       <strong>Card {error.card_id}:</strong> {error.error}
                     </li>

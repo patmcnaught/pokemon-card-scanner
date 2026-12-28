@@ -1,0 +1,166 @@
+"""
+Local card identification through Ollama vision models on Sol.
+
+- Structured output: the request passes a JSON schema in Ollama's `format`
+  field, and the reply is validated with pydantic before use.
+- Timeouts, bounded retries, and a process-wide concurrency cap
+  (OLLAMA_MAX_CONCURRENCY, default 1): Sol's Ollama is shared with other
+  workloads.
+- Every result records provider, model and prompt version in `source`.
+- The model reads printed text only. It is told not to guess finish
+  (holo/reverse) because flatbed scans often cannot show foil.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import threading
+import time
+from pathlib import Path
+from typing import Optional
+
+import httpx
+from PIL import Image
+from pydantic import BaseModel, ValidationError
+
+from app.models.card import Confidence, Identification, Language, Variant
+
+PROMPT_VERSION = "local-id-v1"
+
+PROMPT = """You are reading a scanned Pokemon trading card. Report only what is printed and legible.
+Fields:
+- name: the card title exactly as printed (e.g. "Charizard ex", "Professor's Research").
+- number: the collector number exactly as printed, e.g. "025/198", "TG05/TG30", "SWSH050". Not the Pokedex number.
+- set_code: the set abbreviation printed near the collector number (e.g. "PAL"), or null if none is printed.
+- hp: the HP value as digits, or null.
+- language: the language of the card text.
+- upside_down: true if the card image is rotated 180 degrees.
+- legible: false if the name or collector number cannot be read with confidence.
+Use null for anything you cannot read. Never guess or fill in from memory."""
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": ["string", "null"]},
+        "number": {"type": ["string", "null"]},
+        "set_code": {"type": ["string", "null"]},
+        "hp": {"type": ["string", "null"]},
+        "language": {"type": "string", "enum": [l.value for l in Language]},
+        "upside_down": {"type": "boolean"},
+        "legible": {"type": "boolean"},
+    },
+    "required": ["name", "number", "set_code", "hp", "language", "upside_down", "legible"],
+}
+
+
+class LocalIdReply(BaseModel):
+    name: Optional[str]
+    number: Optional[str]
+    set_code: Optional[str]
+    hp: Optional[str]
+    language: Language
+    upside_down: bool
+    legible: bool
+
+
+class LocalVisionError(Exception):
+    pass
+
+
+_sem: Optional[threading.Semaphore] = None
+_sem_lock = threading.Lock()
+
+
+def _semaphore() -> threading.Semaphore:
+    global _sem
+    with _sem_lock:
+        if _sem is None:
+            _sem = threading.Semaphore(int(os.getenv("OLLAMA_MAX_CONCURRENCY", "1")))
+        return _sem
+
+
+def _encode(image_path: Path, max_edge: int, rotate: int = 0) -> str:
+    with Image.open(image_path) as im:
+        im = im.convert("RGB")
+        if rotate:
+            im = im.rotate(-rotate, expand=True)
+        im.thumbnail((max_edge, max_edge))
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=90)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+class OllamaVisionIdentifier:
+    def __init__(self, base_url: Optional[str] = None, model: Optional[str] = None,
+                 timeout: float = 180.0, retries: int = 2, max_edge: int = 1024,
+                 client: Optional[httpx.Client] = None):
+        self.base_url = (base_url or os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")
+        self.model = model or os.getenv("LOCAL_VISION_MODEL", "qwen4:35b-a3b-nvfp4")
+        self.timeout = timeout
+        self.retries = retries
+        self.max_edge = max_edge
+        self.client = client or httpx.Client(timeout=timeout)
+
+    @property
+    def source(self) -> str:
+        return f"ollama:{self.model}:{PROMPT_VERSION}"
+
+    def health(self) -> dict:
+        """Is Ollama up, is the model installed, and does it report vision capability?"""
+        try:
+            r = self.client.post(f"{self.base_url}/api/show", json={"model": self.model}, timeout=10)
+            if r.status_code == 404:
+                return {"ok": False, "error": f"model {self.model} not installed"}
+            r.raise_for_status()
+            caps = r.json().get("capabilities", [])
+            return {"ok": "vision" in caps, "model": self.model, "capabilities": caps,
+                    "error": None if "vision" in caps else "model has no vision capability"}
+        except Exception as e:
+            return {"ok": False, "error": f"Ollama unreachable: {type(e).__name__}"}
+
+    def read_card(self, image_path: Path, rotate: int = 0) -> tuple[LocalIdReply, dict]:
+        body = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": PROMPT,
+                          "images": [_encode(image_path, self.max_edge, rotate)]}],
+            "format": SCHEMA,
+            "stream": False,
+            "think": False,
+            "options": {"temperature": 0},
+        }
+        last = None
+        for attempt in range(self.retries + 1):
+            t0 = time.monotonic()
+            try:
+                with _semaphore():
+                    r = self.client.post(f"{self.base_url}/api/chat", json=body)
+                r.raise_for_status()
+                data = r.json()
+                reply = LocalIdReply.model_validate(json.loads(data["message"]["content"]))
+                meta = {"source": self.source, "seconds": round(time.monotonic() - t0, 2),
+                        "attempts": attempt + 1, "eval_count": data.get("eval_count")}
+                return reply, meta
+            except (httpx.HTTPError, KeyError, json.JSONDecodeError, ValidationError) as e:
+                last = e
+                time.sleep(min(2 ** attempt, 8))
+        raise LocalVisionError(f"{self.source} failed after {self.retries + 1} attempts: {type(last).__name__}: {last}")
+
+    def identify(self, image_path: Path, rotation_angle: int = 0) -> Identification:
+        reply, meta = self.read_card(image_path, rotation_angle)
+        if reply.upside_down:
+            reply, meta = self.read_card(image_path, (rotation_angle + 180) % 360)
+        ok = reply.legible and reply.name and reply.number
+        return Identification(
+            name=reply.name or "Unknown",
+            set_name=reply.set_code or "Unknown",
+            number=reply.number or "0",
+            # Finish is not decided from a flatbed scan; review or catalog decides.
+            variant=Variant.NORMAL,
+            language=reply.language,
+            hp=reply.hp,
+            confidence=Confidence.MEDIUM if ok else Confidence.LOW,
+            source=meta["source"],
+        )

@@ -484,10 +484,56 @@ export async function checkEbayHealth(): Promise<EbayHealthCheck> {
   return request("/ebay/health");
 }
 
-export async function publishToEbay(sessionId: string): Promise<{ status: string; message: string }> {
+export interface PublishPreviewCard {
+  card_id: string;
+  title: string | null;
+  price_cents: number | null;
+  condition?: string;
+  front?: string;
+  back?: string | null;
+  fees?: number;
+  net_before_shipping_and_supplies?: number;
+  problems: string[];
+}
+
+export interface PublishPreview {
+  environment: "sandbox" | "production";
+  production_enabled: boolean;
+  cards: PublishPreviewCard[];
+  publishable: number;
+  blocked: number;
+  total_price: number;
+  estimated_fees: number;
+  fee_assumptions: string;
+}
+
+export async function approveCards(
+  sessionId: string,
+  cardIds: string[],
+  approved = true,
+): Promise<{ changed: string[]; refused: Record<string, string[]> }> {
+  return request(`/sessions/${sessionId}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ card_ids: cardIds, approved }),
+  });
+}
+
+export async function previewPublish(sessionId: string, cardIds: string[]): Promise<PublishPreview> {
+  return request(`/ebay/sessions/${sessionId}/publish/preview`, {
+    method: "POST",
+    body: JSON.stringify({ card_ids: cardIds }),
+  });
+}
+
+// Starts publishing exactly these cards. The events stream only reports progress.
+export async function publishCards(
+  sessionId: string,
+  cardIds: string[],
+  environment: "sandbox" | "production",
+): Promise<{ status: string; cards: number; environment: string }> {
   return request(`/ebay/sessions/${sessionId}/publish`, {
     method: "POST",
-    body: JSON.stringify({ card_ids: null }),
+    body: JSON.stringify({ card_ids: cardIds, environment, confirm: true }),
   });
 }
 

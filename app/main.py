@@ -51,19 +51,27 @@ async def lifespan(app: FastAPI):
         print("Warning: Catalog not found. Run 'python -m app.catalog refresh' first.")
 
     # Initialize Claude Vision (if API key available)
+    # Paid cloud inference is off unless CLOUD_AI_ENABLED=true (and a key is set).
     claude_service = None
-    api_key = os.getenv("ANTHROPIC_API_KEY")
+    api_key = os.getenv("ANTHROPIC_API_KEY") if os.getenv("CLOUD_AI_ENABLED", "false").lower() == "true" else None
     if api_key:
         claude_service = ClaudeVisionService(api_key=api_key)
         print("Claude Vision service initialized")
     else:
-        print("Warning: ANTHROPIC_API_KEY not set. Claude Vision disabled.")
+        print("Cloud AI disabled (set CLOUD_AI_ENABLED=true and ANTHROPIC_API_KEY to enable).")
+
+    local_vision = None
+    if os.getenv("LOCAL_VISION_ENABLED", "true").lower() == "true":
+        from app.services.local_vision import OllamaVisionIdentifier
+        local_vision = OllamaVisionIdentifier()
+        print(f"Local vision: {local_vision.health()}")
 
     # Initialize hybrid identifier
     identifier = HybridIdentifier(
         catalog=catalog,
         claude_service=claude_service,
         grading_threshold=GRADING_THRESHOLD,
+        local_vision=local_vision,
     )
     print("Hybrid identifier ready")
 

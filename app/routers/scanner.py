@@ -42,88 +42,57 @@ async def get_status():
     return ScannerStatus(**status)
 
 
-@router.get("/scan")
-async def scan_batch():
-    """
-    Scan all cards in the ADF.
+# Scanning is started with POST only (a GET that starts the physical scanner
+# can be triggered by prefetching or a reload). Pages stay on the Windows PC
+# until /transfer pulls and verifies them.
 
-    Returns SSE stream of scan events as cards are processed.
-    """
-    scanner = get_scanner_service()
+class StartScanRequest(BaseModel):
+    dpi: int = 300
+    duplex: bool = True
 
-    if not scanner.available:
-        raise HTTPException(
-            503,
-            "Scanner not available. Ensure the Windows scan server is running at the configured address."
-        )
 
-    # Use a queue to communicate between scanner thread and async generator
-    result_queue: Queue = Queue()
+def _remote(method: str, path: str, **kw):
+    import httpx
+    from app.services.scanner import _auth_headers
+    svc = get_scanner_service()
+    try:
+        with httpx.Client(headers=_auth_headers(), timeout=15.0) as c:
+            r = c.request(method, f"{svc._base_url}{path}", **kw)
+    except httpx.HTTPError as e:
+        raise HTTPException(503, f"Scan server unreachable: {type(e).__name__}")
+    if r.status_code >= 400:
+        raise HTTPException(r.status_code, r.text[:300])
+    return r.json()
 
-    def run_scan():
-        """Run the scan in a separate thread."""
-        try:
-            scanner.open()
-            index = 0
-            for image_path in scanner.scan_batch():
-                index += 1
-                result_queue.put({
-                    "event": "scanned",
-                    "data": json.dumps({
-                        "index": index,
-                        "path": str(image_path),
-                        "filename": image_path.name,
-                    })
-                })
-            result_queue.put({
-                "event": "complete",
-                "data": json.dumps({"total": index})
-            })
-        except ScannerNotFoundError as e:
-            result_queue.put({
-                "event": "error",
-                "data": json.dumps({"error": str(e)})
-            })
-        except Exception as e:
-            result_queue.put({
-                "event": "error",
-                "data": json.dumps({"error": f"Scan failed: {str(e)}"})
-            })
-        finally:
-            scanner.close()
-            result_queue.put(None)  # Signal completion
 
-    async def scan_events():
-        # Start scanner in thread pool
-        loop = asyncio.get_event_loop()
-        scan_future = loop.run_in_executor(_scanner_executor, run_scan)
+@router.post("/scan")
+async def start_scan(request: StartScanRequest):
+    """Start a duplex scan on the Windows scan server. Returns its batch id."""
+    return await asyncio.get_event_loop().run_in_executor(
+        None, lambda: _remote("POST", "/scan", json=request.model_dump()))
 
-        # Yield results as they come in
-        while True:
-            # Poll queue with small timeout to stay async-friendly
-            try:
-                result = await loop.run_in_executor(
-                    None, lambda: result_queue.get(timeout=0.1)
-                )
-                if result is None:
-                    break
-                yield result
-            except Empty:
-                # Check if scan thread is still running
-                if scan_future.done():
-                    # Drain any remaining items
-                    while True:
-                        try:
-                            result = result_queue.get_nowait()
-                            if result is None:
-                                break
-                            yield result
-                        except Empty:
-                            break
-                    break
-                continue
 
-    return EventSourceResponse(scan_events())
+@router.post("/scan/cancel")
+async def cancel_scan():
+    return await asyncio.get_event_loop().run_in_executor(None, lambda: _remote("POST", "/scan/cancel"))
+
+
+@router.post("/transfer")
+async def transfer_batches():
+    """Pull every finished batch from the scan server into the scanner output dir (sha256-verified)."""
+    import os
+    from app.services.scan_transfer import ScanTransfer
+
+    svc = get_scanner_service()
+
+    def run():
+        t = ScanTransfer(svc._base_url, os.environ.get("SCANNER_TOKEN", ""), svc.output_dir)
+        return [r.__dict__ for r in t.pull_all()]
+
+    try:
+        return await asyncio.get_event_loop().run_in_executor(_scanner_executor, run)
+    except Exception as e:
+        raise HTTPException(503, f"Transfer failed: {e}")
 
 
 @router.get("/output-dir")

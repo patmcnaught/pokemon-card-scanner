@@ -1,97 +1,77 @@
 """
-Windows Scanner Server
+Windows Scanner Server (Fujitsu fi-7160 via TWAIN / PaperStream IP)
 
-A FastAPI server that runs on Windows and controls the Fujitsu FI-7160
-scanner via TWAIN. Exposes REST API endpoints for the Linux backend to call.
+Acquires duplex scans and keeps them on local disk; Sol pulls finished batches
+over HTTP and verifies every file's sha256 (app/services/scan_transfer.py).
+The local batch folder is the buffer during network outages: nothing is
+deleted here automatically.
 
-Run: python scan_server.py
+Every page is written as soon as it is acquired, with manifest.json updated
+after each page (batch_writer.py), so a jam, cancel, crash or restart keeps
+everything scanned so far.
+
+Run manually (it must not autostart on the gaming PC):
+    set SCANNER_TOKEN=<long random string, same value in Sol's .env>
+    python scan_server.py
+
+NOTE: the TWAIN calls are unchanged from the previous version plus duplex and
+DPI settings. They have NOT been exercised on the physical scanner from this
+code revision (see TEST_RESULTS.md).
 """
 
-import asyncio
-import base64
 import io
-import json
 import os
-import tempfile
-from concurrent.futures import ThreadPoolExecutor
+import re
+import secrets
+import threading
 from datetime import datetime
 from pathlib import Path
-from queue import Queue, Empty
-from typing import Optional, List
+from typing import Optional
 
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
 import uvicorn
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
-# TWAIN import - Windows only
-try:
+from batch_writer import MANIFEST_NAME, BatchWriter
+
+try:  # Windows only
     import twain
     TWAIN_AVAILABLE = True
 except ImportError:
     TWAIN_AVAILABLE = False
     twain = None
 
+OUTPUT_DIR = Path(os.environ.get("SCAN_OUTPUT_DIR", Path.home() / "PokemonScans"))
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+TOKEN = os.environ.get("SCANNER_TOKEN", "")
+BATCH_RE = re.compile(r"^batch-\d{8}-\d{6}(-\d+)?$")
 
 app = FastAPI(title="Pokemon Card Scanner - Windows TWAIN Server")
 
-# Allow cross-origin requests from the Linux server
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-# Thread pool for scanner operations (TWAIN is not thread-safe)
-_scanner_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scanner")
-
-# Output directory for scanned images
-OUTPUT_DIR = Path(tempfile.gettempdir()) / "pokemon-scans"
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+def require_token(x_scanner_token: str = Header(default="")) -> None:
+    if not TOKEN:
+        raise HTTPException(503, "SCANNER_TOKEN is not set on the scan server")
+    if not secrets.compare_digest(x_scanner_token, TOKEN):
+        raise HTTPException(401, "invalid scanner token")
 
 
-class ScannerStatus(BaseModel):
-    available: bool
-    device: Optional[str] = None
-    ready: bool = False
-    error: Optional[str] = None
-
-
-class ScannedImage(BaseModel):
-    index: int
-    filename: str
-    data: str  # Base64 encoded JPEG
-
-
-class ScanResult(BaseModel):
-    success: bool
-    images: List[ScannedImage] = []
-    total: int = 0
-    error: Optional[str] = None
-    batch_id: Optional[str] = None
+class ScanRequest(BaseModel):
+    dpi: int = Field(300, description="300 or 600")
+    duplex: bool = True
 
 
 class TwainScanner:
-    """TWAIN-based scanner control for Fujitsu FI-7160."""
+    """TWAIN control for the Fujitsu fi-7160 (PaperStream IP driver)."""
 
-    SUPPORTED_MODELS = [
-        "fujitsu",
-        "fi-7160",
-        "fi-7180",
-        "fi-7260",
-        "fi-7280",
-        "paperstream",
-    ]
+    SUPPORTED_MODELS = ["fujitsu", "fi-7160", "fi-7180", "fi-7260", "fi-7280", "paperstream"]
 
     def __init__(self):
-        self._sm: Optional[twain.SourceManager] = None
-        self._source: Optional[twain.Source] = None
+        self._sm = None
+        self._source = None
 
     def initialize(self) -> bool:
-        """Initialize TWAIN Source Manager."""
         if not TWAIN_AVAILABLE:
             return False
         try:
@@ -102,374 +82,225 @@ class TwainScanner:
             return False
 
     def find_scanner(self) -> Optional[str]:
-        """Find a compatible scanner."""
-        if not self._sm:
-            if not self.initialize():
-                return None
-
+        if not self._sm and not self.initialize():
+            return None
         try:
             sources = self._sm.GetSourceList()
-            for source_name in sources:
-                name_lower = source_name.lower()
-                for model in self.SUPPORTED_MODELS:
-                    if model in name_lower:
-                        return source_name
-            # If no specific match, return first available
-            if sources:
-                return sources[0]
+            for name in sources:
+                if any(m in name.lower() for m in self.SUPPORTED_MODELS):
+                    return name
+            return sources[0] if sources else None
         except Exception as e:
             print(f"Error finding scanner: {e}")
-        return None
+            return None
 
-    def open(self, source_name: Optional[str] = None) -> bool:
-        """Open connection to scanner."""
-        if not self._sm:
-            if not self.initialize():
-                return False
+    def open(self, dpi: int, duplex: bool) -> bool:
+        """Open and configure the scanner. Returns whether duplex is enabled."""
+        if not self._sm and not self.initialize():
+            raise RuntimeError("TWAIN not available")
+        name = self.find_scanner()
+        if not name:
+            raise RuntimeError("no scanner found")
+        self._source = self._sm.OpenSource(name)
+        return self._configure(dpi, duplex)
 
+    def _set(self, cap, ttype, value, required=False) -> bool:
         try:
-            if source_name:
-                self._source = self._sm.OpenSource(source_name)
-            else:
-                # Try to find a compatible scanner
-                name = self.find_scanner()
-                if name:
-                    self._source = self._sm.OpenSource(name)
-                else:
-                    return False
-
-            if self._source:
-                self._configure_for_cards()
-                return True
+            self._source.SetCapability(cap, ttype, value)
+            return True
         except Exception as e:
-            print(f"Error opening scanner: {e}")
-        return False
+            if required:
+                raise RuntimeError(f"scanner refused required setting {cap}: {e}")
+            print(f"Warning: could not set capability {cap}: {e}")
+            return False
 
-    def _configure_for_cards(self):
-        """Configure scanner settings for Pokemon cards."""
-        if not self._source:
-            return
-
+    def _configure(self, dpi: int, duplex: bool) -> bool:
+        """Apply settings. Returns whether duplex is actually enabled."""
+        self._set(twain.ICAP_PIXELTYPE, twain.TWTY_UINT16, twain.TWPT_RGB, required=True)
+        self._set(twain.ICAP_XRESOLUTION, twain.TWTY_FIX32, float(dpi), required=True)
+        self._set(twain.ICAP_YRESOLUTION, twain.TWTY_FIX32, float(dpi), required=True)
+        self._set(twain.CAP_FEEDERENABLED, twain.TWTY_BOOL, True)
+        duplex_on = False
+        if duplex:
+            duplex_on = self._set(twain.CAP_DUPLEXENABLED, twain.TWTY_BOOL, True)
+        # Do not trust the set call alone: ask the driver what is current.
         try:
-            # Set color mode
-            self._source.SetCapability(
-                twain.ICAP_PIXELTYPE,
-                twain.TWTY_UINT16,
-                twain.TWPT_RGB
-            )
+            duplex_on = bool(self._source.GetCapabilityCurrent(twain.CAP_DUPLEXENABLED)) if duplex else False
+        except Exception:
+            pass
+        return duplex_on
 
-            # Set resolution to 300 DPI
-            self._source.SetCapability(
-                twain.ICAP_XRESOLUTION,
-                twain.TWTY_FIX32,
-                300.0
-            )
-            self._source.SetCapability(
-                twain.ICAP_YRESOLUTION,
-                twain.TWTY_FIX32,
-                300.0
-            )
+    def acquire(self, writer: BatchWriter, cancel: threading.Event) -> None:
+        """Acquire pages until the feeder is empty, writing each immediately."""
+        from PIL import Image
 
-            # Enable ADF (automatic document feeder)
+        self._source.RequestAcquire(0, 0)  # no driver UI
+        while True:
+            if cancel.is_set():
+                raise InterruptedError("cancelled by user")
             try:
-                self._source.SetCapability(
-                    twain.CAP_FEEDERENABLED,
-                    twain.TWTY_BOOL,
-                    True
-                )
-            except:
-                pass
-
-            # Set page size for cards (approximately 2.75" x 3.75")
-            try:
-                # Units in inches
-                self._source.SetCapability(
-                    twain.ICAP_UNITS,
-                    twain.TWTY_UINT16,
-                    twain.TWUN_INCHES
-                )
-            except:
-                pass
-
-        except Exception as e:
-            print(f"Warning: Could not set all scanner options: {e}")
+                rv = self._source.XferImageNatively()
+            except twain.excDSTransferCancelled:
+                return
+            except Exception as e:
+                if any(k in str(e).lower() for k in ("no document", "empty", "feeder")):
+                    return
+                raise
+            if rv:
+                handle, _remaining = rv
+                bmp = twain.DIBToBMFile(handle)
+                twain.GlobalHandleFree(handle)
+                img = Image.open(io.BytesIO(bmp))
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
+                buf = io.BytesIO()
+                # High-quality JPEG keeps file sizes manageable at 600 DPI.
+                img.save(buf, format="JPEG", quality=95, subsampling=0,
+                         dpi=(writer.manifest["dpi"], writer.manifest["dpi"]))
+                # Driver-reported page side (TWEI_PAGESIDE) is not read yet:
+                # pytwain support for extended image info is unverified.
+                writer.add_page(buf.getvalue(), driver_side=None)
+            if self._source.GetXferStatus() != twain.TWXF_PENDING:
+                return
 
     def close(self):
-        """Close scanner connection."""
-        if self._source:
-            try:
-                self._source.destroy()
-            except:
-                pass
-            self._source = None
-        if self._sm:
-            try:
-                self._sm.destroy()
-            except:
-                pass
-            self._sm = None
-
-    def scan_batch(self) -> List[bytes]:
-        """Scan all cards in the ADF. Returns list of JPEG bytes."""
-        if not self._source:
-            if not self.open():
-                raise Exception("Failed to open scanner")
-
-        images = []
-
-        try:
-            # Request native transfer
-            self._source.RequestAcquire(0, 0)  # 0, 0 = don't show UI
-
-            while True:
+        for attr in ("_source", "_sm"):
+            obj = getattr(self, attr)
+            if obj:
                 try:
-                    # Acquire image
-                    rv = self._source.XferImageNatively()
-                    if rv:
-                        handle, count = rv
-                        # Convert to PIL Image
-                        bmp = twain.DIBToBMFile(handle)
-                        twain.GlobalHandleFree(handle)
-
-                        # Convert BMP to JPEG
-                        from PIL import Image
-                        img = Image.open(io.BytesIO(bmp))
-
-                        # Convert to RGB if needed
-                        if img.mode != 'RGB':
-                            img = img.convert('RGB')
-
-                        # Save as JPEG
-                        jpeg_buffer = io.BytesIO()
-                        img.save(jpeg_buffer, format='JPEG', quality=95)
-                        images.append(jpeg_buffer.getvalue())
-
-                    # Check for more pages
-                    state = self._source.GetXferStatus()
-                    if state != twain.TWXF_PENDING:
-                        break
-
-                except twain.excDSTransferCancelled:
-                    break
-                except Exception as e:
-                    err_str = str(e).lower()
-                    if "no document" in err_str or "empty" in err_str or "feeder" in err_str:
-                        break
-                    raise
-
-        except Exception as e:
-            if not images:
-                raise
-            # If we got some images, continue with what we have
-            print(f"Scan batch ended with: {e}")
-
-        return images
+                    obj.destroy()
+                except Exception:
+                    pass
+                setattr(self, attr, None)
 
     def get_status(self) -> dict:
-        """Get scanner status."""
         if not TWAIN_AVAILABLE:
-            return {
-                "available": False,
-                "error": "TWAIN not available",
-            }
-
+            return {"available": False, "ready": False, "error": "TWAIN not available"}
         try:
-            if not self._sm:
-                self.initialize()
-
             device = self.find_scanner()
-            if device:
-                return {
-                    "available": True,
-                    "device": device,
-                    "ready": True,
-                }
-            else:
-                return {
-                    "available": True,
-                    "device": None,
-                    "ready": False,
-                    "error": "No scanner found",
-                }
+            return {"available": True, "device": device, "ready": bool(device),
+                    "error": None if device else "No scanner found"}
         except Exception as e:
-            return {
-                "available": False,
-                "error": str(e),
-            }
+            return {"available": False, "ready": False, "error": str(e)}
 
 
-# Global scanner instance
-_scanner = TwainScanner()
+# ---------------------------------------------------------------- scan job
+
+_job_lock = threading.Lock()
+_job: dict = {"state": "idle"}
+_cancel = threading.Event()
 
 
-@app.get("/status", response_model=ScannerStatus)
-async def get_status():
-    """Get scanner status."""
-    loop = asyncio.get_event_loop()
-    status = await loop.run_in_executor(_scanner_executor, _scanner.get_status)
-    return ScannerStatus(**status)
+def _new_batch_id() -> str:
+    base = "batch-" + datetime.now().strftime("%Y%m%d-%H%M%S")
+    bid, n = base, 1
+    while (OUTPUT_DIR / bid).exists():
+        n += 1
+        bid = f"{base}-{n}"
+    return bid
 
 
-@app.post("/scan", response_model=ScanResult)
-async def scan_batch():
-    """
-    Scan all cards in the ADF.
-
-    Returns all scanned images as base64-encoded JPEGs.
-    """
-    def do_scan():
-        scanner = TwainScanner()
-        try:
-            scanner.open()
-            images = scanner.scan_batch()
-            return images
-        finally:
-            scanner.close()
-
+def _run_scan(batch_id: str, req: ScanRequest) -> None:
+    scanner = TwainScanner()
+    writer = None
     try:
-        loop = asyncio.get_event_loop()
-        images = await loop.run_in_executor(_scanner_executor, do_scan)
-
-        # Create batch directory
-        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        batch_id = f"batch-{timestamp}"
-        batch_dir = OUTPUT_DIR / batch_id
-        batch_dir.mkdir(parents=True, exist_ok=True)
-
-        # Save and encode images
-        scanned_images = []
-        for i, jpeg_data in enumerate(images, 1):
-            filename = f"scan-{timestamp}-{i:03d}-front.jpg"
-
-            # Save locally
-            filepath = batch_dir / filename
-            with open(filepath, 'wb') as f:
-                f.write(jpeg_data)
-
-            # Encode for response
-            b64_data = base64.b64encode(jpeg_data).decode('utf-8')
-            scanned_images.append(ScannedImage(
-                index=i,
-                filename=filename,
-                data=b64_data,
-            ))
-
-        return ScanResult(
-            success=True,
-            images=scanned_images,
-            total=len(scanned_images),
-            batch_id=batch_id,
-        )
-
-    except Exception as e:
-        return ScanResult(
-            success=False,
-            error=str(e),
-        )
-
-
-@app.get("/scan/stream")
-async def scan_batch_stream():
-    """
-    Scan all cards in the ADF with streaming response.
-
-    Returns NDJSON stream of scanned images as they complete.
-    """
-    result_queue: Queue = Queue()
-
-    def do_scan():
-        scanner = TwainScanner()
-        try:
-            scanner.open()
-
-            timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            batch_id = f"batch-{timestamp}"
-            batch_dir = OUTPUT_DIR / batch_id
-            batch_dir.mkdir(parents=True, exist_ok=True)
-
-            # Put batch info first
-            result_queue.put({
-                "event": "started",
-                "batch_id": batch_id,
-            })
-
-            images = scanner.scan_batch()
-
-            for i, jpeg_data in enumerate(images, 1):
-                filename = f"scan-{timestamp}-{i:03d}-front.jpg"
-
-                # Save locally
-                filepath = batch_dir / filename
-                with open(filepath, 'wb') as f:
-                    f.write(jpeg_data)
-
-                # Encode and queue
-                b64_data = base64.b64encode(jpeg_data).decode('utf-8')
-                result_queue.put({
-                    "event": "scanned",
-                    "index": i,
-                    "filename": filename,
-                    "data": b64_data,
-                })
-
-            result_queue.put({
-                "event": "complete",
-                "total": len(images),
-                "batch_id": batch_id,
-            })
-
-        except Exception as e:
-            result_queue.put({
-                "event": "error",
-                "error": str(e),
-            })
-        finally:
-            scanner.close()
-            result_queue.put(None)
-
-    async def generate():
-        loop = asyncio.get_event_loop()
-        scan_future = loop.run_in_executor(_scanner_executor, do_scan)
-
-        while True:
-            try:
-                result = await loop.run_in_executor(
-                    None, lambda: result_queue.get(timeout=0.1)
-                )
-                if result is None:
-                    break
-                yield json.dumps(result) + "\n"
-            except Empty:
-                if scan_future.done():
-                    while True:
-                        try:
-                            result = result_queue.get_nowait()
-                            if result is None:
-                                break
-                            yield json.dumps(result) + "\n"
-                        except Empty:
-                            break
-                    break
-                continue
-
-    return StreamingResponse(
-        generate(),
-        media_type="application/x-ndjson",
-    )
+        duplex_on = scanner.open(req.dpi, req.duplex)
+        writer = BatchWriter(OUTPUT_DIR, batch_id, dpi=req.dpi, duplex=duplex_on)
+        _job["writer"] = writer
+        if req.duplex and not duplex_on:
+            writer.manifest["warning"] = "duplex requested but driver did not enable it"
+        scanner.acquire(writer, _cancel)
+        writer.finish("complete")
+        _job["state"] = "complete"
+    except InterruptedError as e:
+        if writer:
+            writer.finish("stopped", str(e))
+        _job.update(state="stopped", error=str(e))
+    except Exception as e:  # jam, multifeed, driver error, disconnect
+        if writer:
+            writer.finish("error", str(e))
+        _job.update(state="error", error=str(e))
+    finally:
+        scanner.close()
+        _job.pop("writer", None)
+        _job_lock.release()
 
 
 @app.get("/")
 async def root():
-    """Health check endpoint."""
-    return {
-        "service": "Pokemon Card Scanner - Windows TWAIN Server",
-        "twain_available": TWAIN_AVAILABLE,
-        "output_dir": str(OUTPUT_DIR),
-    }
+    return {"service": "pokemon-card-scanner windows", "twain_available": TWAIN_AVAILABLE}
+
+
+@app.get("/status", dependencies=[Depends(require_token)])
+async def status():
+    s = TwainScanner().get_status() if _job.get("state") != "scanning" else {"available": True, "ready": False}
+    writer = _job.get("writer")
+    return {**s, "job": {k: v for k, v in _job.items() if k != "writer"},
+            "pages_so_far": len(writer.pages) if writer else None,
+            "output_dir": str(OUTPUT_DIR)}
+
+
+@app.post("/scan", status_code=202, dependencies=[Depends(require_token)])
+async def start_scan(req: ScanRequest):
+    if req.dpi not in (300, 600):
+        raise HTTPException(400, "dpi must be 300 or 600")
+    if not _job_lock.acquire(blocking=False):
+        raise HTTPException(409, "a scan is already running")
+    _cancel.clear()
+    batch_id = _new_batch_id()
+    _job.clear()
+    _job.update(state="scanning", batch_id=batch_id, dpi=req.dpi, duplex=req.duplex)
+    threading.Thread(target=_run_scan, args=(batch_id, req), daemon=True).start()
+    return {"batch_id": batch_id}
+
+
+@app.post("/scan/cancel", dependencies=[Depends(require_token)])
+async def cancel_scan():
+    _cancel.set()
+    return {"cancelling": _job.get("state") == "scanning"}
+
+
+def _batch_dir(batch_id: str) -> Path:
+    if not BATCH_RE.match(batch_id):
+        raise HTTPException(400, "bad batch id")
+    d = OUTPUT_DIR / batch_id
+    if not (d / MANIFEST_NAME).exists():
+        raise HTTPException(404, "batch not found")
+    return d
+
+
+@app.get("/batches", dependencies=[Depends(require_token)])
+async def list_batches():
+    import json
+    out = []
+    for d in sorted(OUTPUT_DIR.iterdir()):
+        m = d / MANIFEST_NAME
+        if d.is_dir() and BATCH_RE.match(d.name) and m.exists():
+            try:
+                data = json.loads(m.read_text())
+                out.append({"batch_id": d.name, "status": data.get("status"), "pages": len(data.get("pages", []))})
+            except Exception:
+                out.append({"batch_id": d.name, "status": "unreadable", "pages": None})
+    return out
+
+
+@app.get("/batches/{batch_id}/manifest", dependencies=[Depends(require_token)])
+async def get_manifest(batch_id: str):
+    return FileResponse(_batch_dir(batch_id) / MANIFEST_NAME, media_type="application/json")
+
+
+@app.get("/batches/{batch_id}/files/{name}", dependencies=[Depends(require_token)])
+async def get_file(batch_id: str, name: str):
+    import json
+    d = _batch_dir(batch_id)
+    listed = {p["file"] for p in json.loads((d / MANIFEST_NAME).read_text())["pages"]}
+    if name not in listed:  # only files the manifest lists; no path traversal
+        raise HTTPException(404, "file not in manifest")
+    return FileResponse(d / name, media_type="image/jpeg")
 
 
 if __name__ == "__main__":
-    print(f"Starting Windows Scanner Server...")
-    print(f"TWAIN available: {TWAIN_AVAILABLE}")
-    print(f"Output directory: {OUTPUT_DIR}")
-    uvicorn.run(app, host="0.0.0.0", port=8080)
+    if not TOKEN:
+        raise SystemExit("Set SCANNER_TOKEN before starting (same value as SCANNER_TOKEN in Sol's .env).")
+    print(f"TWAIN available: {TWAIN_AVAILABLE}; output: {OUTPUT_DIR}")
+    uvicorn.run(app, host=os.environ.get("SCANNER_BIND", "0.0.0.0"), port=int(os.environ.get("SCANNER_PORT", "8080")))

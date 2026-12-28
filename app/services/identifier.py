@@ -37,9 +37,11 @@ class HybridIdentifier:
         catalog: TCGCatalog,
         claude_service: Optional[ClaudeVisionService] = None,
         grading_threshold: float = 25.0,
+        local_vision=None,
     ):
         self.catalog = catalog
-        self.claude = claude_service
+        self.claude = claude_service  # only set when CLOUD_AI_ENABLED=true
+        self.local = local_vision
         self.grading_threshold = grading_threshold
 
         # Initialize recognizer (this may take a moment)
@@ -124,12 +126,23 @@ class HybridIdentifier:
         """
         grading = None
 
-        # Use Claude Vision for identification (more accurate than local recognizer)
-        if self.claude:
+        # Local first. Cloud (if explicitly enabled) only for unresolved cards.
+        identification = None
+        if self.local:
+            try:
+                identification = self.local.identify(image_path, rotation_angle=rotation_angle)
+            except Exception as e:
+                print(f"Local vision failed for {image_path.name}: {e}")
+        if self.claude and (identification is None or identification.confidence == Confidence.LOW):
             identification = self.claude.full_identify(image_path, rotation_angle=rotation_angle)
+        if identification is not None:
+            pass
         else:
             # No Claude available - try the recognizer as fallback
-            recog_result = self._run_recognizer(image_path)
+            try:
+                recog_result = self._run_recognizer(image_path)
+            except ImportError:
+                recog_result = None  # optional recognizer not installed
 
             if recog_result and recog_result.get("confidence", 0) >= 0.5:
                 name = recog_result["name"]
