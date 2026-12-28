@@ -1,3 +1,5 @@
+> **Historical.** Describes an earlier design and host. Current state: PROJECT_STATUS.md, ARCHITECTURE.md.
+
 # Pokemon Card Scanner - Development Progress
 
 ## Overview

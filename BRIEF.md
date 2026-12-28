@@ -1,3 +1,5 @@
+> **Historical.** Describes an earlier design and host. Current state: PROJECT_STATUS.md, ARCHITECTURE.md.
+
 # Pokemon Card Scanner — Project Brief & Handoff
 
 > **You are picking this project up mid-design.** A previous Claude Code session running on a sibling VM (`clawbot`) did the scoping, research, and environment audit. Your job is to **build the thing**. This document captures every decision and finding so you don't have to redo any of it.

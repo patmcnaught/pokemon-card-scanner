@@ -1,41 +1,15 @@
 # Windows Scanner Server
 
-A lightweight TWAIN-based scan server for the Fujitsu FI-7160.
+TWAIN scan service for the Fujitsu fi-7160 (PaperStream IP driver). Setup and run: see ../DEPLOYMENT.md.
 
-## Setup on Windows VM
+Each page is written to `SCAN_OUTPUT_DIR/batch-.../` as soon as it is acquired, with `manifest.json` (sheet, side, sha256) updated after every page. Sol pulls finished batches and verifies them.
 
-1. Install Python 3.10+ from python.org
+All endpoints except `/` need the `X-Scanner-Token` header (`SCANNER_TOKEN`).
 
-2. Create virtual environment:
-   ```powershell
-   python -m venv venv
-   .\venv\Scripts\Activate.ps1
-   ```
+- `GET /` health
+- `GET /status` scanner and current job
+- `POST /scan` `{"dpi": 300|600, "duplex": true}` start a batch (202, returns batch_id)
+- `POST /scan/cancel`
+- `GET /batches`, `GET /batches/{id}/manifest`, `GET /batches/{id}/files/{name}` (read-only)
 
-3. Install dependencies:
-   ```powershell
-   pip install -r requirements.txt
-   ```
-
-4. Ensure PaperStream IP is installed (provides TWAIN driver)
-
-5. Run the server:
-   ```powershell
-   python scan_server.py
-   ```
-
-Server runs on port 8080 by default.
-
-## Endpoints
-
-- `GET /` - Health check
-- `GET /status` - Scanner availability
-- `POST /scan` - Scan all cards in ADF, returns base64 images
-- `GET /scan/stream` - Scan with NDJSON streaming
-
-## Firewall
-
-Allow inbound TCP port 8080:
-```powershell
-New-NetFirewallRule -DisplayName "Pokemon Scanner" -Direction Inbound -LocalPort 8080 -Protocol TCP -Action Allow
-```
+Run by hand only; do not add it to startup. The TWAIN code has not been run on the scanner from this revision.
