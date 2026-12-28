@@ -1,0 +1,5 @@
+# Optional legacy recognizer. Not installed on sol: it pins pillow==9.5.0
+# (no Python 3.12 arm64 wheel) and pulls torch plus Jupyter. See DECISIONS.md.
+torch
+torchvision
+pokemon-card-recognizer

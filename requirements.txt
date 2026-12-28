@@ -1,4 +1,4 @@
-# Core server
+# Core server (Apple Silicon and Linux; no GPU required)
 fastapi>=0.100.0
 uvicorn[standard]>=0.20.0
 python-multipart
@@ -7,17 +7,14 @@ httpx
 pydantic>=2.0.0
 sse-starlette
 aiofiles
+watchfiles
 
 # Image processing
 pillow
+numpy
+opencv-python-headless
 
-# Claude Vision API
+# Optional cloud fallback (disabled unless CLOUD_AI_ENABLED=true)
 anthropic
 
-# Card recognition (GPU)
-torch
-torchvision
-pokemon-card-recognizer
-
-# Scanner control (optional - requires system libsane-dev)
-# python-sane
+# Optional: requirements-recognizer.txt (CUDA-oriented, pins pillow 9.5, ~160 packages)

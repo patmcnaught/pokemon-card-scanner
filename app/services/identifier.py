@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Optional
 from concurrent.futures import ThreadPoolExecutor
 
-from card_recognizer.api.card_recognizer import CardRecognizer
-from card_recognizer.api.operating_mode import OperatingMode
+# pokemon-card-recognizer is optional: it pins pillow==9.5.0 and pulls torch,
+# so it is not installed on sol by default (see DECISIONS.md). Import lazily.
 
 from app.models.card import Identification, Variant, Confidence, GradingAssessment
 from app.services.claude_vision import ClaudeVisionService
@@ -43,12 +43,14 @@ class HybridIdentifier:
         self.grading_threshold = grading_threshold
 
         # Initialize recognizer (this may take a moment)
-        self._recognizer: Optional[CardRecognizer] = None
+        self._recognizer = None
         self._executor = ThreadPoolExecutor(max_workers=2)
 
-    def _get_recognizer(self) -> CardRecognizer:
-        """Lazy-load the recognizer."""
+    def _get_recognizer(self):
+        """Lazy-load the recognizer (raises ImportError when not installed)."""
         if self._recognizer is None:
+            from card_recognizer.api.card_recognizer import CardRecognizer
+            from card_recognizer.api.operating_mode import OperatingMode
             print("Initializing card recognizer (this may take a moment)...")
             self._recognizer = CardRecognizer(
                 mode=OperatingMode.SINGLE_IMAGE,
