@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 B = ROOT / "data" / "benchmark2"
+STANDARD_BACK = os.getenv("BENCH_STANDARD_BACK", "1") == "1"
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -73,7 +74,10 @@ def run(configs, split, variant, limit, thresholds_file=None):
         cpu0 = time.process_time()
         rows = []
         for it in items:
-            r = pipe.identify(B / it[variant], key=f"{variant}-{it['id']}")
+            # Benchmark cards come from regular sets: pairing would have recognized a standard back.
+            import inspect
+            kw = {"back_standard": STANDARD_BACK} if "back_standard" in inspect.signature(pipe.identify).parameters else {}
+            r = pipe.identify(B / it[variant], key=f"{variant}-{it['id']}", **kw)
             truth = it["product_id"]
             got = r.product.product_id if r.product else None
             options = {o["product_id"] for o in (r.signals or {}).get("printing_options", [])}

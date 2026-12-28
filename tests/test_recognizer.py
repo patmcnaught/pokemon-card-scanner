@@ -216,3 +216,16 @@ def test_escalation_asks_second_model_only_when_needed(catalog, tmp_path):
     Recognizer(catalog, ocr=fake_ocr(TIE, []), visual=v, llm=first2, escalate=second2, derivatives_dir=tmp_path,
                config=Config(region_ocr=False, thresholds=Thresholds(0.75, 0.03, 15, 2.0, 1.05))).identify(tmp_path / "y.jpg")
     assert second2.calls == 0
+
+
+def test_world_championship_excluded_only_with_standard_back():
+    from types import SimpleNamespace
+    from app.services.identify_pipeline import Reading
+    main = P(1, "Pokemon Nurse", "Expedition", "145/165", 10, "English")
+    wcd = P(2, "Pokemon Nurse - 2004 (Chris Fulop)", "World Championship Decks", "145/165", 11, "English")
+    cat = SimpleNamespace(by_number=lambda l, t, lang=None: [main, wcd], by_name=lambda *a, **k: [],
+                          close_names=lambda *a, **k: [], by_name_norm=lambda *a, **k: [])
+    r = Recognizer(cat)
+    rd = [Reading("ocr", "145/165", ["Pokemon Nurse"])]
+    assert {c.product.product_id for c in r.candidates(rd, back_standard=True)} == {1}
+    assert {c.product.product_id for c in r.candidates(rd, back_standard=None)} == {1, 2}

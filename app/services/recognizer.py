@@ -42,6 +42,10 @@ from app.services.identify_pipeline import (
 
 VERSION = "recognizer-v1"
 NOT_FEEDABLE = re.compile(os.getenv("REC_NOT_FEEDABLE", r"(?i)jumbo"))
+# Products printed with a non-standard card back (not tournament legal). A card whose
+# back was recognized as a standard Pokemon back during pairing cannot be one of these.
+# Assumption to verify with a physical card: World Championship Deck cards have a distinct back.
+NONSTANDARD_BACK = re.compile(os.getenv("REC_NONSTANDARD_BACK", r"(?i)world championship"))
 # Variants distinguished mainly by a small stamp: visual alone may not choose them.
 STAMPED = re.compile(r"(?i)league|championship|prize pack|battle academy|prerelease|staff|pokemon center|"
                      r"stamp|trick or trade|holiday calendar|\(pokemon together\)|deck exclusive|"
@@ -211,11 +215,14 @@ class Recognizer:
         return rd
 
     # ---------------------------------------------------------------- C
-    def candidates(self, readings: list[Reading]) -> list[Candidate]:
+    def candidates(self, readings: list[Reading], back_standard: Optional[bool] = None) -> list[Candidate]:
         by_id: dict[int, Candidate] = {}
 
+        def excluded(p: Product) -> bool:
+            return bool(NOT_FEEDABLE.search(p.set_name) or (back_standard and NONSTANDARD_BACK.search(p.set_name)))
+
         def add(p: Product, score: float, ev: str, kind: str):
-            if NOT_FEEDABLE.search(p.set_name):   # oversized cards cannot go through the ADF
+            if excluded(p):   # oversized cards; non-standard backs when the back is standard
                 return
             c = by_id.setdefault(p.product_id, Candidate(p, 0.0))
             c.name_score = max(c.name_score, score)
@@ -237,7 +244,7 @@ class Recognizer:
             exact = self.catalog.by_number(left, total, lang) if left else []
             if not exact and left and total and lang:
                 exact = self.catalog.by_number(left, total)
-            exact = [p for p in exact if not NOT_FEEDABLE.search(p.set_name)]
+            exact = [p for p in exact if not excluded(p)]
             if not rd.japanese:
                 # Latin-script reading: a Japanese printing would show Japanese text.
                 exact = [p for p in exact if p.language != "Japanese"]
@@ -297,12 +304,14 @@ class Recognizer:
         return chosen
 
     # ---------------------------------------------------------------- F
-    def identify(self, image_path: Path, key: str = "card") -> IdResult:
+    def identify(self, image_path: Path, key: str = "card", back_standard: Optional[bool] = None) -> IdResult:
+        """back_standard: True when pairing recognized the card's back as a standard back."""
         t0 = time.monotonic()
         res = IdResult("unknown", version=VERSION)
         path = Path(image_path)
+        self._back_standard = back_standard
         readings = self.read(path, key, res) if self.ocr else []
-        cands = self.candidates(readings)
+        cands = self.candidates(readings, back_standard)
         decided = self._decide(path, key, cands, res)
         if not decided and self.llm and self.cfg.llm_select and not (res.signals or {}).get("numbered") \
                 and not (res.signals or {}).get("named"):
@@ -314,7 +323,7 @@ class Recognizer:
                              reply.language.value == "Japanese")
                 readings.append(rd)
                 res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several", "candidates"))]
-                cands = self.candidates(readings)
+                cands = self.candidates(readings, back_standard)
                 decided = self._decide(path, key, cands, res)
             except Exception as e:
                 res.evidence.append(f"model reader failed: {type(e).__name__}")
@@ -323,7 +332,7 @@ class Recognizer:
             if jp:
                 readings.append(jp)
                 res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several"))]
-                cands = self.candidates(readings)
+                cands = self.candidates(readings, back_standard)
                 self._decide(path, key, cands, res)
         res.readers = [r.source for r in readings] + (["visual"] if self.stats["visual_calls"] else [])
         res.seconds = round(time.monotonic() - t0, 3)
