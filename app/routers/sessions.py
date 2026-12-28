@@ -679,7 +679,9 @@ async def merge_duplicates(session_id: str):
     return {"merged": merged_count, "remaining": len(session.cards) - merged_count}
 
 
-@router.post("/{session_id}/export")
+# eBay is the only selling marketplace (Patrick, 2026-12-28); TCGplayer is kept
+# for catalog identification and reference prices only. Kept, not removed.
+@router.post("/{session_id}/export", deprecated=True)
 async def export_csv(session_id: str):
     """Export session to TCGPlayer bulk CSV."""
     db = get_database()

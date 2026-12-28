@@ -1,5 +1,7 @@
 """
-Liquidation pricing from local catalog prices (TCGplayer market via TCGCSV).
+eBay listing prices for liquidation, using TCGplayer market prices (via TCGCSV)
+as the reference. eBay is the only selling marketplace; TCGplayer is used only
+for identification and as a price reference.
 
 Market price is an aggregate of TCGplayer sales, not an eBay sold comparable,
 and this module never invents comparables. All fees and costs are settings

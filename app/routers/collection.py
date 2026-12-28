@@ -197,7 +197,8 @@ async def delete_card(card_id: str):
     return {"deleted": card_id}
 
 
-@router.get("/export")
+# Deprecated: TCGplayer is not a selling channel (eBay only, 2026-12-28).
+@router.get("/export", deprecated=True)
 async def export_csv(
     status: Optional[str] = Query("matched", description="Filter by status"),
 ):
