@@ -41,27 +41,33 @@ def test_unique_number_match_accepted_and_visual_contradiction_blocks(catalog, t
     assert r.status == "review" and "contradicts" in " ".join(r.evidence)
 
 
+TIE = [L("Indeedee", 0.05), L("153/198", 0.95)]      # SV01 (5) vs Deck Exclusives (6)
+
+
 def test_tie_separated_by_clear_visual(catalog, tmp_path):
-    lines = [L("Lass", 0.05), L("75/102", 0.95)]
-    v = FakeVisual({2: (0.40, 300), 3: (0.62, 120)})
-    r = rec(catalog, lines, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
-    assert r.status == "matched" and r.product.product_id == 2
+    v = FakeVisual({5: (0.40, 300), 6: (0.62, 120)})
+    r = rec(catalog, TIE, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.product_id == 5
+
+
+def test_edition_siblings_are_family_match_needing_printing(catalog, tmp_path):
+    r = rec(catalog, [L("Lass", 0.05), L("75/102", 0.95)], tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.product_id == 2 and r.needs == ["printing"]
+    assert {o["product_id"] for o in r.signals["printing_options"]} == {2, 3}
 
 
 def test_tie_with_close_visual_and_no_llm_goes_to_review(catalog, tmp_path):
-    lines = [L("Lass", 0.05), L("75/102", 0.95)]
-    v = FakeVisual({2: (0.40, 300), 3: (0.45, 280)})
-    r = rec(catalog, lines, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
-    assert r.status == "review" and r.base_identity["name"] == "Lass"
+    v = FakeVisual({5: (0.40, 300), 6: (0.45, 280)})
+    r = rec(catalog, TIE, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "review" and r.base_identity["name"] == "Indeedee"
 
 
 def test_llm_alone_never_decides(catalog, tmp_path):
-    lines = [L("Lass", 0.05), L("75/102", 0.95)]
-    v = FakeVisual({2: (0.40, 300), 3: (0.45, 280)})       # visual unclear
+    v = FakeVisual({5: (0.40, 300), 6: (0.45, 280)})       # visual unclear
     llm = FakeLLM(1)
-    r = rec(catalog, lines, v, llm, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    r = rec(catalog, TIE, v, llm, tmp=tmp_path).identify(tmp_path / "x.jpg")
     assert llm.calls == 1 and r.status == "review"
-    assert "Base Set" in " ".join(llm.last_options)          # constrained to listed candidates
+    assert "Deck Exclusives" in " ".join(llm.last_options)   # constrained to listed candidates
 
 
 def test_corrected_number_needs_visual_confirmation(catalog, tmp_path):

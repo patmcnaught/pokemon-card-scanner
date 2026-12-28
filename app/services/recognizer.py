@@ -146,32 +146,44 @@ class Recognizer:
                     break
         readings.append(rd)
         if self.cfg.region_ocr and not rd.number:
+            # Collect every number reading from several crops/variants; the one that
+            # yields a name-matching catalog card is used (a first hit can be noise).
+            alts: list[str] = []
+            img = cv2.imread(str(path))
+            if img is not None:   # full-width bottom strip of the original (milestone 2 method)
+                h = img.shape[0]
+                strip = cv2.resize(img[int(h * 0.84):], None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
+                sp = self.dir / key / "orig_strip.png"
+                sp.parent.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(sp), strip)
+                alts += self._numbers(sp)
             card = self.card_crop(path, key)
             regions = {"bottom": (0.86, 1.0, 0.0, 1.0), "bottom_right": (0.84, 1.0, 0.5, 1.0),
                        "bottom_left": (0.84, 1.0, 0.0, 0.55)}
-            found = None
             for rname, box in regions.items():
                 for variant in ("clahe", "sharp", "invert"):
                     rp = self._region(card, key, rname, box, variant)
-                    if not rp:
-                        continue
-                    for l in self._ocr(rp):
-                        m = NUM_RE.search(l.text.upper())
-                        found = f"{m.group(1)}/{m.group(2)}" if m else (confusion_numbers(l.text) or [None])[0]
-                        if found:
-                            break
-                    if found:
-                        break
-                if found:
-                    rd.number = found
-                    res.evidence.append(f"number {found} from region OCR ({rname}, {variant})")
-                    break
+                    if rp:
+                        alts += self._numbers(rp)
+            alts = list(dict.fromkeys(alts))
+            if alts:
+                rd.number = alts[0]
+                rd.alt_numbers = alts[1:]
+                res.evidence.append(f"region OCR numbers: {', '.join(alts[:5])}")
         if self.cfg.region_ocr and not rd.names:
             card = self.card_crop(path, key)
             rp = self._region(card, key, "title", (0.0, 0.14, 0.0, 0.8), "sharp")
             if rp:
                 rd.names = reading_from_ocr(self._ocr(rp)).names or rd.names
         return readings
+
+    def _numbers(self, path: Path) -> list[str]:
+        out = []
+        for l in self._ocr(path):
+            for m in NUM_RE.finditer(l.text.upper()):
+                out.append(f"{m.group(1)}/{m.group(2)}")
+            out += confusion_numbers(l.text)
+        return out
 
     def read_japanese(self, path: Path, base: Reading) -> Optional[Reading]:
         from app.services.ocr import has_japanese
@@ -192,7 +204,12 @@ class Recognizer:
             c.evidence.append(ev)
             setattr(c, "kinds", getattr(c, "kinds", set()) | {kind})
 
+        expanded = []
         for rd in readings:
+            expanded.append(rd)
+            for alt in getattr(rd, "alt_numbers", [])[:6]:
+                expanded.append(Reading(rd.source, alt, rd.names, rd.japanese))
+        for rd in expanded:
             left, total = split_number(rd.number)
             lang = "Japanese" if rd.japanese else None
             exact = self.catalog.by_number(left, total, lang) if left else []
@@ -276,6 +293,11 @@ class Recognizer:
         pool = numbered or corrected or named
         if not pool:
             return None, "no candidate with matching number and name"
+        fam = sig.get("families", {})
+        if numbered and len({fam.get(p, p) for p in numbered}) == 1 and len(numbered) > 1:
+            # Same card in edition sibling groups (e.g. Base Set / Base Set (Shadowless)):
+            # the set family is certain, the edition is a printing decision.
+            return fam.get(numbered[0], numbered[0]), "family:number + total + name agree; edition needs confirmation"
         if len(numbered) == 1:
             fp = scores.get(numbered[0], (None, None))[0]
             if fp is not None and fp > t.fp_contradict:
@@ -332,6 +354,7 @@ class Recognizer:
             if need_llm:
                 c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates])
                 sig["llm"] = c.product.product_id if c else None
+        sig["families"] = self._families([c.product for c in numbered])
         res.signals = sig
         winner_id, how = self.gate(sig, t)
         if winner_id is None:
@@ -342,8 +365,15 @@ class Recognizer:
             return False
         winner = by_id[winner_id]
         res.product = winner.product
-        res.evidence += winner.evidence + [how]
+        res.evidence += winner.evidence + [how.replace("family:", "")]
         res.status, res.needs = "matched", []
+        if how.startswith("family:"):
+            siblings = [c.product for c in numbered]
+            res.needs = ["printing"]
+            res.signals["printing_options"] = [{"product_id": p.product_id, "set": p.set_name} for p in siblings]
+            res.evidence.append("edition options: " + ", ".join(p.set_name for p in siblings))
+            res.confidence = 1.0
+            return True
         prints = {k: v.get("market") for k, v in winner.product.printings.items()}
         priced = {k: v for k, v in prints.items() if v is not None}
         if len(prints) == 1:
@@ -354,6 +384,21 @@ class Recognizer:
             res.evidence.append("printing not determined from the image; confirm finish before listing")
         res.confidence = 1.0
         return True
+
+    EDITION = re.compile(r"\s*\((shadowless|1st edition|unlimited)\)\s*$", re.IGNORECASE)
+
+    def _families(self, products: list[Product]) -> dict:
+        """Map product id -> family representative for edition sibling groups."""
+        groups: dict[str, list[Product]] = {}
+        for p in products:
+            groups.setdefault(self.EDITION.sub("", p.set_name).strip().lower() + "|" + p.language, []).append(p)
+        out = {}
+        for members in groups.values():
+            if len(members) > 1:
+                rep_ = min(members, key=lambda p: (bool(self.EDITION.search(p.set_name)), p.product_id))
+                for p in members:
+                    out[p.product_id] = rep_.product_id
+        return out
 
     @staticmethod
     def _max_price(p: Product) -> float:

@@ -26,7 +26,7 @@ def listing_problems(card: Card) -> list[str]:
         p.append("front image missing")
     if not card.back_path or not Path(card.back_path).exists():
         p.append("back image missing")
-    if "finish" in ((card.details or {}).get("needs") or []):
+    if {"finish", "printing"} & set((card.details or {}).get("needs") or []):
         p.append("finish/printing not confirmed (holo, reverse holo, edition)")
     if not (card.details or {}).get("condition_reviewed"):
         p.append("condition not reviewed (no condition is assumed from a scan)")

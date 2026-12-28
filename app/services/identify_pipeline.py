@@ -61,6 +61,7 @@ class Reading:
     names: list[str] = field(default_factory=list)
     japanese: bool = False
     seconds: float = 0.0
+    alt_numbers: list = field(default_factory=list)
 
 
 @dataclass

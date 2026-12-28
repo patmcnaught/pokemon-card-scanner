@@ -59,7 +59,7 @@ def build_draft(card, product, sku: str, environment: str = "sandbox") -> dict:
     images = [p for p in (d.get("derivatives", {}).get("listing_front"), d.get("derivatives", {}).get("listing_back")) if p]
     if len(images) < 2:
         problems.append("front and back listing photos required")
-    if "finish" in (d.get("needs") or []):
+    if {"finish", "printing"} & set(d.get("needs") or []):
         problems.append("finish/printing not confirmed")
     if card.pair_status != "paired":
         problems.append(f"front/back pairing is {card.pair_status}")
