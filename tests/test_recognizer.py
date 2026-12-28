@@ -1,0 +1,87 @@
+"""Recognizer decision rules with fake OCR, visual and LLM signals (simulated)."""
+from types import SimpleNamespace
+
+from app.services.recognizer import Config, Recognizer, Thresholds, confusion_numbers
+from app.services.visual_match import VisualScore
+from tests.test_pipeline_core import L, catalog, fake_ocr  # noqa: F401  (fixture)
+
+
+class FakeVisual:
+    def __init__(self, scores):   # product_id -> (featureprint, sift)
+        self.scores, self.calls = scores, 0
+    def score(self, path, products):
+        self.calls += 1
+        return [VisualScore(p.product_id, *self.scores.get(p.product_id, (None, None))) for p in products]
+
+
+class FakeLLM:
+    def __init__(self, pick):     # product_id to pick, or None
+        self.pick, self.calls = pick, 0
+        self.last_options = None
+    def choose(self, images, options):
+        self.calls += 1
+        self.last_options = options
+        return (None, "cannot tell") if self.pick is None else (self.pick, "stamp visible")
+
+
+def rec(catalog, lines, visual=None, llm=None, tmp=None):
+    return Recognizer(catalog, ocr=fake_ocr(lines, []), visual=visual, llm=llm, derivatives_dir=tmp,
+                      config=Config(region_ocr=False, thresholds=Thresholds(0.75, 0.10, 40, 1.5, 1.05)))
+
+
+def test_confusion_numbers():
+    assert confusion_numbers("O11/l72") == ["011/172"] and confusion_numbers("S8/1O2") == ["58/102"]
+    assert confusion_numbers("HP 110") == []
+
+
+def test_unique_number_match_accepted_and_visual_contradiction_blocks(catalog, tmp_path):
+    lines = [L("Mothim", 0.05), L("011/172", 0.95)]
+    assert rec(catalog, lines, tmp=tmp_path).identify(tmp_path / "x.jpg").status == "matched"
+    r = rec(catalog, lines, FakeVisual({1: (1.3, 5)}), tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "review" and "contradicts" in " ".join(r.evidence)
+
+
+def test_tie_separated_by_clear_visual(catalog, tmp_path):
+    lines = [L("Lass", 0.05), L("75/102", 0.95)]
+    v = FakeVisual({2: (0.40, 300), 3: (0.62, 120)})
+    r = rec(catalog, lines, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.product_id == 2
+
+
+def test_tie_with_close_visual_and_no_llm_goes_to_review(catalog, tmp_path):
+    lines = [L("Lass", 0.05), L("75/102", 0.95)]
+    v = FakeVisual({2: (0.40, 300), 3: (0.45, 280)})
+    r = rec(catalog, lines, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "review" and r.base_identity["name"] == "Lass"
+
+
+def test_llm_alone_never_decides(catalog, tmp_path):
+    lines = [L("Lass", 0.05), L("75/102", 0.95)]
+    v = FakeVisual({2: (0.40, 300), 3: (0.45, 280)})       # visual unclear
+    llm = FakeLLM(1)
+    r = rec(catalog, lines, v, llm, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert llm.calls == 1 and r.status == "review"
+    assert "Base Set" in " ".join(llm.last_options)          # constrained to listed candidates
+
+
+def test_corrected_number_needs_visual_confirmation(catalog, tmp_path):
+    lines = [L("Aipom", 0.05), L("210/182", 0.95)]
+    assert rec(catalog, lines, tmp=tmp_path).identify(tmp_path / "x.jpg").status == "review"
+    r = rec(catalog, lines, FakeVisual({7: (0.35, 250)}), tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.product_id == 7
+
+
+def test_name_only_needs_visual_and_llm_agreement(catalog, tmp_path):
+    lines = [L("Charizard", 0.05)]                            # no number read
+    v = FakeVisual({10: (0.30, 400)})
+    r = rec(catalog, lines, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "review"
+    # with a second candidate of the same name the LLM is asked; agreement accepts
+    r = rec(catalog, [L("Pikachu", 0.05)], FakeVisual({8: (0.30, 400), 9: (0.70, 60)}), FakeLLM(0),
+            tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.product_id == 8
+
+
+def test_printing_level_kept(catalog, tmp_path):
+    r = rec(catalog, [L("Raichu", 0.05), L("14/102", 0.95)], tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.needs == ["finish"] and r.printing is None

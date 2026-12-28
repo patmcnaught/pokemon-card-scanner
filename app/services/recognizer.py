@@ -1,0 +1,345 @@
+"""
+Multi-stage local card recognizer (milestone 3). No paid inference.
+
+  A preprocessing   high-resolution deskewed card crop (recognition derivative only)
+  B OCR             full image, then region passes (bottom strip, corners, title band)
+                    with preprocessing variants; OCR confusion handling in numbers
+  C candidates      number + printed total (+ language); one-digit corrections;
+                    name (+ HP) when no number is readable
+  D visual          Apple Vision feature print + SIFT inliers against catalog images
+  E LLM selection   qwen4 chooses among listed candidates or answers UNKNOWN
+  F decision        explicit evidence gates with calibrated thresholds; every
+                    decision records its evidence
+
+Decision levels (see IdResult): base identity, exact product, printing.
+An exact product is accepted only with independent support:
+  - number + total + name agree and no other candidate shares them, and the
+    visual check does not contradict; or
+  - several candidates share number + name, and visual separates them clearly
+    (feature-print margin AND SIFT ratio), or visual and the LLM agree; or
+  - the number was not read / was corrected, and visual clearly confirms one
+    candidate that also matches the name (and HP when read).
+Otherwise the card goes to review with its base identity and ranked candidates.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+import cv2
+import numpy as np
+
+from app.services.catalog_index import CatalogIndex, Product, split_number
+from app.services.identify_pipeline import (
+    NAME_OK, NUM_RE, IdResult, Candidate, Reading, reading_from_ocr, reading_from_ocr_japanese,
+    name_similarity, _one_off, LOW_VALUE_USD,
+)
+
+VERSION = "recognizer-v1"
+
+# Number tokens with OCR confusions: O->0, I/l/|->1, S->5, B->8, Z->2
+_CONF = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "I": "1", "l": "1", "|": "1", "i": "1",
+                       "S": "5", "s": "5", "B": "8", "Z": "2", "z": "2"})
+_LOOSE_NUM = re.compile(r"(?<![A-Za-z0-9])([0-9OoDQIl|iSsBZz]{1,3})\s*[/⁄∕]\s*([0-9OoDQIl|iSsBZz]{2,3})(?![0-9])")
+
+
+@dataclass
+class Thresholds:
+    """Visual/decision thresholds. Defaults are placeholders replaced by calibration."""
+    fp_max: float = float(os.getenv("REC_FP_MAX", "0.75"))        # feature-print distance supporting a match
+    fp_margin: float = float(os.getenv("REC_FP_MARGIN", "0.10"))   # gap to the runner-up
+    sift_min: int = int(os.getenv("REC_SIFT_MIN", "40"))
+    sift_ratio: float = float(os.getenv("REC_SIFT_RATIO", "1.5"))   # best / second inliers
+    fp_contradict: float = float(os.getenv("REC_FP_CONTRADICT", "1.05"))  # worse than this contradicts OCR
+
+
+@dataclass
+class Config:
+    region_ocr: bool = True
+    visual: bool = True
+    llm_select: bool = True
+    max_visual_candidates: int = 16
+    thresholds: Thresholds = field(default_factory=Thresholds)
+
+
+def confusion_numbers(text: str) -> list[str]:
+    out = []
+    for m in _LOOSE_NUM.finditer(text):
+        a, b = m.group(1).translate(_CONF), m.group(2).translate(_CONF)
+        if a.isdigit() and b.isdigit():
+            out.append(f"{a}/{b}")
+    return out
+
+
+class Recognizer:
+    def __init__(self, catalog: CatalogIndex, ocr=None, visual=None, llm=None,
+                 derivatives_dir: Optional[Path] = None, config: Optional[Config] = None):
+        self.catalog, self.ocr, self.visual, self.llm = catalog, ocr, visual, llm
+        self.dir = Path(derivatives_dir) if derivatives_dir else Path(os.getenv("TMPDIR", "/tmp")) / "rec"
+        self.cfg = config or Config()
+        self.stats = {"ocr_passes": 0, "visual_calls": 0, "llm_calls": 0}
+
+    # ---------------------------------------------------------------- A
+    def card_crop(self, path: Path, key: str) -> Path:
+        from app.services.card_visual import crop_card
+        out = self.dir / key / "rec_card.jpg"
+        if out.exists():
+            return out
+        img = cv2.imread(str(path))
+        if img is None:
+            return path
+        g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        ys, xs = np.where(g < 236)
+        if len(xs) > 100 and (ys.min() > 2 or xs.min() > 2) and float(np.mean(g[:5])) > 230:
+            img = img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        card = crop_card(img)
+        scale = 1400 / max(1, card.shape[0])
+        if scale > 1.05:
+            card = cv2.resize(card, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(out), card, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        return out
+
+    def _region(self, card_path: Path, key: str, name: str, box, variant: str) -> Optional[Path]:
+        img = cv2.imread(str(card_path))
+        if img is None:
+            return None
+        h, w = img.shape[:2]
+        y0, y1, x0, x1 = box
+        crop = img[int(h * y0):int(h * y1), int(w * x0):int(w * x1)]
+        if crop.size == 0:
+            return None
+        crop = cv2.resize(crop, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+        if variant == "clahe":
+            g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+            crop = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(g)
+        elif variant == "sharp":
+            blur = cv2.GaussianBlur(crop, (0, 0), 2)
+            crop = cv2.addWeighted(crop, 1.8, blur, -0.8, 0)
+        elif variant == "invert":   # light text on dark full-art borders
+            crop = 255 - cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        out = self.dir / key / f"{name}_{variant}.png"
+        cv2.imwrite(str(out), crop)
+        return out
+
+    # ---------------------------------------------------------------- B
+    def _ocr(self, path, languages=("en-US",)):
+        self.stats["ocr_passes"] += 1
+        return self.ocr(path, languages=languages)
+
+    def read(self, path: Path, key: str, res: IdResult) -> list[Reading]:
+        readings: list[Reading] = []
+        lines = self._ocr(path)
+        rd = reading_from_ocr(lines)
+        if not rd.number:
+            for l in lines:
+                c = confusion_numbers(l.text)
+                if c:
+                    rd.number = c[0]
+                    res.evidence.append(f"number {c[0]} read with OCR confusion correction")
+                    break
+        readings.append(rd)
+        if self.cfg.region_ocr and not rd.number:
+            card = self.card_crop(path, key)
+            regions = {"bottom": (0.86, 1.0, 0.0, 1.0), "bottom_right": (0.84, 1.0, 0.5, 1.0),
+                       "bottom_left": (0.84, 1.0, 0.0, 0.55)}
+            found = None
+            for rname, box in regions.items():
+                for variant in ("clahe", "sharp", "invert"):
+                    rp = self._region(card, key, rname, box, variant)
+                    if not rp:
+                        continue
+                    for l in self._ocr(rp):
+                        m = NUM_RE.search(l.text.upper())
+                        found = f"{m.group(1)}/{m.group(2)}" if m else (confusion_numbers(l.text) or [None])[0]
+                        if found:
+                            break
+                    if found:
+                        break
+                if found:
+                    rd.number = found
+                    res.evidence.append(f"number {found} from region OCR ({rname}, {variant})")
+                    break
+        if self.cfg.region_ocr and not rd.names:
+            card = self.card_crop(path, key)
+            rp = self._region(card, key, "title", (0.0, 0.14, 0.0, 0.8), "sharp")
+            if rp:
+                rd.names = reading_from_ocr(self._ocr(rp)).names or rd.names
+        return readings
+
+    def read_japanese(self, path: Path, base: Reading) -> Optional[Reading]:
+        from app.services.ocr import has_japanese
+        jl = self._ocr(path, languages=("ja-JP", "en-US"))
+        if not has_japanese([l for l in jl if l.y < 0.25]):
+            return None
+        rd = reading_from_ocr_japanese(jl)
+        rd.number = rd.number or base.number
+        return rd
+
+    # ---------------------------------------------------------------- C
+    def candidates(self, readings: list[Reading]) -> list[Candidate]:
+        by_id: dict[int, Candidate] = {}
+
+        def add(p: Product, score: float, ev: str, kind: str):
+            c = by_id.setdefault(p.product_id, Candidate(p, 0.0))
+            c.name_score = max(c.name_score, score)
+            c.evidence.append(ev)
+            setattr(c, "kinds", getattr(c, "kinds", set()) | {kind})
+
+        for rd in readings:
+            left, total = split_number(rd.number)
+            lang = "Japanese" if rd.japanese else None
+            exact = self.catalog.by_number(left, total, lang) if left else []
+            if not exact and left and total and lang:
+                exact = self.catalog.by_number(left, total)
+            for p in exact:
+                s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
+                if rd.japanese and p.language == "Japanese" and rd.source == "ocr":
+                    s = max(s, 0.5)
+                add(p, s, f"{rd.source}: number {rd.number} matches; name score {s:.2f}", "number")
+            if left and total and not any(by_id[p.product_id].name_score >= NAME_OK for p in exact):
+                for n in rd.names[:3]:
+                    for p in self.catalog.by_name(n, lang):
+                        if p.number_total == total and _one_off(p.number_left, left):
+                            add(p, name_similarity(n, p.name), f"{rd.source}: number {rd.number} corrected to {p.number}", "corrected")
+            if not any("number" in getattr(c, "kinds", ()) and c.name_score >= NAME_OK for c in by_id.values()):
+                for n in rd.names[:2]:
+                    if len(n) < 3:
+                        continue
+                    for p in self.catalog.by_name(n, lang, limit=80):
+                        add(p, name_similarity(n, p.name), f"{rd.source}: name '{n}' only", "name")
+        return sorted(by_id.values(), key=lambda c: -c.name_score)
+
+    # ---------------------------------------------------------------- D
+    def visual_scores(self, path: Path, cands: list[Candidate]) -> None:
+        if not (self.cfg.visual and self.visual and cands):
+            return
+        pool = cands[: self.cfg.max_visual_candidates]
+        self.stats["visual_calls"] += 1
+        for c, s in zip(pool, self.visual.score(path, [c.product for c in pool])):
+            c.visual_distance = s.featureprint
+            setattr(c, "sift", s.sift)
+
+    def visual_winner(self, pool: list[Candidate]) -> Optional[Candidate]:
+        t = self.cfg.thresholds
+        scored = [c for c in pool if c.visual_distance is not None]
+        if not scored:
+            return None
+        by_fp = sorted(scored, key=lambda c: c.visual_distance)
+        by_sift = sorted(scored, key=lambda c: -(getattr(c, "sift", 0) or 0))
+        best = by_fp[0]
+        if best is not by_sift[0] or best.visual_distance > t.fp_max or (getattr(best, "sift", 0) or 0) < t.sift_min:
+            return None
+        if len(scored) > 1:
+            fp2 = by_fp[1].visual_distance
+            s2 = max(1, getattr(by_sift[1], "sift", 0) or 0)
+            if fp2 - best.visual_distance < t.fp_margin or (getattr(best, "sift", 0) or 0) / s2 < t.sift_ratio:
+                return None
+        best.visual_confirmed = True
+        return best
+
+    # ---------------------------------------------------------------- E
+    def llm_choice(self, path: Path, key: str, pool: list[Candidate]) -> Optional[Candidate]:
+        if not (self.cfg.llm_select and self.llm and hasattr(self.llm, "choose") and len(pool) > 1):
+            return None
+        self.stats["llm_calls"] += 1
+        card = self.card_crop(path, key)
+        strip = self._region(card, key, "llm_bottom", (0.82, 1.0, 0.0, 1.0), "sharp")
+        options = [f"{c.product.name} | {c.product.set_name} | #{c.product.number} | {c.product.rarity or ''} | "
+                   f"{c.product.language}" for c in pool]
+        try:
+            idx, why = self.llm.choose([card] + ([strip] if strip else []), options)
+        except Exception:
+            return None
+        if idx is None:
+            return None
+        chosen = pool[idx]
+        chosen.evidence.append(f"local vision model chose this candidate: {why[:120]}")
+        return chosen
+
+    # ---------------------------------------------------------------- F
+    def identify(self, image_path: Path, key: str = "card") -> IdResult:
+        t0 = time.monotonic()
+        res = IdResult("unknown", version=VERSION)
+        path = Path(image_path)
+        readings = self.read(path, key, res) if self.ocr else []
+        cands = self.candidates(readings)
+        decided = self._decide(path, key, cands, res)
+        if not decided and self.ocr:
+            jp = self.read_japanese(path, readings[0] if readings else Reading("ocr"))
+            if jp:
+                readings.append(jp)
+                res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several"))]
+                cands = self.candidates(readings)
+                self._decide(path, key, cands, res)
+        res.readers = [r.source for r in readings] + (["visual"] if self.stats["visual_calls"] else [])
+        res.seconds = round(time.monotonic() - t0, 3)
+        return res
+
+    def _decide(self, path, key, cands: list[Candidate], res: IdResult) -> bool:
+        t = self.cfg.thresholds
+        res.candidates = cands[:8]
+        res.product = None
+        if not cands:
+            res.status, res.needs = "unknown", ["product"]
+            res.evidence.append("no catalog candidate")
+            return False
+        kinds = lambda c: getattr(c, "kinds", set())
+        numbered = [c for c in cands if "number" in kinds(c) and c.name_score >= NAME_OK]
+        corrected = [c for c in cands if "corrected" in kinds(c) and c.name_score >= NAME_OK]
+        named = [c for c in cands if "name" in kinds(c) and c.name_score >= NAME_OK]
+        pool = numbered or corrected or named
+        if not pool:
+            res.status, res.needs = "review", ["product"]
+            res.evidence.append("no candidate with matching number and name")
+            return False
+        res.base_identity = {"name": pool[0].product.name.split(" - ")[0], "number": pool[0].product.number}
+        self.visual_scores(path, pool)
+        winner, how = None, ""
+        if numbered and len(numbered) == 1:
+            c = numbered[0]
+            if c.visual_distance is not None and c.visual_distance > t.fp_contradict:
+                res.evidence.append(f"visual check contradicts OCR match (distance {c.visual_distance:.2f})")
+            else:
+                winner, how = c, "number + total + name agree; unique candidate"
+        else:
+            v = self.visual_winner(pool)
+            llm = self.llm_choice(path, key, pool) if (v is None or not numbered) else None
+            if v and numbered:
+                # number + total + name agree for all of them; visual separates clearly
+                winner, how = v, "visual separates candidates sharing number and name"
+            elif v and llm is v:
+                # two independent signals agree (feature print/SIFT and the local model)
+                winner, how = v, "visual and local vision model agree"
+            elif v and corrected and llm is None:
+                # one-digit corrected number + name, confirmed by a clear visual match
+                winner, how = v, "visual confirms the corrected-number candidate"
+            if winner is None:
+                res.evidence.append("candidates not separated: " + "; ".join(
+                    f"{c.product.set_name} #{c.product.number} ({c.product.language})" for c in pool[:4]))
+        if winner is None:
+            res.status, res.needs = "review", ["product"]
+            res.bulk_review = max((self._max_price(c.product) for c in pool), default=0) < LOW_VALUE_USD
+            return False
+        res.product = winner.product
+        res.evidence += winner.evidence + [how]
+        res.status, res.needs = "matched", []
+        prints = {k: v.get("market") for k, v in winner.product.printings.items()}
+        priced = {k: v for k, v in prints.items() if v is not None}
+        if len(prints) == 1:
+            res.printing = res.price_printing = next(iter(prints))
+        elif priced:
+            res.price_printing = min(priced, key=priced.get)
+            res.needs = ["finish"]
+            res.evidence.append("printing not determined from the image; confirm finish before listing")
+        res.confidence = 1.0
+        return True
+
+    @staticmethod
+    def _max_price(p: Product) -> float:
+        return max([v.get("market") or 0 for v in p.printings.values()] or [0])

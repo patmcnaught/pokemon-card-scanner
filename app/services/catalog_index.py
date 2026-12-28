@@ -75,13 +75,14 @@ class Product:
     card_type: Optional[str]
     image_url: Optional[str]
     printings: dict[str, dict] = field(default_factory=dict)   # subtype -> prices
+    hp: Optional[str] = None
 
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS products (
   product_id INTEGER PRIMARY KEY, category INTEGER, language TEXT, group_id INTEGER,
   set_name TEXT, set_abbr TEXT, name TEXT, name_norm TEXT, number TEXT,
-  number_left TEXT, number_total TEXT, rarity TEXT, card_type TEXT, image_url TEXT
+  number_left TEXT, number_total TEXT, rarity TEXT, card_type TEXT, image_url TEXT, hp TEXT
 );
 CREATE TABLE IF NOT EXISTS prices (
   product_id INTEGER, subtype TEXT, market REAL, low REAL, mid REAL, high REAL,
@@ -124,10 +125,10 @@ def build(data_dir: Path = DEFAULT_DIR, db_path: Path = DEFAULT_DB) -> dict:
             pid = int(row["productId"])
             left, total = split_number(number)
             cur = con.execute(
-                "INSERT OR IGNORE INTO products VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO products VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (pid, category, LANG_BY_CATEGORY.get(category, "Unknown"), gid, set_name, abbr,
                  row.get("name"), norm_name(row.get("name")), number, left, total,
-                 row.get("extRarity"), row.get("extCardType"), row.get("imageUrl")))
+                 row.get("extRarity"), row.get("extCardType"), row.get("imageUrl"), (row.get("extHP") or "").strip() or None))
             n_products += cur.rowcount
             sub = (row.get("subTypeName") or "").strip()
             if sub:
@@ -156,7 +157,8 @@ class CatalogIndex:
     def _product(self, row) -> Product:
         p = Product(row["product_id"], row["category"], row["language"], row["group_id"], row["set_name"],
                     row["set_abbr"], row["name"], row["number"], row["number_left"], row["number_total"],
-                    row["rarity"], row["card_type"], row["image_url"])
+                    row["rarity"], row["card_type"], row["image_url"],
+                    hp=row["hp"] if "hp" in row.keys() else None)
         for pr in self.con.execute("SELECT * FROM prices WHERE product_id=?", (p.product_id,)):
             p.printings[pr["subtype"]] = {k: pr[k] for k in ("market", "low", "mid", "high", "direct_low")}
         return p

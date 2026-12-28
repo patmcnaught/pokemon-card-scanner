@@ -166,3 +166,32 @@ class OllamaVisionIdentifier:
             confidence=Confidence.MEDIUM if ok else Confidence.LOW,
             source=meta["source"],
         )
+
+    # ------------------------------------------------------------------ constrained choice
+    def choose(self, image_paths: list[Path], options: list[str]) -> tuple[Optional[int], str]:
+        """
+        Pick which listed catalog entry the card is, or none. Returns (index or
+        None, short evidence). The model only selects among given options; it
+        is told to answer 0 when it cannot tell. Its answer is one signal, never
+        accepted alone.
+        """
+        listing = "\n".join(f"{i + 1}. {o}" for i, o in enumerate(options))
+        prompt = (
+            "These images show one Pokemon trading card (the whole card, then an enlarged strip of its bottom edge). "
+            "Which catalog entry below is exactly this card? Compare the collector number, set symbol, "
+            "stamps or logos on the artwork, border colour, and language. If you cannot tell, or none match, answer 0.\n"
+            f"{listing}\nAnswer with the number and one sentence of visible evidence.")
+        schema = {"type": "object", "properties": {
+            "choice": {"type": "integer", "enum": list(range(0, len(options) + 1))},
+            "evidence": {"type": "string"}}, "required": ["choice", "evidence"]}
+        body = {"model": self.model, "stream": False, "think": False, "format": schema,
+                "options": {"temperature": 0, "num_ctx": int(os.getenv("OLLAMA_NUM_CTX", "8192"))},
+                "messages": [{"role": "user", "content": prompt,
+                              "images": [_encode(Path(p), self.max_edge) for p in image_paths]}]}
+        with _semaphore():
+            r = self.client.post(f"{self.base_url}/api/chat", json=body)
+        r.raise_for_status()
+        data = json.loads(r.json()["message"]["content"])
+        c = int(data.get("choice", 0))
+        return (c - 1 if 1 <= c <= len(options) else None), str(data.get("evidence", ""))[:300]
+
