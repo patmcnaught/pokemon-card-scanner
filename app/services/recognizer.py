@@ -44,7 +44,8 @@ VERSION = "recognizer-v1"
 NOT_FEEDABLE = re.compile(os.getenv("REC_NOT_FEEDABLE", r"(?i)jumbo"))
 # Variants distinguished mainly by a small stamp: visual alone may not choose them.
 STAMPED = re.compile(r"(?i)league|championship|prize pack|battle academy|prerelease|staff|pokemon center|"
-                     r"stamp|trick or trade|holiday calendar|\(pokemon together\)")
+                     r"stamp|trick or trade|holiday calendar|\(pokemon together\)|deck exclusive|"
+                     r"blister exclusive|miscellaneous cards")
 
 # Number tokens with OCR confusions: O->0, I/l/|->1, S->5, B->8, Z->2
 _CONF = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "I": "1", "l": "1", "|": "1", "i": "1",
@@ -62,6 +63,10 @@ class Thresholds:
     sift_ratio: float = float(os.getenv("REC_SIFT_RATIO", "2.0"))   # best / second inliers
     fp_contradict: float = float(os.getenv("REC_FP_CONTRADICT", "1.05"))  # worse than this contradicts OCR
     # "Strong" visual: allowed to decide a name-only pool without the model. 0 disables.
+    # Confirming a single candidate (Japanese number path, corrected number) needs
+    # stronger absolute evidence than separating several candidates.
+    confirm_fp_max: float = float(os.getenv("REC_CONFIRM_FP_MAX", "0.55"))
+    confirm_sift_min: int = int(os.getenv("REC_CONFIRM_SIFT_MIN", "80"))
     strong_fp_margin: float = float(os.getenv("REC_STRONG_FP_MARGIN", "0"))
     strong_sift_ratio: float = float(os.getenv("REC_STRONG_SIFT_RATIO", "0"))
 
@@ -353,6 +358,8 @@ class Recognizer:
         jp = sig.get("jp_numbered", [])
         if not (numbered or corrected or named) and jp:
             v = Recognizer.visual_pick(jp, scores, t)
+            if v is not None and not Recognizer._confirmed(v, scores, t):
+                v = None
             if v is not None:
                 return v, "Japanese card: number + total + language agree and visual confirms (name not machine-readable)"
             return None, "Japanese card: number matches but visual does not confirm one candidate"
@@ -375,7 +382,8 @@ class Recognizer:
             return v, tag(v) + "visual separates candidates sharing number and name"
         if v is not None and llm_rep == v:
             return v, tag(v) + "visual and local vision model agree"
-        if v is not None and corrected and not numbered and len(reps) == 1 and llm is None:
+        if v is not None and corrected and not numbered and len(reps) == 1 and llm is None \
+                and Recognizer._confirmed(v, sc, t):
             return v, tag(v) + "visual confirms the corrected-number candidate"
         if v is not None and named and not numbered and not involves_stamp and t.strong_fp_margin > 0 and \
                 Recognizer.visual_pick(reps, sc, Thresholds(t.fp_max, t.strong_fp_margin, t.sift_min,
@@ -384,6 +392,11 @@ class Recognizer:
         if involves_stamp and v is not None:
             return None, "a stamped variant is among the candidates: visual alone is not enough"
         return None, "candidates not separated"
+
+    @staticmethod
+    def _confirmed(pid, scores: dict, t: Thresholds) -> bool:
+        fp, sift = scores.get(pid, (None, None))
+        return fp is not None and fp <= t.confirm_fp_max and (sift or 0) >= t.confirm_sift_min
 
     @staticmethod
     def visual_pick(pool: list[int], scores: dict, t: Thresholds) -> Optional[int]:
@@ -429,7 +442,8 @@ class Recognizer:
             self.visual_scores(path, pool)
             sig["scores"] = {c.product.product_id: (c.visual_distance, getattr(c, "sift", None))
                              for c in pool if c.visual_distance is not None}
-            need_llm = len(pool) > 1 and (self.cfg.always_llm or len(numbered) != 1 and
+            stamped_pool = any(STAMPED.search(c.product.set_name + " " + c.product.name) for c in pool)
+            need_llm = len(pool) > 1 and (self.cfg.always_llm or stamped_pool or len(numbered) != 1 and
                                           (not numbered or self.visual_pick(sig["numbered"], sig["scores"], t) is None))
             if need_llm:
                 c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates])

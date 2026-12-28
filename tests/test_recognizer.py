@@ -48,9 +48,11 @@ def test_unique_number_match_accepted_and_visual_contradiction_blocks(catalog, t
 TIE = [L("Indeedee", 0.05), L("153/198", 0.95)]      # SV01 (5) vs Deck Exclusives (6)
 
 
-def test_tie_separated_by_clear_visual(catalog, tmp_path):
+def test_tie_with_deck_exclusive_needs_visual_and_model(catalog, tmp_path):
     v = FakeVisual({5: (0.40, 300), 6: (0.62, 120)})
     r = rec(catalog, TIE, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "review"                       # Deck Exclusives: visual alone is not enough
+    r = rec(catalog, TIE, v, FakeLLM("SV01"), tmp=tmp_path).identify(tmp_path / "x.jpg")
     assert r.status == "matched" and r.product.product_id == 5
 
 
@@ -179,3 +181,26 @@ def test_visual_contradiction_blocks_misread_total():
     sig = {"numbered": [9], "corrected": [], "named": [], "llm": None, "families": {}, "stamped": [],
            "scores": {9: (0.95, 12)}}
     assert Recognizer.gate(sig, Thresholds(0.75, 0.03, 15, 2.0, 0.9))[0] is None
+
+
+# ---- regression tests for defects found on the fresh held-out set (test2)
+
+def test_unown_letters_and_dark_prefix_are_different_names():
+    assert name_similarity("Unown", "Unown [W]") < 0.86
+    assert name_similarity("Raichu", "Dark Raichu") < 0.86
+    assert name_similarity("Charizard", "Charizard GX") >= 0.86
+
+
+def test_deck_exclusive_is_subtle_variant():
+    from app.services.recognizer import STAMPED
+    assert STAMPED.search("Deck Exclusives") and STAMPED.search("Blister Exclusives")
+
+
+def test_single_candidate_confirmation_needs_strong_visual():
+    """Will's Xatu read as 073/141 (Exeggutor); a weak visual 'confirmation' must not accept."""
+    from app.services.recognizer import Recognizer, Thresholds
+    t = Thresholds(0.75, 0.03, 15, 2.0, 1.05)
+    sig = {"numbered": [], "corrected": [], "named": [], "llm": None, "families": {}, "stamped": [],
+           "jp_numbered": [7], "scores": {7: (0.70, 40)}}
+    assert Recognizer.gate(sig, t)[0] is None
+    assert Recognizer.gate({**sig, "scores": {7: (0.45, 300)}}, t)[0] == 7

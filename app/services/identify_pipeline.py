@@ -50,6 +50,8 @@ PRICE_SPREAD_REL = 0.30
 LOW_VALUE_USD = float(os.getenv("LOW_VALUE_USD", "2.00"))
 
 
+NAME_SUFFIXES = {"ex", "gx", "v", "vmax", "vstar", "lvx", "lv", "star", "prime", "legend", "break", "δ", "delta"}
+
 # Words that appear on many cards and never identify one ("Energy" matched "Fire Energy").
 GENERIC_NAMES = {"energy", "pokemon", "trainer", "basic", "stage", "stage1", "stage2", "item", "supporter",
                  "stadium", "tool", "pokemontool", "specialenergy", "basicenergy", "evolves", "weakness",
@@ -164,9 +166,10 @@ def name_similarity(read: str, product_name: str) -> float:
     if a == b:
         return 1.0
     short, long_ = sorted((a, b), key=len)
-    # containment ("STAGE1 Mothim" ~ "Mothim"); never for short or digit-like fragments
-    if len(short) >= 4 and re.search(r"[a-z]{3}", short) and short in long_ and len(short) >= 0.75 * len(long_):
-        return 0.92
+    # containment only for a known mechanic suffix the OCR dropped ("Charizard" vs "Charizard GX");
+    # never other letters ("Unown" is not "Unown W") and never prefixes ("Raichu" is not "Dark Raichu").
+    if len(short) >= 4 and long_.startswith(short):
+        return 0.90 if long_[len(short):] in NAME_SUFFIXES else 0.5   # "Unown" vs "Unown W": different cards
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
