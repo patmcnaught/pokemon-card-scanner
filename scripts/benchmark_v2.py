@@ -61,7 +61,7 @@ def run(configs, split, variant, limit, thresholds_file=None):
     from app.services import ocr
     from app.services.catalog_index import CatalogIndex
     from app.services.recognizer import Thresholds
-    data = json.loads((B / ("dataset_test2.json" if split == "test2" else "dataset.json")).read_text())
+    data = json.loads((B / (f"dataset_{split}.json" if split.startswith("test") and split != "test" else "dataset.json")).read_text())
     items = [d for d in data if split == "all" or d["split"] == split][: limit or None]
     cat = CatalogIndex(ROOT / "data" / "catalog.db")
     th = Thresholds(**json.loads(Path(thresholds_file).read_text())) if thresholds_file else None

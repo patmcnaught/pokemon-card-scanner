@@ -72,10 +72,12 @@ def main():
     ap.add_argument("--fresh-holdout", action="store_true",
                     help="new held-out set: only base names in the test hash bucket that are not in dataset.json")
     ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--holdout-name", default="test2")
     a = ap.parse_args()
     used_names = set()
     if a.fresh_holdout:
-        used_names = {norm_name(d["name"]) for d in json.loads((B / "dataset.json").read_text())}
+        for f in B.glob("dataset*.json"):   # every base name used in any earlier set
+            used_names |= {norm_name(d["name"]) for d in json.loads(f.read_text())}
     scale = a.english / sum(QUOTA.values())
     rnd = random.Random(a.seed)
     con = sqlite3.connect(ROOT / "data" / "catalog.db")
@@ -123,7 +125,7 @@ def main():
                 "id": c["id"], "source": "pokemontcg", "independent": True, "product_id": r["product_id"],
                 "name": r["name"], "set": r["set_name"], "number": r["number"], "language": "English",
                 "series": s["series"], "rarity": c.get("rarity", ""), "supertype": c.get("supertype", ""),
-                "url": c["images"]["large"], "split": "test2" if a.fresh_holdout else split_of(r["name"])})
+                "url": c["images"]["large"], "split": a.holdout_name if a.fresh_holdout else split_of(r["name"])})
     (B / "meta" / "set_mapping.json").write_text(json.dumps(mapping, indent=1))
 
     chosen = []
@@ -153,7 +155,7 @@ def main():
                        "product_id": r["product_id"], "name": r["name"], "set": r["set_name"], "number": r["number"],
                        "language": "Japanese", "series": "Japanese", "rarity": r["rarity"] or "", "supertype": r["card_type"] or "",
                        "url": r["image_url"].replace("_200w", "_in_1000x1000"),
-                       "split": "test2" if a.fresh_holdout else split_of(r["name"])})
+                       "split": a.holdout_name if a.fresh_holdout else split_of(r["name"])})
 
     out = []
     for i, it in enumerate(chosen):
@@ -170,14 +172,14 @@ def main():
             sim = B / "sim" / f"{it['id']}.jpg"
             if not sim.exists():
                 sim.parent.mkdir(parents=True, exist_ok=True)
-                cv2.imwrite(str(sim), simulate(card, seed=(50000 if a.fresh_holdout else 1000) + i), [cv2.IMWRITE_JPEG_QUALITY, 95])
+                cv2.imwrite(str(sim), simulate(card, seed=(50000 + 100000 * (a.holdout_name != "test2") if a.fresh_holdout else 1000) + i), [cv2.IMWRITE_JPEG_QUALITY, 95])
             raw.unlink()     # keep only the derived clean/sim JPEGs
             out.append({**it, "clean": str(clean.relative_to(B)), "sim": str(sim.relative_to(B))})
         except Exception as e:
             stats[f"download/convert failed: {type(e).__name__}"] += 1
         if i % 100 == 0:
             print(f"{i}/{len(chosen)}", flush=True)
-    (B / ("dataset_test2.json" if a.fresh_holdout else "dataset.json")).write_text(json.dumps(out, indent=1))
+    (B / (f"dataset_{a.holdout_name}.json" if a.fresh_holdout else "dataset.json")).write_text(json.dumps(out, indent=1))
     print("cards:", len(out), "| splits:", Counter(o["split"] for o in out), "| series:", Counter(o["series"] for o in out))
     print("sets mapped:", len(mapping), "|", dict(stats))
 
