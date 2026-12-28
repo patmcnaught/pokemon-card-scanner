@@ -53,7 +53,8 @@ def make(config: str, cat, thresholds=None):
     cfg = Config(region_ocr=True, visual="vis" in config, llm_select="llm" in config,
                  always_llm="calib" in config, thresholds=thresholds or Thresholds())
     vis = VisualMatcher(engines=("featureprint", "sift")) if "vis" in config else None
-    return Recognizer(cat, ocr=ocr.read_lines, visual=vis, llm=llm, derivatives_dir=d, config=cfg)
+    esc = OllamaVisionIdentifier(model=os.getenv("ESCALATE_MODEL", "qwen3-vl:32b"), timeout=600) if "esc" in config else None
+    return Recognizer(cat, ocr=ocr.read_lines, visual=vis, llm=llm, derivatives_dir=d, config=cfg, escalate=esc)
 
 
 def run(configs, split, variant, limit, thresholds_file=None):

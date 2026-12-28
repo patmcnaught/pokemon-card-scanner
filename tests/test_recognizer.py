@@ -204,3 +204,15 @@ def test_single_candidate_confirmation_needs_strong_visual():
            "jp_numbered": [7], "scores": {7: (0.70, 40)}}
     assert Recognizer.gate(sig, t)[0] is None
     assert Recognizer.gate({**sig, "scores": {7: (0.45, 300)}}, t)[0] == 7
+
+
+def test_escalation_asks_second_model_only_when_needed(catalog, tmp_path):
+    v = FakeVisual({5: (0.40, 300), 6: (0.62, 120)})
+    first, second = FakeLLM("Deck Exclusives"), FakeLLM("SV01")      # first disagrees with visual
+    r = Recognizer(catalog, ocr=fake_ocr(TIE, []), visual=v, llm=first, escalate=second, derivatives_dir=tmp_path,
+                   config=Config(region_ocr=False, thresholds=Thresholds(0.75, 0.03, 15, 2.0, 1.05))).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.product_id == 5 and second.calls == 1
+    first2, second2 = FakeLLM("SV01"), FakeLLM("SV01")               # first agrees: no escalation
+    Recognizer(catalog, ocr=fake_ocr(TIE, []), visual=v, llm=first2, escalate=second2, derivatives_dir=tmp_path,
+               config=Config(region_ocr=False, thresholds=Thresholds(0.75, 0.03, 15, 2.0, 1.05))).identify(tmp_path / "y.jpg")
+    assert second2.calls == 0

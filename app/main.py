@@ -67,9 +67,16 @@ async def start_processing(local_vision):
         th_file = DATA_DIR / "recognizer_thresholds.json"
         import json as _json
         thresholds = Thresholds(**_json.loads(th_file.read_text())) if th_file.exists() else Thresholds()
+        escalate = None
+        esc_model = os.getenv("ESCALATE_MODEL", "qwen3-vl:32b")
+        if local_vision and esc_model:
+            from app.services.local_vision import OllamaVisionIdentifier
+            candidate = OllamaVisionIdentifier(model=esc_model, timeout=600)
+            escalate = candidate if candidate.health().get("ok") else None
         pipe = Recognizer(catalog_idx, ocr=ocr.read_lines if ocr.available() else None,
                           visual=VisualMatcher(extra_refs=corrections.references), llm=local_vision,
-                          derivatives_dir=DATA_DIR / "derivatives", config=Config(thresholds=thresholds))
+                          derivatives_dir=DATA_DIR / "derivatives", config=Config(thresholds=thresholds),
+                          escalate=escalate)
     except Exception as e:
         print(f"Identification pipeline unavailable ({e}); build it with: python -m app.services.catalog_index build")
 

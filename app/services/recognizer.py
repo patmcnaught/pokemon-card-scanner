@@ -92,8 +92,11 @@ def confusion_numbers(text: str) -> list[str]:
 
 class Recognizer:
     def __init__(self, catalog: CatalogIndex, ocr=None, visual=None, llm=None,
-                 derivatives_dir: Optional[Path] = None, config: Optional[Config] = None):
+                 derivatives_dir: Optional[Path] = None, config: Optional[Config] = None, escalate=None):
+        """llm: fast local model (reader + first chooser). escalate: optional slower, more
+        reliable chooser asked only when the first chooser's answer is not accepted."""
         self.catalog, self.ocr, self.visual, self.llm = catalog, ocr, visual, llm
+        self.escalate = escalate
         self.dir = Path(derivatives_dir) if derivatives_dir else Path(os.getenv("TMPDIR", "/tmp")) / "rec"
         self.cfg = config or Config()
         self.stats = {"ocr_passes": 0, "visual_calls": 0, "llm_calls": 0}
@@ -274,8 +277,9 @@ class Recognizer:
             setattr(c, "sift", s.sift)
 
     # ---------------------------------------------------------------- E
-    def llm_choice(self, path: Path, key: str, pool: list[Candidate]) -> Optional[Candidate]:
-        if not (self.cfg.llm_select and self.llm and hasattr(self.llm, "choose") and len(pool) > 1):
+    def llm_choice(self, path: Path, key: str, pool: list[Candidate], chooser=None) -> Optional[Candidate]:
+        chooser = chooser or self.llm
+        if not (self.cfg.llm_select and chooser and hasattr(chooser, "choose") and len(pool) > 1):
             return None
         self.stats["llm_calls"] += 1
         card = self.card_crop(path, key)
@@ -283,13 +287,13 @@ class Recognizer:
         options = [f"{c.product.name} | {c.product.set_name} | #{c.product.number} | {c.product.rarity or ''} | "
                    f"{c.product.language}" for c in pool]
         try:
-            idx, why = self.llm.choose([card] + ([strip] if strip else []), options)
+            idx, why = chooser.choose([card] + ([strip] if strip else []), options)
         except Exception:
             return None
         if idx is None:
             return None
         chosen = pool[idx]
-        chosen.evidence.append(f"local vision model chose this candidate: {why[:120]}")
+        chosen.evidence.append(f"local vision model {getattr(chooser, 'model', '')} chose this candidate: {why[:120]}")
         return chosen
 
     # ---------------------------------------------------------------- F
@@ -452,6 +456,14 @@ class Recognizer:
         sig["stamped"] = [c.product.product_id for c in cands if STAMPED.search(c.product.set_name + " " + c.product.name)]
         res.signals = sig
         winner_id, how = self.gate(sig, t)
+        if winner_id is None and self.escalate and pool and len(pool) > 1:
+            # Second opinion from the slower, more reliable model; still needs visual agreement.
+            self.stats["escalations"] = self.stats.get("escalations", 0) + 1
+            c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates], chooser=self.escalate)
+            sig["llm_votes"] = [sig.get("llm"), c.product.product_id if c else None]
+            if c is not None:
+                sig["llm"] = c.product.product_id
+                winner_id, how = self.gate(sig, t)
         if winner_id is None:
             res.status, res.needs = "review", ["product"]
             res.evidence.append(how + (": " + "; ".join(f"{c.product.set_name} #{c.product.number} ({c.product.language})"
