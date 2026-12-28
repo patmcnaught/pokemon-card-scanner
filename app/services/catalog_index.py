@@ -52,8 +52,8 @@ def split_number(number: Optional[str]) -> tuple[Optional[str], Optional[str]]:
 def norm_name(name: Optional[str]) -> str:
     if not name:
         return ""
-    s = re.sub(r"\s+-\s+[A-Za-z0-9/ -]*\d[A-Za-z0-9/ -]*$", "", name)   # "Grunt - 195/198"
-    s = re.sub(r"\([^)]*\)", "", s)                                     # "(Secret)"
+    s = re.sub(r"\([^)]*\)", "", name).strip()                          # "(Mirror Holofoil)" first
+    s = re.sub(r"\s+-\s+[A-Za-z0-9/ -]*\d[A-Za-z0-9/ -]*$", "", s)      # then "Grunt - 195/198"
     s = unicodedata.normalize("NFKD", s)
     s = "".join(c for c in s if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9]", "", s.lower())

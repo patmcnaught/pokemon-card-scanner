@@ -91,3 +91,38 @@ def test_name_only_needs_visual_and_llm_agreement(catalog, tmp_path):
 def test_printing_level_kept(catalog, tmp_path):
     r = rec(catalog, [L("Raichu", 0.05), L("14/102", 0.95)], tmp=tmp_path).identify(tmp_path / "x.jpg")
     assert r.status == "matched" and r.needs == ["finish"] and r.printing is None
+
+
+# ---- regression tests for defects found on the dev split (milestone 3)
+from app.services.catalog_index import Product, norm_name  # noqa: E402
+from app.services.identify_pipeline import name_similarity  # noqa: E402
+
+
+def P(pid, name, set_name, number="142/190", group=1, lang="Japanese"):
+    left, _, total = number.partition("/")
+    return Product(pid, 85, lang, group, set_name, "", name, number, str(int(left)) if left.isdigit() else left,
+                   total or None, "R", "Pokemon", None, {"Normal": {"market": 1.0}})
+
+
+def test_norm_name_strips_parenthetical_before_number_suffix():
+    assert norm_name("Minccino - 142/190 (Mirror Holofoil)") == "minccino" == norm_name("Minccino - 142/190")
+
+
+def test_containment_rejects_digits_and_short_fragments():
+    assert name_similarity("142/190", "Doduo - 142/190 (Mirror Holofoil)") == 0.0
+    assert name_similarity("Ser", "Serperior") < 0.86
+    assert name_similarity("STAGE1 Mothim", "Mothim") >= 0.86
+
+
+def test_mirror_holofoil_is_finish_family_but_stamped_groups_are_not(catalog):
+    r = Recognizer(catalog)
+    fam = r._families([P(1, "Minccino - 142/190", "S4a: Shiny Star V"),
+                       P(2, "Minccino - 142/190 (Mirror Holofoil)", "S4a: Shiny Star V")])
+    assert fam == {1: 1, 2: 1}
+    assert r._families([P(3, "Indeedee", "SV01", "153/198", 30, "English"),
+                        P(4, "Indeedee", "Prize Pack Series Cards", "153/198", 31, "English")]) == {}
+
+
+def test_jumbo_cards_never_candidates(catalog, tmp_path):
+    from app.services import recognizer as rmod
+    assert rmod.NOT_FEEDABLE.search("Jumbo Cards") and not rmod.NOT_FEEDABLE.search("SM Promos")

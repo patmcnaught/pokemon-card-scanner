@@ -41,6 +41,7 @@ from app.services.identify_pipeline import (
 )
 
 VERSION = "recognizer-v1"
+NOT_FEEDABLE = re.compile(os.getenv("REC_NOT_FEEDABLE", r"(?i)jumbo"))
 
 # Number tokens with OCR confusions: O->0, I/l/|->1, S->5, B->8, Z->2
 _CONF = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "I": "1", "l": "1", "|": "1", "i": "1",
@@ -199,6 +200,8 @@ class Recognizer:
         by_id: dict[int, Candidate] = {}
 
         def add(p: Product, score: float, ev: str, kind: str):
+            if NOT_FEEDABLE.search(p.set_name):   # oversized cards cannot go through the ADF
+                return
             c = by_id.setdefault(p.product_id, Candidate(p, 0.0))
             c.name_score = max(c.name_score, score)
             c.evidence.append(ev)
@@ -220,6 +223,8 @@ class Recognizer:
                 if rd.japanese and p.language == "Japanese" and rd.source == "ocr":
                     s = max(s, 0.5)
                 add(p, s, f"{rd.source}: number {rd.number} matches; name score {s:.2f}", "number")
+                if rd.japanese:
+                    setattr(by_id[p.product_id], "japanese_read", True)
             if left and total and not any(by_id[p.product_id].name_score >= NAME_OK for p in exact):
                 for n in rd.names[:3]:
                     for p in self.catalog.by_name(n, lang):
@@ -290,7 +295,13 @@ class Recognizer:
         """
         numbered, corrected, named = sig["numbered"], sig["corrected"], sig["named"]
         scores = sig.get("scores", {})
+        jp = sig.get("jp_numbered", [])
         pool = numbered or corrected or named
+        if not pool and jp:
+            v = Recognizer.visual_pick(jp, scores, t)
+            if v is not None:
+                return v, "Japanese card: number + total + language agree and visual confirms (name not machine-readable)"
+            return None, "Japanese card: number matches but visual does not confirm one candidate"
         if not pool:
             return None, "no candidate with matching number and name"
         fam = sig.get("families", {})
@@ -341,9 +352,17 @@ class Recognizer:
         corrected = [c for c in cands if "corrected" in kinds(c) and c.name_score >= NAME_OK]
         named = [c for c in cands if "name" in kinds(c) and c.name_score >= NAME_OK]
         pool = numbered or corrected or named
+        jp_pool = [] if pool else [c for c in cands if "number" in kinds(c) and c.product.language == "Japanese"
+                                   and getattr(c, "japanese_read", False)][: self.cfg.max_visual_candidates]
         by_id = {c.product.product_id: c for c in cands}
         sig = {"numbered": [c.product.product_id for c in numbered], "corrected": [c.product.product_id for c in corrected],
-               "named": [c.product.product_id for c in named][: self.cfg.max_visual_candidates], "scores": {}, "llm": None}
+               "named": [c.product.product_id for c in named][: self.cfg.max_visual_candidates], "scores": {}, "llm": None,
+               "jp_numbered": [c.product.product_id for c in jp_pool]}
+        if jp_pool and not pool:
+            res.base_identity = {"name": None, "number": jp_pool[0].product.number}
+            self.visual_scores(path, jp_pool)
+            sig["scores"] = {c.product.product_id: (c.visual_distance, getattr(c, "sift", None))
+                             for c in jp_pool if c.visual_distance is not None}
         if pool:
             res.base_identity = {"name": pool[0].product.name.split(" - ")[0], "number": pool[0].product.number}
             self.visual_scores(path, pool)
@@ -386,18 +405,35 @@ class Recognizer:
         return True
 
     EDITION = re.compile(r"\s*\((shadowless|1st edition|unlimited)\)\s*$", re.IGNORECASE)
+    FINISH = re.compile(r"\((mirror holofoil|reverse holo(foil)?|cracked ice holo|cosmos holo|holo|non-holo|"
+                        r"poke ?ball pattern|master ?ball pattern|energy symbol pattern|[a-z ]*pattern|[a-z ]*stamp(ed)?)\)",
+                        re.IGNORECASE)
 
     def _families(self, products: list[Product]) -> dict:
-        """Map product id -> family representative for edition sibling groups."""
+        """
+        Map product id -> family representative when candidates differ only by
+        printing: edition sibling groups (Base Set / Base Set (Shadowless)) or
+        finish variants listed as separate products in the same set (Mirror
+        Holofoil, reverse holo patterns). Different stamps/promo groups are NOT
+        families: those stay product ties.
+        """
+        from app.services.catalog_index import norm_name
         groups: dict[str, list[Product]] = {}
         for p in products:
-            groups.setdefault(self.EDITION.sub("", p.set_name).strip().lower() + "|" + p.language, []).append(p)
+            fam_set = self.EDITION.sub("", p.set_name).strip().lower()
+            base_name = norm_name(self.FINISH.sub("", p.name))
+            groups.setdefault(f"{fam_set}|{p.language}|{p.number_left}|{base_name}", []).append(p)
         out = {}
         for members in groups.values():
-            if len(members) > 1:
-                rep_ = min(members, key=lambda p: (bool(self.EDITION.search(p.set_name)), p.product_id))
-                for p in members:
-                    out[p.product_id] = rep_.product_id
+            if len(members) < 2:
+                continue
+            edition = len({m.set_name for m in members}) > 1 and any(self.EDITION.search(m.set_name) for m in members)
+            finish = len({m.group_id for m in members}) == 1 and any(self.FINISH.search(m.name) for m in members)
+            if not (edition or finish):
+                continue
+            rep_ = min(members, key=lambda p: (bool(self.EDITION.search(p.set_name)), bool(self.FINISH.search(p.name)), p.product_id))
+            for p in members:
+                out[p.product_id] = rep_.product_id
         return out
 
     @staticmethod
