@@ -63,6 +63,9 @@ Base names never used in dev, calibration or test (isolation verified by `script
 
 | Run | Split / variant | n | Correct auto | Wrong auto | Review | Precision (95% CI) | Wrong rate (95% CI) | Top-3 recall | Printing determined | Mean / P95 s | CPU s | Peak RSS MB | Refs fetched |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r-ocr | test2 / sim | 1401 | 836 (59.7%) | 0 | 565 (40.3%) | 100.00% [99.5, 100.0] | 0.00% [0.0, 0.3] | 87.6% | 302 of 836 | 0.186 / 0.646 | 270.9 | 543.9 | 0 |
+| r-vis | test2 / sim | 1401 | 905 (64.6%) | 1 | 495 (35.3%) | 99.89% [99.4, 100.0] | 0.07% [0.0, 0.4] | 87.6% | 346 of 905 | 0.496 / 1.999 | 786.5 | 4353.2 | 2834 |
+| r-vis-llm | test2 / sim | 1401 | 1090 (77.8%) | 3 | 308 (22.0%) | 99.73% [99.2, 99.9] | 0.21% [0.1, 0.6] | 88.2% | 445 of 1090 | 1.015 / 2.812 | 807.3 | 1852.9 | 392 |
 
 Full recognizer on test2: English independent images 969 of 1,263 correct (76.7%), 2 wrong; Japanese same-source 121 of 138 (87.7%), 1 wrong. Precision 99.73% (95% CI 99.2 to 99.9); wrong-match rate 0.21% (95% CI 0.07 to 0.63), so the 0.5% target is met on the point estimate but not proven by the interval. Base identity correct for 1,227 of 1,401. Mean 1.0 s, median 0.16 s, P95 2.8 s per card.
 
