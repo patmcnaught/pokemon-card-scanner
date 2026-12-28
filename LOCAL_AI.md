@@ -12,29 +12,50 @@ Ollama 0.40.23 at 127.0.0.1:11434 (local only). No MLX-LM, no other inference se
 
 Shared host: during this session qwen4 was resident with `size_vram` about 90 GB at 16k context, serving other workloads (`~/Homelab/ai-worker`, an hourly Codex job). Loading a second large model alongside it risks evicting those workloads, so the app defaults to the model that is already loaded, one request at a time (`OLLAMA_MAX_CONCURRENCY=1`).
 
-## Measurement: qwen4 reading card text (2026-12-28)
+## Identification benchmark (2026-12-28, `scripts/benchmark_id.py`)
 
-Setup: 12 TCGplayer catalog product photos (4 each from Scarlet & Violet base, Brilliant Stars, Base Set), random sample, `local-id-v1` prompt, JSON schema output, think off, temperature 0, image downscaled to 1024 px. These are catalog photos, not scanner output: this shows feasibility, not scan accuracy.
+133 TCGplayer catalog images, stratified, ground truth = TCGplayer productId. Each image is run as-is ("clean") and as a simulated scan (placed on a scanner background, skewed, blurred, colour-shifted, JPEG 82). **These are catalog photos, not fi-7160 scans: treat the numbers as a software baseline, not as scan accuracy.** Visual catalog comparison was disabled (the test image is the catalog image). Results in `data/benchmark/results-*.json` (gitignored).
 
-| Metric | Result |
-|---|---|
-| Card name exact | 12/12 |
-| Collector number exact string | 8/12 |
-| Collector number after leading-zero normalization | 10/12 (2 misreads, both 1999 Base Set: 73 for 75, 11 for 31) |
-| Set code | unreliable (returned regulation marks such as `F`, or null) |
-| Latency | mean 2.3 s, max 4.7 s per card (model already loaded) |
-| Invalid JSON | 0/12 |
+Outcome definitions: *correct* = auto-matched to the exact productId; *false positive* = auto-matched to a different product (inventory would be wrong); *uncertain* = sent to review with ranked candidates (preferred over a false positive).
 
-Consequences: the set is taken from the catalog, never from the model; number plus name must agree with a catalog entry or the card goes to review (this catches both misreads, since #73 and #11 in Base Set are not Lass or Jynx). Finish (holo, reverse holo) is not decided by the model from a scan.
+| Configuration | Correct (clean / sim) | False positives (clean / sim) | Uncertain | Truth among candidates | Mean time |
+|---|---|---|---|---|---|
+| Apple Vision OCR + catalog | 60 / 59 | 1 / 1 (both low value) | 72 / 73 | 119 / 116 | 0.13 s |
+| OCR + catalog + qwen4 fallback (and high-value cross-check) | **67 / 66** | 1 / 1 (both low value) | 65 / 66 | 125 / 125 | 0.44 to 0.51 s |
+| qwen4 reader + catalog (no OCR) | 61 / 60 | 1 / 1 (low value) | 71 / 72 | 121 / 123 | 0.54 s |
+
+The qwen4-only row is from the run before the digit-correction restriction; the other rows are final.
+
+Correct auto-matches by category (OCR + qwen4, clean): modern SV 12/21, SWSH 14/16, SM/XY/BW 7/12, secret/full art 9/12, holo rare 6/8, Pikachu look-alikes 5/8, trainers 3/8, energy 1/6, EX/DP/HGSS 2/10, WOTC vintage 2/16, Japanese 6/16.
+
+The only false positive in all configurations: a Battle Academy 2022 stamped reprint auto-matched to its Fusion Strike original (both under $2; flagged "stamped/reprint variant not ruled out"). An earlier non-low-value false positive (a World Championship deck reprint "corrected" by one digit to the original) led to the rule that digit corrections never auto-match above `LOW_VALUE_USD`.
+
+Why most uncertain results are correct behaviour, not misses:
+- Same name, number and total in several products: Prismatic Evolutions Poké Ball / Master Ball pattern reverse holos, Base Set vs Shadowless, English vs Japanese 151, stamped promos.
+- Printing not decidable from the image with a material price difference: 1st Edition vs Unlimited, Normal vs Reverse Holo (vintage and EX era especially).
+- Japanese trainer names (the species name table only covers Pokémon) and basic energy without numbers.
+
+What helped, measured on the same samples (OCR-only, clean): baseline 53 correct; reading OCR from the original instead of a bad crop, enlarged bottom-strip OCR for small print and low-value tie rules: 61; Japanese OCR pass + PokeAPI species names: 61 with Japanese 0 to 6; qwen4 as fallback: 67. OCR, targeted crops and catalog logic delivered most of the gain before any model was needed; qwen4 alone reads Japanese worse (0/16) because its names must still match English catalog names.
+
+## Model comparison status
+
+- qwen4:35b-a3b-nvfp4 (vision): measured above.
+- qwen3.6:35b-mlx (vision): **not run**. During the session qwen4 was resident at 75 GB (262k default context, loaded by this app before the fix below), so loading qwen3.6 alongside would have risked evicting other Sol workloads. Rerun `scripts/benchmark_id.py run --configs llm --model qwen3.6:35b-mlx` when Sol is idle.
+- qwen3-coder-next: no vision capability; not applicable.
+
+Memory finding: without `num_ctx`, Ollama loads qwen4 at its 262k default context (~75 GB resident on Sol). The provider now sends `num_ctx` 8192 (`OLLAMA_NUM_CTX`), enough for one card image and the schema.
 
 ## Provider design (`app/services/local_vision.py`)
 
 JSON schema passed as Ollama `format`, pydantic validation, bounded retries with backoff, timeout, process-wide concurrency cap, health check (`/api/show` must list `vision`), and `source = ollama:<model>:<prompt version>` on every result.
 
-Not built yet: provider routing table per task, result cache, cost and latency metrics, AI dashboard (ROADMAP M2/M8).
+Primary reader is Apple Vision OCR (`app/services/ocr.py`, about 0.06 s per pass, built into macOS, no download). qwen4 is called only when OCR plus catalog cannot decide, or to cross-check cards above `ID_HIGH_VALUE_USD` (default $20); a disagreement sends the card to review. Cloud inference stays disabled.
+
+Not built yet: per-task provider routing table, result cache, AI dashboard (ROADMAP).
 
 ## Recommendations (nothing downloaded)
 
 1. Compare qwen3.6 against qwen4 on the same samples once real scans exist (no download needed).
 2. Image-embedding retrieval (for example a SigLIP or CLIP model via PyTorch MPS, about 1 to 2 GB) against TCGplayer catalog images would give ranked candidates without a language model and would help with old sets where small print is hard to read. Cost: the catalog image download (tens of thousands of small images). Worth it only if M2 shows the text-plus-catalog path leaves too many cards in review.
-3. A dedicated OCR engine (for example Apple Vision via a small Swift or PyObjC helper, no download) could read collector numbers faster than a 35B model. Evaluate on real scans in M2.
+3. Done: Apple Vision OCR via PyObjC is now the primary reader (40x faster than qwen4 per card).
+4. First real-scan benchmark after the physical test: rerun the benchmark harness on manually verified fi-7160 scans; until then all accuracy figures are catalog-photo baselines.
