@@ -179,6 +179,21 @@ class CatalogIndex:
             args.append(language)
         return [self._product(r) for r in self.con.execute(q + " LIMIT 200", args)]
 
+    def close_names(self, name: str, cutoff: float = 0.86, n: int = 4) -> list[str]:
+        """Catalog names (normalized) close to an OCR reading (difflib ratio)."""
+        import difflib
+        if not hasattr(self, "_names"):
+            self._names = [r[0] for r in self.con.execute("SELECT DISTINCT name_norm FROM products WHERE name_norm != ''")]
+        key = norm_name(name)
+        return difflib.get_close_matches(key, self._names, n=n, cutoff=cutoff) if len(key) >= 4 else []
+
+    def by_name_norm(self, name_norm: str, language: Optional[str] = None, limit: int = 80) -> list[Product]:
+        q, args = "SELECT * FROM products WHERE name_norm=?", [name_norm]
+        if language:
+            q += " AND language=?"
+            args.append(language)
+        return [self._product(r) for r in self.con.execute(q + f" LIMIT {int(limit)}", args)]
+
     def by_name(self, name: str, language: Optional[str] = None, limit: int = 50) -> list[Product]:
         n = norm_name(name)
         if not n:

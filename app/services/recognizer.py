@@ -57,6 +57,9 @@ class Thresholds:
     sift_min: int = int(os.getenv("REC_SIFT_MIN", "40"))
     sift_ratio: float = float(os.getenv("REC_SIFT_RATIO", "1.5"))   # best / second inliers
     fp_contradict: float = float(os.getenv("REC_FP_CONTRADICT", "1.05"))  # worse than this contradicts OCR
+    # "Strong" visual: allowed to decide a name-only pool without the model. 0 disables.
+    strong_fp_margin: float = float(os.getenv("REC_STRONG_FP_MARGIN", "0"))
+    strong_sift_ratio: float = float(os.getenv("REC_STRONG_SIFT_RATIO", "0"))
 
 
 @dataclass
@@ -219,6 +222,9 @@ class Recognizer:
             if not exact and left and total and lang:
                 exact = self.catalog.by_number(left, total)
             exact = [p for p in exact if not NOT_FEEDABLE.search(p.set_name)]
+            if not rd.japanese:
+                # Latin-script reading: a Japanese printing would show Japanese text.
+                exact = [p for p in exact if p.language != "Japanese"]
             for p in exact:
                 s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
                 if rd.japanese and p.language == "Japanese" and rd.source == "ocr":
@@ -232,11 +238,16 @@ class Recognizer:
                         if p.number_total == total and _one_off(p.number_left, left):
                             add(p, name_similarity(n, p.name), f"{rd.source}: number {rd.number} corrected to {p.number}", "corrected")
             if not any("number" in getattr(c, "kinds", ()) and c.name_score >= NAME_OK for c in by_id.values()):
-                for n in rd.names[:2]:
+                for n in rd.names[:3]:
                     if len(n) < 3:
                         continue
-                    for p in self.catalog.by_name(n, lang, limit=80):
-                        add(p, name_similarity(n, p.name), f"{rd.source}: name '{n}' only", "name")
+                    names = self.catalog.close_names(n) or []
+                    for nn in names[:2]:
+                        for p in self.catalog.by_name_norm(nn, lang, limit=80):
+                            if not rd.japanese and p.language == "Japanese":
+                                continue
+                            add(p, max(name_similarity(n, p.name), 0.86 if nn == names[0] else 0.0),
+                                f"{rd.source}: name '{n}' (catalog '{nn}') only", "name")
         return sorted(by_id.values(), key=lambda c: -c.name_score)
 
     # ---------------------------------------------------------------- D
@@ -276,6 +287,20 @@ class Recognizer:
         readings = self.read(path, key, res) if self.ocr else []
         cands = self.candidates(readings)
         decided = self._decide(path, key, cands, res)
+        if not decided and self.llm and self.cfg.llm_select and not (res.signals or {}).get("numbered") \
+                and not (res.signals or {}).get("named"):
+            # Nothing usable from OCR: the local model reads name/number as another reader.
+            try:
+                self.stats["llm_calls"] += 1
+                reply, _ = self.llm.read_card(self.card_crop(path, key))
+                rd = Reading("llm", reply.number, [reply.name] if reply.name else [],
+                             reply.language.value == "Japanese")
+                readings.append(rd)
+                res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several", "candidates"))]
+                cands = self.candidates(readings)
+                decided = self._decide(path, key, cands, res)
+            except Exception as e:
+                res.evidence.append(f"model reader failed: {type(e).__name__}")
         if not decided and self.ocr:
             jp = self.read_japanese(path, readings[0] if readings else Reading("ocr"))
             if jp:
@@ -323,6 +348,10 @@ class Recognizer:
             return v, "visual and local vision model agree"
         if v is not None and corrected and not numbered and len(corrected) == 1 and llm is None:
             return v, "visual confirms the corrected-number candidate"
+        if v is not None and named and not numbered and t.strong_fp_margin > 0 and \
+                Recognizer.visual_pick(pool, scores, Thresholds(t.fp_max, t.strong_fp_margin, t.sift_min,
+                                                                t.strong_sift_ratio, t.fp_contradict)) == v:
+            return v, "name + strong visual match (calibrated margin)"
         return None, "candidates not separated"
 
     @staticmethod

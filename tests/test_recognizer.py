@@ -15,13 +15,17 @@ class FakeVisual:
 
 
 class FakeLLM:
-    def __init__(self, pick):     # product_id to pick, or None
+    def __init__(self, pick):     # option index, option substring, or None
         self.pick, self.calls = pick, 0
         self.last_options = None
     def choose(self, images, options):
         self.calls += 1
         self.last_options = options
-        return (None, "cannot tell") if self.pick is None else (self.pick, "stamp visible")
+        if self.pick is None:
+            return None, "cannot tell"
+        if isinstance(self.pick, str):
+            return next(i for i, o in enumerate(options) if self.pick in o), "stamp visible"
+        return self.pick, "stamp visible"
 
 
 def rec(catalog, lines, visual=None, llm=None, tmp=None):
@@ -82,10 +86,19 @@ def test_name_only_needs_visual_and_llm_agreement(catalog, tmp_path):
     v = FakeVisual({10: (0.30, 400)})
     r = rec(catalog, lines, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
     assert r.status == "review"
-    # with a second candidate of the same name the LLM is asked; agreement accepts
-    r = rec(catalog, [L("Pikachu", 0.05)], FakeVisual({8: (0.30, 400), 9: (0.70, 60)}), FakeLLM(0),
+    # several same-name candidates: the model is asked; agreement with visual accepts
+    r = rec(catalog, [L("Lass", 0.05)], FakeVisual({2: (0.30, 400), 3: (0.70, 60)}), FakeLLM("| Base Set |"),
             tmp=tmp_path).identify(tmp_path / "x.jpg")
-    assert r.status == "matched" and r.product.product_id == 8
+    assert r.status == "matched" and r.product.product_id == 2
+    # disagreement: review
+    r = rec(catalog, [L("Lass", 0.05)], FakeVisual({2: (0.30, 400), 3: (0.70, 60)}), FakeLLM("Shadowless"),
+            tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "review"
+
+
+def test_latin_reading_never_matches_japanese_product(catalog, tmp_path):
+    r = rec(catalog, [L("Pikachu", 0.05), L("025/165", 0.95)], tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.language == "English"
 
 
 def test_printing_level_kept(catalog, tmp_path):
