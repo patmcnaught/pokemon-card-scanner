@@ -229,3 +229,15 @@ def test_world_championship_excluded_only_with_standard_back():
     rd = [Reading("ocr", "145/165", ["Pokemon Nurse"])]
     assert {c.product.product_id for c in r.candidates(rd, back_standard=True)} == {1}
     assert {c.product.product_id for c in r.candidates(rd, back_standard=None)} == {1, 2}
+
+
+def test_two_models_and_both_visual_engines_agree_rule():
+    from app.services.recognizer import Recognizer, Thresholds
+    t = Thresholds(0.75, 0.03, 15, 2.0, 1.05)
+    base = {"numbered": [1, 2], "corrected": [], "named": [], "families": {}, "stamped": [],
+            "scores": {1: (0.50, 200), 2: (0.52, 190)}}            # visual has no clear margin
+    assert Recognizer.gate({**base, "llm": 1}, t)[0] is None        # one model + unclear visual: no
+    assert Recognizer.gate({**base, "llm": 1, "llm_votes": [1, 1]}, t)[0] == 1
+    assert Recognizer.gate({**base, "llm": 1, "llm_votes": [1, 2]}, t)[0] is None   # models disagree
+    split = {**base, "scores": {1: (0.50, 150), 2: (0.52, 190)}}   # visual engines disagree
+    assert Recognizer.gate({**split, "llm": 1, "llm_votes": [1, 1]}, t)[0] is None

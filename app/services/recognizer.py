@@ -402,6 +402,16 @@ class Recognizer:
                 Recognizer.visual_pick(reps, sc, Thresholds(t.fp_max, t.strong_fp_margin, t.sift_min,
                                                             t.strong_sift_ratio, t.fp_contradict)) == v:
             return v, tag(v) + "name + strong visual match (calibrated margin)"
+        votes = [fam.get(x, x) if x is not None else None for x in sig.get("llm_votes", [])]
+        if len(votes) == 2 and votes[0] is not None and votes[0] == votes[1] and len(reps) > 1:
+            # Two independent local models pick the same candidate AND it is top-ranked by both
+            # visual engines (no margin needed). Calibration replay: +21 correct, 0 wrong.
+            ranked = [r for r in reps if r in sc]
+            if len(ranked) >= 2:
+                top_fp = min(ranked, key=lambda r: sc[r][0])
+                top_sift = max(ranked, key=lambda r: sc[r][1] or 0)
+                if top_fp == top_sift == votes[0]:
+                    return votes[0], tag(votes[0]) + "two local models and both visual engines agree"
         if involves_stamp and v is not None:
             return None, "a stamped variant is among the candidates: visual alone is not enough"
         return None, "candidates not separated"
@@ -469,7 +479,8 @@ class Recognizer:
             # Second opinion from the slower, more reliable model; still needs visual agreement.
             self.stats["escalations"] = self.stats.get("escalations", 0) + 1
             c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates], chooser=self.escalate)
-            sig["llm_votes"] = [sig.get("llm"), c.product.product_id if c else None]
+            first = sig.get("llm")
+            sig["llm_votes"] = [first, c.product.product_id if c else None]
             if c is not None:
                 sig["llm"] = c.product.product_id
                 winner_id, how = self.gate(sig, t)
