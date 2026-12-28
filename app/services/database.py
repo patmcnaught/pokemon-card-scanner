@@ -5,6 +5,7 @@ SQLite-based persistence for sessions and cards.
 """
 
 import json
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -37,8 +38,49 @@ class DatabaseService:
         finally:
             conn.close()
 
+    # Additive columns. A backup of the DB file is taken before any is added.
+    CARD_MIGRATIONS = [
+        ("centering", "TEXT"),
+        ("confirmed", "INTEGER DEFAULT 0"),
+        ("ebay_sku", "TEXT"),
+        ("ebay_listing_id", "TEXT"),
+        ("ebay_offer_id", "TEXT"),
+        ("ebay_status", "TEXT DEFAULT 'not_listed'"),
+        ("ebay_error", "TEXT"),
+        ("ebay_image_urls", "TEXT"),
+        ("back_filename", "TEXT"),
+        ("back_path", "TEXT"),
+        ("pair_status", "TEXT DEFAULT 'unpaired'"),
+        ("pair_method", "TEXT"),
+        ("approved", "INTEGER DEFAULT 0"),
+    ]
+
+    def _backup_before_migration(self, conn) -> Optional[Path]:
+        """Copy the DB file aside if a migration is about to change it."""
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(cards)")}
+        if not cols:  # fresh database
+            return None
+        missing = [c for c, _ in self.CARD_MIGRATIONS if c not in cols]
+        if not missing:
+            return None
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = self.db_path.with_name(f"{self.db_path.name}.bak-{stamp}")
+        src = sqlite3.connect(str(self.db_path))
+        try:
+            with sqlite3.connect(str(dest)) as out:
+                src.backup(out)
+        finally:
+            src.close()
+        print(f"Database backup before migration ({', '.join(missing)}): {dest}")
+        return dest
+
     def _init_db(self):
         """Initialize database schema."""
+        if self.db_path.exists():
+            with self._get_conn() as conn:
+                self.last_backup = self._backup_before_migration(conn)
+        else:
+            self.last_backup = None
         with self._get_conn() as conn:
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS sessions (
@@ -76,32 +118,37 @@ class DatabaseService:
                 CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions(created_at);
             """)
 
-            # Add centering column if it doesn't exist (migration)
-            try:
-                conn.execute("ALTER TABLE cards ADD COLUMN centering TEXT")
-            except sqlite3.OperationalError:
-                pass  # Column already exists
-
-            # Add confirmed column if it doesn't exist (migration)
-            try:
-                conn.execute("ALTER TABLE cards ADD COLUMN confirmed INTEGER DEFAULT 0")
-            except sqlite3.OperationalError:
-                pass  # Column already exists
-
-            # Add eBay columns if they don't exist (migration)
-            ebay_columns = [
-                ("ebay_sku", "TEXT"),
-                ("ebay_listing_id", "TEXT"),
-                ("ebay_offer_id", "TEXT"),
-                ("ebay_status", "TEXT DEFAULT 'not_listed'"),
-                ("ebay_error", "TEXT"),
-                ("ebay_image_urls", "TEXT"),
-            ]
-            for col_name, col_type in ebay_columns:
+            for col_name, col_type in self.CARD_MIGRATIONS:
                 try:
                     conn.execute(f"ALTER TABLE cards ADD COLUMN {col_name} {col_type}")
                 except sqlite3.OperationalError:
                     pass  # Column already exists
+
+            # Images that could not be paired with certainty. Never auto-assigned.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS quarantine (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT,
+                    batch_dir TEXT,
+                    files TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    resolved INTEGER DEFAULT 0,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            # Audit trail of every external (eBay) operation attempted.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS external_ops (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    card_id TEXT,
+                    environment TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    detail TEXT,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
 
             # Create image hash cache table for learned identifications
             conn.execute("""
@@ -254,8 +301,9 @@ class DatabaseService:
             INSERT INTO cards (id, session_id, filename, path, status, identification,
                 catalog_entry, condition, quantity, price_cents, grading_assessment,
                 centering, error, sort_order, confirmed, ebay_sku, ebay_listing_id,
-                ebay_offer_id, ebay_status, ebay_error, ebay_image_urls)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ebay_offer_id, ebay_status, ebay_error, ebay_image_urls,
+                back_filename, back_path, pair_status, pair_method, approved)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             card.id,
             session_id,
@@ -278,6 +326,11 @@ class DatabaseService:
             card.ebay_status,
             card.ebay_error,
             json.dumps(card.ebay_image_urls) if card.ebay_image_urls else None,
+            card.back_filename,
+            card.back_path,
+            card.pair_status,
+            card.pair_method,
+            1 if card.approved else 0,
         ))
 
     def add_card(self, session_id: str, card: Card) -> Card:
@@ -327,6 +380,12 @@ class DatabaseService:
                     ebay_status = ?,
                     ebay_error = ?,
                     ebay_image_urls = ?,
+                    path = ?,
+                    back_filename = ?,
+                    back_path = ?,
+                    pair_status = ?,
+                    pair_method = ?,
+                    approved = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
             """, (
@@ -346,6 +405,12 @@ class DatabaseService:
                 card.ebay_status,
                 card.ebay_error,
                 json.dumps(card.ebay_image_urls) if card.ebay_image_urls else None,
+                card.path,
+                card.back_filename,
+                card.back_path,
+                card.pair_status,
+                card.pair_method,
+                1 if card.approved else 0,
                 card.id,
             ))
 
@@ -408,6 +473,12 @@ class DatabaseService:
             except (json.JSONDecodeError, TypeError):
                 ebay_image_urls = []
 
+        keys = set(row.keys())
+
+        def col(name, default=None):
+            # sqlite3.Row has no .get(); the previous code crashed on every read.
+            return row[name] if name in keys and row[name] is not None else default
+
         return Card(
             id=row["id"],
             filename=row["filename"],
@@ -422,12 +493,17 @@ class DatabaseService:
             centering=CenteringAnalysis.model_validate_json(row["centering"]) if row["centering"] else None,
             error=row["error"],
             confirmed=bool(row["confirmed"]) if row["confirmed"] is not None else False,
-            ebay_sku=row.get("ebay_sku"),
-            ebay_listing_id=row.get("ebay_listing_id"),
-            ebay_offer_id=row.get("ebay_offer_id"),
-            ebay_status=row.get("ebay_status", "not_listed"),
-            ebay_error=row.get("ebay_error"),
+            ebay_sku=col("ebay_sku"),
+            ebay_listing_id=col("ebay_listing_id"),
+            ebay_offer_id=col("ebay_offer_id"),
+            ebay_status=col("ebay_status", "not_listed"),
+            ebay_error=col("ebay_error"),
             ebay_image_urls=ebay_image_urls,
+            back_filename=col("back_filename"),
+            back_path=col("back_path"),
+            pair_status=col("pair_status", "unpaired"),
+            pair_method=col("pair_method"),
+            approved=bool(col("approved", 0)),
         )
 
     def get_processed_image_paths(self) -> dict[str, str]:
@@ -649,6 +725,62 @@ class DatabaseService:
                 (path,)
             ).fetchone()
             return processed is not None
+
+
+    # Quarantine (uncertain pairing) -------------------------------------
+
+    def add_quarantine(self, item_id: str, session_id: Optional[str], batch_dir: str,
+                       files: list[str], reason: str) -> None:
+        with self._get_conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO quarantine (id, session_id, batch_dir, files, reason) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (item_id, session_id, batch_dir, json.dumps(files), reason),
+            )
+
+    def list_quarantine(self, session_id: Optional[str] = None, include_resolved: bool = False) -> list[dict]:
+        q = "SELECT * FROM quarantine WHERE 1=1"
+        args: list = []
+        if session_id:
+            q += " AND session_id = ?"
+            args.append(session_id)
+        if not include_resolved:
+            q += " AND resolved = 0"
+        with self._get_conn() as conn:
+            rows = conn.execute(q + " ORDER BY created_at, id", args).fetchall()
+        return [{**dict(r), "files": json.loads(r["files"])} for r in rows]
+
+    # Approval -----------------------------------------------------------
+
+    def set_approved(self, card_ids: list[str], approved: bool) -> int:
+        if not card_ids:
+            return 0
+        marks = ",".join("?" * len(card_ids))
+        with self._get_conn() as conn:
+            cur = conn.execute(
+                f"UPDATE cards SET approved = ?, updated_at = CURRENT_TIMESTAMP WHERE id IN ({marks})",
+                [1 if approved else 0, *card_ids],
+            )
+            return cur.rowcount
+
+    # External operation audit --------------------------------------------
+
+    def log_external_op(self, card_id: Optional[str], environment: str, operation: str,
+                        status: str, detail: Optional[str] = None) -> None:
+        with self._get_conn() as conn:
+            conn.execute(
+                "INSERT INTO external_ops (card_id, environment, operation, status, detail) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (card_id, environment, operation, status, (detail or "")[:2000]),
+            )
+
+    def list_external_ops(self, card_id: Optional[str] = None) -> list[dict]:
+        with self._get_conn() as conn:
+            if card_id:
+                rows = conn.execute("SELECT * FROM external_ops WHERE card_id = ? ORDER BY id", (card_id,)).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM external_ops ORDER BY id").fetchall()
+        return [dict(r) for r in rows]
 
 
 # Singleton instance

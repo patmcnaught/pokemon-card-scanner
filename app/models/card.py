@@ -123,6 +123,14 @@ class Card(BaseModel):
     ebay_error: Optional[str] = None
     ebay_image_urls: list[str] = []
 
+    # Physical card pairing (front = filename/path above)
+    back_filename: Optional[str] = None
+    back_path: Optional[str] = None
+    pair_status: str = "unpaired"  # paired | unpaired | missing_back | uncertain
+    pair_method: Optional[str] = None  # manifest | filename | alternating_validated
+    # Explicit publish approval; cleared whenever listing-relevant data changes
+    approved: bool = False
+
     class Config:
         from_attributes = True
 
