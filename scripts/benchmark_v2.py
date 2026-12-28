@@ -143,11 +143,20 @@ def calibrate(run_file: str, target_precision: float = 0.995):
     from app.services.recognizer import Recognizer, Thresholds
     rows = json.loads(Path(run_file).read_text())["rows"]
     best = None
-    grid = [(fm, fg, sm, sr, sg, ss) for fm in (0.55, 0.65, 0.75, 0.85, 0.95) for fg in (0.03, 0.05, 0.08, 0.12, 0.18)
+    grid = [(fm, fg, sm, sr, sg, ss, fc) for fm in (0.55, 0.65, 0.75, 0.85, 0.95) for fg in (0.03, 0.05, 0.08, 0.12, 0.18)
             for sm in (15, 25, 40, 60) for sr in (1.2, 1.5, 2.0, 3.0)
-            for sg, ss in ((0, 0), (0.15, 2.5), (0.2, 3.0), (0.25, 4.0), (0.3, 5.0))]
-    for fm, fg, sm, sr, sg, ss in grid:
-        t = Thresholds(fp_max=fm, fp_margin=fg, sift_min=sm, sift_ratio=sr, fp_contradict=1.05,
+            for sg, ss in ((0, 0), (0.2, 3.0), (0.3, 5.0)) for fc in (0.8, 0.9, 1.05)]
+    from app.services.catalog_index import CatalogIndex
+    from app.services.recognizer import STAMPED
+    cat = CatalogIndex(ROOT / "data" / "catalog.db")
+    name_of = {}
+    for r in rows:   # stamped ids for runs recorded before "stamped" was stored
+        sig = r["signals"] or {}
+        if sig and "stamped" not in sig:
+            ids = set(sig.get("numbered", []) + sig.get("corrected", []) + sig.get("named", []))
+            sig["stamped"] = [i for i in ids if (p := cat.get(i)) and STAMPED.search(p.set_name + " " + p.name)]
+    for fm, fg, sm, sr, sg, ss, fc in grid:
+        t = Thresholds(fp_max=fm, fp_margin=fg, sift_min=sm, sift_ratio=sr, fp_contradict=fc,
                        strong_fp_margin=sg, strong_sift_ratio=ss)
         k = fp = 0
         for r in rows:

@@ -50,6 +50,11 @@ PRICE_SPREAD_REL = 0.30
 LOW_VALUE_USD = float(os.getenv("LOW_VALUE_USD", "2.00"))
 
 
+# Words that appear on many cards and never identify one ("Energy" matched "Fire Energy").
+GENERIC_NAMES = {"energy", "pokemon", "trainer", "basic", "stage", "stage1", "stage2", "item", "supporter",
+                 "stadium", "tool", "pokemontool", "specialenergy", "basicenergy", "evolves", "weakness",
+                 "resistance", "retreat", "illus", "nintendo"}
+
 # Stylised fonts make Vision emit Cyrillic look-alikes even in English mode.
 CONFUSABLES = str.maketrans("АВЕКМНОРСТУХаеорсухБГ", "ABEKMHOPCTYXaeopcyxBr")
 
@@ -154,13 +159,13 @@ def reading_from_ocr_japanese(lines) -> Reading:
 
 def name_similarity(read: str, product_name: str) -> float:
     a, b = norm_name(read), norm_name(product_name)
-    if not a or not b or len(a) < 3 or not re.search(r"[a-z]", a):
+    if not a or not b or len(a) < 3 or not re.search(r"[a-z]", a) or a in GENERIC_NAMES:
         return 0.0
     if a == b:
         return 1.0
     short, long_ = sorted((a, b), key=len)
     # containment ("STAGE1 Mothim" ~ "Mothim"); never for short or digit-like fragments
-    if len(short) >= 4 and re.search(r"[a-z]{3}", short) and short in long_ and len(short) >= 0.6 * len(long_):
+    if len(short) >= 4 and re.search(r"[a-z]{3}", short) and short in long_ and len(short) >= 0.75 * len(long_):
         return 0.92
     return difflib.SequenceMatcher(None, a, b).ratio()
 

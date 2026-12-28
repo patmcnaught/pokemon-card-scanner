@@ -86,13 +86,11 @@ def test_name_only_needs_visual_and_llm_agreement(catalog, tmp_path):
     v = FakeVisual({10: (0.30, 400)})
     r = rec(catalog, lines, v, tmp=tmp_path).identify(tmp_path / "x.jpg")
     assert r.status == "review"
-    # several same-name candidates: the model is asked; agreement with visual accepts
-    r = rec(catalog, [L("Lass", 0.05)], FakeVisual({2: (0.30, 400), 3: (0.70, 60)}), FakeLLM("| Base Set |"),
-            tmp=tmp_path).identify(tmp_path / "x.jpg")
-    assert r.status == "matched" and r.product.product_id == 2
-    # disagreement: review
-    r = rec(catalog, [L("Lass", 0.05)], FakeVisual({2: (0.30, 400), 3: (0.70, 60)}), FakeLLM("Shadowless"),
-            tmp=tmp_path).identify(tmp_path / "x.jpg")
+    # several same-name candidates (different products): agreement of visual and model accepts
+    v = {5: (0.30, 400), 6: (0.70, 60)}
+    r = rec(catalog, [L("Indeedee", 0.05)], FakeVisual(v), FakeLLM("SV01"), tmp=tmp_path).identify(tmp_path / "x.jpg")
+    assert r.status == "matched" and r.product.product_id == 5
+    r = rec(catalog, [L("Indeedee", 0.05)], FakeVisual(v), FakeLLM("Deck Exclusives"), tmp=tmp_path).identify(tmp_path / "x.jpg")
     assert r.status == "review"
 
 
@@ -145,3 +143,39 @@ def test_jumbo_cards_never_candidates(catalog, tmp_path):
 def test_vintage_name_with_trailing_hp_is_cleaned():
     from app.services.identify_pipeline import clean_name
     assert clean_name("Brock's Rhydon 80 HP") == "Brock's Rhydon" and clean_name("Entei 80 HI") == "Entei"
+
+
+# ---- regression tests for defects found on the held-out test split (milestone 3)
+
+def test_generic_word_is_not_a_name_match():
+    assert name_similarity("Energy", "Fire Energy") == 0.0
+    assert name_similarity("Grass Energy", "Fire Energy") < 0.86
+
+
+def test_family_collapse_with_extra_reprint_candidate():
+    """Venusaur: Base Set + Shadowless + Celebrations reprint. Family is collapsed; visual picks the family."""
+    from app.services.recognizer import Recognizer, Thresholds
+    t = Thresholds(0.75, 0.03, 15, 2.0, 1.05)
+    sig = {"numbered": [42355, 107010, 250321], "corrected": [], "named": [], "llm": None,
+           "scores": {42355: (0.60, 124), 107010: (0.50, 394), 250321: (0.70, 101)},
+           "families": {42355: 42355, 107010: 42355}, "stamped": []}
+    win, how = Recognizer.gate(sig, t)
+    assert win == 42355 and how.startswith("family:")
+
+
+def test_stamped_variant_needs_model_agreement():
+    """Florges: main set vs League stamped promo. Visual alone must not choose."""
+    from app.services.recognizer import Recognizer, Thresholds
+    t = Thresholds(0.75, 0.03, 15, 2.0, 1.05)
+    sig = {"numbered": [1, 2], "corrected": [], "named": [], "llm": None, "families": {},
+           "scores": {1: (0.70, 60), 2: (0.40, 300)}, "stamped": [2]}
+    assert Recognizer.gate(sig, t)[0] is None
+    assert Recognizer.gate({**sig, "llm": 2}, t)[0] == 2
+
+
+def test_visual_contradiction_blocks_misread_total():
+    """Grass Energy: OCR total misread to another real card; a poor visual match must block it."""
+    from app.services.recognizer import Recognizer, Thresholds
+    sig = {"numbered": [9], "corrected": [], "named": [], "llm": None, "families": {}, "stamped": [],
+           "scores": {9: (0.95, 12)}}
+    assert Recognizer.gate(sig, Thresholds(0.75, 0.03, 15, 2.0, 0.9))[0] is None

@@ -42,6 +42,9 @@ from app.services.identify_pipeline import (
 
 VERSION = "recognizer-v1"
 NOT_FEEDABLE = re.compile(os.getenv("REC_NOT_FEEDABLE", r"(?i)jumbo"))
+# Variants distinguished mainly by a small stamp: visual alone may not choose them.
+STAMPED = re.compile(r"(?i)league|championship|prize pack|battle academy|prerelease|staff|pokemon center|"
+                     r"stamp|trick or trade|holiday calendar|\(pokemon together\)")
 
 # Number tokens with OCR confusions: O->0, I/l/|->1, S->5, B->8, Z->2
 _CONF = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "I": "1", "l": "1", "|": "1", "i": "1",
@@ -322,41 +325,64 @@ class Recognizer:
         """
         Pure acceptance decision from recorded signals (also used to replay
         threshold calibration). sig: numbered/corrected/named lists of product
-        ids (name matched), scores {id: (featureprint, sift)}, llm: id or None.
+        ids (name matched), scores {id: (featureprint, sift)}, llm: id or None,
+        families {id: representative} (edition/finish siblings), stamped [ids].
+        Family members are collapsed first; a winning family with several
+        members is returned as "family:" (printing to confirm).
         """
+        fam = {int(k): v for k, v in sig.get("families", {}).items()}
+        scores = {int(k): v for k, v in sig.get("scores", {}).items()}
+        stamped = set(sig.get("stamped", []))
+        llm = sig.get("llm")
+
+        def collapse(ids):
+            reps, members = [], {}
+            for p in ids:
+                r = fam.get(p, p)
+                if r not in members:
+                    reps.append(r)
+                members.setdefault(r, []).append(p)
+            sc = {}
+            for r, ms in members.items():
+                vals = [scores[m] for m in ms if m in scores and scores[m][0] is not None]
+                if vals:
+                    sc[r] = (min(v[0] for v in vals), max((v[1] or 0) for v in vals))
+            return reps, members, sc
+
         numbered, corrected, named = sig["numbered"], sig["corrected"], sig["named"]
-        scores = sig.get("scores", {})
         jp = sig.get("jp_numbered", [])
-        pool = numbered or corrected or named
-        if not pool and jp:
+        if not (numbered or corrected or named) and jp:
             v = Recognizer.visual_pick(jp, scores, t)
             if v is not None:
                 return v, "Japanese card: number + total + language agree and visual confirms (name not machine-readable)"
             return None, "Japanese card: number matches but visual does not confirm one candidate"
-        if not pool:
+        pool_raw = numbered or corrected or named
+        if not pool_raw:
             return None, "no candidate with matching number and name"
-        fam = sig.get("families", {})
-        if numbered and len({fam.get(p, p) for p in numbered}) == 1 and len(numbered) > 1:
-            # Same card in edition sibling groups (e.g. Base Set / Base Set (Shadowless)):
-            # the set family is certain, the edition is a printing decision.
-            return fam.get(numbered[0], numbered[0]), "family:number + total + name agree; edition needs confirmation"
-        if len(numbered) == 1:
-            fp = scores.get(numbered[0], (None, None))[0]
+        reps, members, sc = collapse(pool_raw)
+        llm_rep = fam.get(llm, llm) if llm is not None else None
+        tag = lambda r: ("family:" if len(members[r]) > 1 else "")
+
+        if numbered and len(reps) == 1:
+            r = reps[0]
+            fp = sc.get(r, (None, None))[0]
             if fp is not None and fp > t.fp_contradict:
                 return None, f"visual check contradicts OCR match (distance {fp:.2f})"
-            return numbered[0], "number + total + name agree; unique candidate"
-        v = Recognizer.visual_pick(pool, scores, t)
-        llm = sig.get("llm")
-        if v is not None and numbered:
-            return v, "visual separates candidates sharing number and name"
-        if v is not None and llm == v:
-            return v, "visual and local vision model agree"
-        if v is not None and corrected and not numbered and len(corrected) == 1 and llm is None:
-            return v, "visual confirms the corrected-number candidate"
-        if v is not None and named and not numbered and t.strong_fp_margin > 0 and \
-                Recognizer.visual_pick(pool, scores, Thresholds(t.fp_max, t.strong_fp_margin, t.sift_min,
-                                                                t.strong_sift_ratio, t.fp_contradict)) == v:
-            return v, "name + strong visual match (calibrated margin)"
+            return r, tag(r) + "number + total + name agree; unique candidate"
+        v = Recognizer.visual_pick(reps, sc, t)
+        involves_stamp = any(m in stamped for r in reps for m in members[r])
+        if v is not None and numbered and not involves_stamp:
+            return v, tag(v) + "visual separates candidates sharing number and name"
+        if v is not None and llm_rep == v:
+            return v, tag(v) + "visual and local vision model agree"
+        if v is not None and corrected and not numbered and len(reps) == 1 and llm is None:
+            return v, tag(v) + "visual confirms the corrected-number candidate"
+        if v is not None and named and not numbered and not involves_stamp and t.strong_fp_margin > 0 and \
+                Recognizer.visual_pick(reps, sc, Thresholds(t.fp_max, t.strong_fp_margin, t.sift_min,
+                                                            t.strong_sift_ratio, t.fp_contradict)) == v:
+            return v, tag(v) + "name + strong visual match (calibrated margin)"
+        if involves_stamp and v is not None:
+            return None, "a stamped variant is among the candidates: visual alone is not enough"
         return None, "candidates not separated"
 
     @staticmethod
@@ -408,7 +434,8 @@ class Recognizer:
             if need_llm:
                 c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates])
                 sig["llm"] = c.product.product_id if c else None
-        sig["families"] = self._families([c.product for c in numbered])
+        sig["families"] = self._families([c.product for c in (numbered or corrected or named)])
+        sig["stamped"] = [c.product.product_id for c in cands if STAMPED.search(c.product.set_name + " " + c.product.name)]
         res.signals = sig
         winner_id, how = self.gate(sig, t)
         if winner_id is None:
@@ -422,7 +449,7 @@ class Recognizer:
         res.evidence += winner.evidence + [how.replace("family:", "")]
         res.status, res.needs = "matched", []
         if how.startswith("family:"):
-            siblings = [c.product for c in numbered]
+            siblings = [c.product for c in cands if sig["families"].get(c.product.product_id) == winner_id]
             res.needs = ["printing"]
             res.signals["printing_options"] = [{"product_id": p.product_id, "set": p.set_name} for p in siblings]
             res.evidence.append("edition options: " + ", ".join(p.set_name for p in siblings))
