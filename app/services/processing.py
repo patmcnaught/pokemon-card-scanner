@@ -126,6 +126,7 @@ class Processing:
             "id_confidence": r.confidence, "id_evidence": r.evidence[-8:],
             "candidates": [c.summary() for c in r.candidates[:5]],
             "printing": r.printing, "price_printing": r.price_printing,
+            "needs": r.needs, "base_identity": r.base_identity, "bulk_review": r.bulk_review,
         })
         der = d.setdefault("derivatives", {})
         der["listing_front"] = self._listing_photo(card.path, card_id, "listing_front.jpg")

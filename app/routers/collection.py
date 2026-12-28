@@ -125,6 +125,7 @@ class CardUpdate(BaseModel):
     quantity: Optional[int] = None
     price_cents: Optional[int] = None
     product_id: Optional[int] = None  # Manual catalog match
+    printing: Optional[str] = None  # confirms finish/edition (must be one of the product printings)
 
 
 @router.patch("/cards/{card_id}")
@@ -142,6 +143,15 @@ async def update_card(card_id: str, update: CardUpdate):
         card.condition = update.condition
         card.details = {**(card.details or {}), "condition_reviewed": True}
 
+    if update.printing is not None:
+        d = dict(card.details or {})
+        allowed = (d.get("candidates") or [{}])[0].get("printings") or []
+        if allowed and update.printing not in allowed:
+            raise HTTPException(400, f"printing must be one of {allowed}")
+        d["printing"] = update.printing
+        d["price_printing"] = update.printing
+        d["needs"] = [n for n in (d.get("needs") or []) if n != "finish"]
+        card.details = d
     if update.quantity is not None:
         card.quantity = update.quantity
 
@@ -180,7 +190,7 @@ async def update_card(card_id: str, update: CardUpdate):
             if entry.market_price:
                 card.price_cents = int(entry.market_price * 90)
 
-    if any(v is not None for v in (update.condition, update.quantity, update.price_cents, update.product_id)):
+    if any(v is not None for v in (update.condition, update.quantity, update.price_cents, update.product_id, update.printing)):
         card.approved = False  # listing data changed: approval must be given again
     db.update_card(card)
     return card

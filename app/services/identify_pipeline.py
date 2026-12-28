@@ -45,8 +45,8 @@ TIE_MARGIN = 0.08       # candidates closer than this are a tie
 VISUAL_MARGIN = 0.05    # visual distance gap needed to break a tie
 PRICE_SPREAD_ABS = 1.00
 PRICE_SPREAD_REL = 0.30
-# Below this market value a variant ambiguity is resolved to the main/cheapest
-# entry instead of costing a manual review (the card is bulk-lot material).
+# Below this market value an unresolved card is tagged for bulk review. It is
+# never used to accept an uncertain exact product.
 LOW_VALUE_USD = float(os.getenv("LOW_VALUE_USD", "2.00"))
 
 
@@ -68,6 +68,7 @@ class Candidate:
     product: Product
     name_score: float
     visual_distance: Optional[float] = None
+    visual_confirmed: bool = False
     evidence: list[str] = field(default_factory=list)
 
     def summary(self) -> dict:
@@ -80,8 +81,14 @@ class Candidate:
 
 @dataclass
 class IdResult:
-    status: str                          # matched | review | unknown
+    status: str                          # matched (exact product) | review | unknown
     product: Optional[Product] = None
+    # Identification levels: base identity (name + number) can be known while the
+    # exact product is not; the exact product can be known while the printing
+    # (finish / edition) still needs confirmation.
+    base_identity: Optional[dict] = None
+    needs: list[str] = field(default_factory=list)   # "product", "finish"
+    bulk_review: bool = False            # low value: review in bulk, never auto-identified
     printing: Optional[str] = None       # set only when certain
     price_printing: Optional[str] = None # printing used for pricing
     candidates: list[Candidate] = field(default_factory=list)
@@ -346,27 +353,28 @@ class IdentifyPipeline:
                 best, ties = scored[0], [scored[0]]
                 res.evidence.append(f"visual comparison chose {best.product.set_name} "
                                     f"(distance {best.visual_distance:.3f} vs {scored[1].visual_distance:.3f})")
-        if len(ties) > 1:
-            chosen = self._economic_tie_break(ties)
-            if chosen:
-                best, ties = chosen, [chosen]
-                res.evidence.append("same card also listed in " + ", ".join(
-                    sorted({c.product.set_name for c in cands if c is not chosen and c.name_score >= NAME_OK})[:3]) +
-                    f" at a similar price; using {chosen.product.set_name} (stamped/reprint variant not ruled out)")
+        # Base identity is established once number and name agree, even if the
+        # exact product (set, stamp, pattern, language) is still open.
+        res.base_identity = {"name": best.product.name.split(" - ")[0], "number": best.product.number}
         if len(ties) > 1:
             res.status = "review"
+            res.needs = ["product"]
+            res.bulk_review = max(self._max_price(c.product) for c in ties) < LOW_VALUE_USD
             res.product = None
             res.evidence.append("several catalog entries match equally: " +
                                 "; ".join(f"{c.product.set_name} ({c.product.language})" for c in ties[:4]))
             return False
 
         corrected_only = all("corrected to" in e for e in best.evidence if "number" in e)
-        if corrected_only and self._max_price(best.product) >= LOW_VALUE_USD:
-            # A one-digit correction is a hypothesis; reprints (e.g. World Championship
-            # decks) share name and total. Only accepted automatically for bulk value.
+        if corrected_only and not best.visual_confirmed:
+            # A fuzzy number correction alone never establishes a match (reprints such
+            # as World Championship decks share name and total); it needs independent
+            # confirmation (visual match) whatever the card is worth.
             res.status = "review"
+            res.needs = ["product"]
+            res.bulk_review = self._max_price(best.product) < LOW_VALUE_USD
             res.evidence += best.evidence
-            res.evidence.append("number was corrected by one digit; confirm at review (not low value)")
+            res.evidence.append("number was corrected by one digit; needs independent confirmation")
             return False
         res.product = best.product
         res.evidence += best.evidence
@@ -378,37 +386,13 @@ class IdentifyPipeline:
             lo_k = min(priced, key=priced.get)
             lo, hi = priced[lo_k], max(priced.values())
             res.price_printing = lo_k
-            if hi - lo >= max(PRICE_SPREAD_ABS, PRICE_SPREAD_REL * lo) and hi >= LOW_VALUE_USD:
-                res.status = "review"
-                res.confidence = round(best.name_score * 0.9, 3)
-                res.evidence.append(f"printing not determinable from scan and prices differ "
-                                    f"({', '.join(f'{k} ${v:.2f}' for k, v in priced.items())})")
-                return False
-            res.evidence.append(f"printing not determined; priced as {lo_k} (cheapest, spread ${hi - lo:.2f}"
-                                + (", low value" if hi < LOW_VALUE_USD else "") + ")")
+            # Exact product is known; only the finish/edition needs confirmation.
+            res.needs = ["finish"]
+            res.evidence.append(f"printing not determined from the image ({', '.join(f'{k} ${v:.2f}' for k, v in priced.items())}); "
+                                f"provisionally priced as {lo_k} (cheapest); confirm finish before listing")
         res.status = "matched"
         res.confidence = round(min(1.0, 0.5 + 0.5 * best.name_score), 3)
         return True
-
-    REPRINT_GROUP = re.compile(r"(?i)prize pack|deck exclusive|miscellaneous|promo|championship|world|"
-                               r"mcdonald|trick or trade|battle academy|league|jumbo|trainer kit|"
-                               r"collection|box|blister|tin|first partner|celebrations: classic")
-
-    def _economic_tie_break(self, ties: list[Candidate]) -> Optional[Candidate]:
-        """Pick the main-expansion entry when the others are reprint groups at a similar price."""
-        langs = {c.product.language for c in ties}
-        if len(langs) > 1:
-            return None   # English vs Japanese is never a price question
-        main = [c for c in ties if not self.REPRINT_GROUP.search(c.product.set_name)]
-        if len(main) != 1:
-            return None   # e.g. Base Set vs Base Set (Shadowless): two main entries
-        prices = [self._min_price(c.product) for c in ties]
-        if any(p is None for p in prices):
-            return None
-        lo, hi = min(prices), max(prices)
-        if hi - lo >= max(PRICE_SPREAD_ABS, PRICE_SPREAD_REL * lo) and hi >= LOW_VALUE_USD:
-            return None
-        return main[0]
 
     @staticmethod
     def _min_price(p: Product) -> Optional[float]:

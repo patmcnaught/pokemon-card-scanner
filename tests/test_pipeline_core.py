@@ -155,7 +155,7 @@ def test_number_parsing():
 def test_match_number_and_name(catalog, tmp_path):
     r = pipe(catalog, [L("STAGE1 Mothim", 0.05), L("011/172", 0.95)]).identify(tmp_path / "x.jpg")
     assert r.status == "matched" and r.product.product_id == 1 and r.printing is None
-    assert r.price_printing == "Normal"   # low value: cheapest printing, no finish claimed
+    assert r.price_printing == "Normal" and r.needs == ["finish"]   # cheapest for pricing, finish to confirm
 
 
 def test_wrong_name_goes_to_review(catalog, tmp_path):
@@ -168,19 +168,21 @@ def test_shadowless_tie_goes_to_review(catalog, tmp_path):
     assert r.status == "review" and "several catalog entries" in r.evidence[-1]
 
 
-def test_valuable_printing_ambiguity_goes_to_review(catalog, tmp_path):
+def test_printing_ambiguity_is_product_match_needing_finish(catalog, tmp_path):
     r = pipe(catalog, [L("Raichu", 0.05), L("14/102", 0.95)]).identify(tmp_path / "x.jpg")
-    assert r.status == "review" and "printing not determinable" in r.evidence[-1]
+    assert r.status == "matched" and r.product.product_id == 4
+    assert r.printing is None and r.needs == ["finish"] and "confirm finish" in r.evidence[-1]
 
 
-def test_low_value_reprint_tie_resolved_to_main_set(catalog, tmp_path):
+def test_low_value_reprint_tie_is_bulk_review_not_guessed(catalog, tmp_path):
     r = pipe(catalog, [L("BASIC Indeedee", 0.05), L("153/198", 0.95)]).identify(tmp_path / "x.jpg")
-    assert r.status == "matched" and r.product.product_id == 5
+    assert r.status == "review" and r.product is None and r.needs == ["product"] and r.bulk_review
+    assert r.base_identity == {"name": "Indeedee", "number": "153/198"}
 
 
-def test_one_digit_misread_corrected_low_value_auto(catalog, tmp_path):
+def test_one_digit_misread_needs_confirmation_even_if_cheap(catalog, tmp_path):
     r = pipe(catalog, [L("Mothim", 0.05), L("012/172", 0.95)]).identify(tmp_path / "x.jpg")
-    assert r.status == "matched" and r.product.product_id == 1
+    assert r.status == "review" and r.bulk_review and r.candidates[0].product.product_id == 1
     assert any("corrected" in e for e in r.evidence)
 
 
