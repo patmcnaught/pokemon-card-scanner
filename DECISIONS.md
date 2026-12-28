@@ -51,3 +51,21 @@ Rejected: Redis/Celery/RQ (new infrastructure without a demonstrated need), ai-p
 
 ## 2026-12-28: eBay is the only marketplace
 Patrick's scope decision. TCGplayer stays for identification and reference prices; TCGplayer CSV exports are deprecated, not deleted.
+
+## 2026-12-28 (M3): Three identification levels; no low-value shortcuts
+Base identity (name + number), exact product (TCGplayer productId) and printing (finish/edition) are separate decisions. A card can be an exact product match whose printing still needs confirmation; publishing and drafts stay blocked until it is confirmed. Edition siblings (Base Set / Shadowless) and finish variants listed as separate products (Mirror Holofoil, Poké Ball / Master Ball patterns) are product families: the family is certain, the member is a printing decision. Low value no longer allows a guessed exact product (Patrick's instruction); low-value unresolved cards are tagged for bulk review.
+Rejected: economic tie-breaking (it produced the Battle Academy false positive).
+
+## 2026-12-28 (M3): Independent benchmark sources
+Queries from pokemontcg.io card images, references from TCGplayer images (via TCGCSV), ground truth by validated set mapping; splits by base card (dev / calibration / held-out test). Japanese queries are TCGplayer images (same source, disclosed). Both sources state no licence for images (TCGCSV's FAQ calls card images a grey area): everything stays local and gitignored; no full-catalog image download without Patrick's approval.
+Rejected: same-image query/reference benchmarks for visual claims (leakage).
+
+## 2026-12-28 (M3): Visual matching with built-in engines first
+Apple Vision feature print (built into macOS) and OpenCV SIFT inliers against on-demand candidate references (TCGplayer 400 px, cached). On 118 dev candidate pools SIFT alone picked the truth 88%, feature print 83%, pHash 76%; agreement of feature print and SIFT was correct 94% of the time, so margins are calibrated rather than trusting agreement.
+Rejected for now: CLIP/OpenCLIP/DINOv2 (model downloads plus a PyTorch install; only if built-in engines prove insufficient, with approval); a full-catalog nearest-neighbour index (needs a bulk image download).
+
+## 2026-12-28 (M3): The local model selects, it does not identify
+qwen4 receives the card, an enlarged number strip and the listed candidates, and returns an option or 0 (cannot tell). Its answer is accepted only when it agrees with the visual winner; it is never sufficient alone and its self-reported confidence is not used.
+
+## 2026-12-28 (M3): Acceptance gates are a pure function of recorded signals
+Every decision stores its signals (pools, visual scores, model choice). Thresholds are chosen by replaying the gates on the calibration split for a precision target, then fixed and evaluated once on the held-out test split.

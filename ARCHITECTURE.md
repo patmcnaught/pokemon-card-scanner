@@ -20,8 +20,14 @@
    transfer  -> pull finished batches, verify sha256, stage, rename into data/scans/
    ingest    -> pairing.py (visual front/back check, cascade on anomaly)
                 one card record per physical sheet; inventory slot + SKU in feed order
-   identify  -> Apple Vision OCR -> catalog index (number + total + name)
-                -> qwen4 only if undecided or high value -> matched | review
+   identify  -> recognizer.py (milestone 3):
+                A  recognition crop (deskewed, high resolution; originals/listing photos untouched)
+                B  Apple Vision OCR: full image, then region passes (bottom strip, corners, title)
+                   with CLAHE/sharpen/invert variants; OCR confusion handling; Japanese pass
+                C  candidates: number + total (+ language); one-digit corrections; fuzzy name (+ HP)
+                D  visual: Apple feature print + SIFT vs TCGplayer references and confirmed scans
+                E  qwen4 constrained choice among candidates (or "cannot tell")
+                F  calibrated gates -> matched (exact product) | needs printing/finish | review
    price     -> eBay price from TCGplayer reference, fees/shipping/supplies -> individual | lot | bulk
    draft     -> local eBay listing draft (no eBay call)
    backup    -> NAS copy, sha256-verified, retried while NAS is offline
@@ -46,7 +52,10 @@
 | `app/services/database.py` | SQLite: cards (front and back, pairing, approval, inventory slot, details JSON), quarantine, external_ops, settings, pricing_history; backup before migration |
 | `app/services/card_visual.py` | Card crop, front/back features, back library, geometry |
 | `app/services/catalog_index.py` | SQLite index over TCGCSV (English + Japanese, per-printing prices) |
-| `app/services/ocr.py`, `identify_pipeline.py`, `jp_names.py` | OCR, candidate ranking, decision rules, Japanese species names |
+| `app/services/ocr.py`, `identify_pipeline.py`, `jp_names.py` | OCR, reading helpers, milestone 2 pipeline (kept for comparison), Japanese species names |
+| `app/services/recognizer.py` | Multi-stage recognizer with replayable acceptance gates (milestone 3) |
+| `app/services/visual_match.py` | Feature print / SIFT / pHash against candidate references |
+| `app/services/corrections.py` | Corrections, confirmed-reference library, regression export |
 | `app/services/inventory.py` | Atomic slot allocation, SKUs, labels |
 | `app/services/jobs.py`, `processing.py` | Persistent queue and stage handlers |
 | `app/services/pricing.py`, `listing_draft.py` | Liquidation pricing, local drafts |
