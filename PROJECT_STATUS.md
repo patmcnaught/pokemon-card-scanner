@@ -1,55 +1,53 @@
 # Project Status
 
-Last updated: 2026-12-28 (sol). Branch `dev/sol-phase0-1`.
+Last updated: 2026-12-28 (sol), after recovery from a power outage. Branch `dev/sol-phase0-1` (not merged).
 
-## Summary
+Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
-Phase 0 (discovery and baseline) is done, and the first Phase 1 milestone is in place: duplex scan batches with a manifest, verified transfer to Sol, front/back pairing with quarantine, and safe, explicit eBay publishing. All of it is tested on synthetic fixtures. Nothing has been run on the physical scanner or against eBay (sandbox or production).
+Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Nothing is hardware-tested yet.**
 
-Baseline found at `763219f`: the app could not start on Sol (a hard dependency on a CUDA recognizer that cannot install), and every card read crashed (`sqlite3.Row.get`). Publishing could be triggered by opening a GET stream, and it published every matched card in a session.
+## Pipeline status
 
-## Functionality audit (state at 763219f, then what this branch changed)
-
-| Area | At 763219f | This branch |
+| Stage | Status | Label |
 |---|---|---|
-| App starts on Apple Silicon | Broken: `card_recognizer` imported at module top; it pins pillow 9.5 (no py3.12 arm64 wheel) and pulls torch plus about 160 packages | Fixed: optional lazy import, `requirements-recognizer.txt` |
-| requirements.txt | Broken: missing opencv, numpy, watchfiles | Fixed |
-| Reading cards from SQLite | Broken: `sqlite3.Row` has no `.get()`; every `get_card`/`get_session` raised | Fixed, tested |
-| Windows TWAIN scanning | Partially implemented: duplex never enabled, every page named `-front`, all pages buffered in memory until the end, output in system TEMP, no auth, scan started by GET `/scan/stream` | Rewritten: duplex, 300/600 DPI, per-page atomic writes plus manifest, token auth, POST only, cancel. Implemented but unverified on hardware |
-| Front/back pairing | Missing: backs ignored by watcher and session import (`-back` filtered out); Card had one image | Implemented and verified on fixtures (manifest, filename, opt-in validated alternating, quarantine) |
-| Transfer Windows to Sol | Partially implemented: base64 in one HTTP response, or NAS folder | Implemented and verified on fixtures: resumable sha256-verified pull |
-| Folder watcher (NAS) | Partially implemented: queues fronts only | Partially implemented: queue sessions now look up each front's back via pairing; batch-level ingest is still to do |
-| Original image preservation | Broken: confirming a card moved the original into `processed/`, and the new path was never saved (DB pointed at a missing file) | Fixed: originals are never moved |
-| Identification | Broken on Sol: Claude only if a key is set, otherwise the uninstallable recognizer | Local Ollama vision first (qwen4, measured), Claude only with `CLOUD_AI_ENABLED=true` for low-confidence cards |
-| TCGCSV catalog and matching | Implemented but unverified on Sol (catalog not downloaded here) | Unchanged |
-| Centering (OpenCV) | Implemented but unverified | Unchanged |
-| Perceptual-hash identification cache | Implemented but unverified; can auto-identify a lookalike card with no confidence check | Unchanged; noted risk |
-| eBay OAuth | Implemented but unverified; in-memory state; callback page shows refresh token | Unchanged; noted |
-| eBay image upload | Broken: posts to `/sell/inventory/v1/inventory_item/image`, which is not an Inventory API method (checked against the API method list) | Media API `createImageFromFile` (implemented, unverified against sandbox) |
-| eBay condition | Broken: condition `3000` with free-text descriptors | Fixed with verified IDs: `USED_VERY_GOOD`, descriptor `40001`, values 400010/400015/400016/400017; Damaged refused |
-| eBay HTTP errors | Broken: `_make_request` returned error bodies as success | Raises `EbayApiError` |
-| eBay repricing | Broken: `PUT /offer/{id}` with only price; updateOffer replaces the whole offer | `bulkUpdatePriceQuantity` (unverified) |
-| eBay ending listings | Implemented but questionable: `deleteOffer` rather than `withdrawOffer` | Unchanged; on roadmap |
-| Publish trigger | Broken and unsafe: POST `/publish` did nothing; GET `/events` published every matched, priced card in the session | POST only, explicit non-empty selection, confirm flag, environment match, production opt-in; events read-only |
-| Publish approval | Missing: any matched card with a price was published | Explicit per-card approval, cleared on any listing-relevant edit |
-| Publish idempotency / partial failure | Broken: retry after a partial failure created a second offer; responses matched by list index | Resumable per-card state, offer reuse by SKU, `publishing` state blocks re-publish on unknown outcome, audit table |
-| Images per listing | Broken: front only | Front and back required |
-| Session processing | Unsafe: opening GET `/sessions/{id}/events` runs identification; two tabs process twice | Unchanged; replaced by the job queue in milestone 2 |
-| Auth and network exposure | Missing: no auth, binds 0.0.0.0, CORS for Vite dev only | Scanner service has token auth; main app still has none (roadmap) |
-| Inventory locations, SKU scheme, labels | Missing | Roadmap |
-| Pricing engine, fees, lots | Missing (percent of TCGplayer market only) | Fee estimate on the confirmation screen (configurable, unverified rates) |
-| Orders and sold sync | Missing | Roadmap |
-| SANE scanner support | Obsolete | Left in place, unused |
-| BRIEF.md, PROGRESS.md | Obsolete (describe an earlier design on another host) | Marked historical |
-| Tests | Missing (none) | 59 tests, all synthetic or mocked |
+| Windows scan service: duplex, 300/600 DPI, per-page writes + manifest, token auth, cancel, logging | Implemented; acquisition now uses pytwain's event loop (the old loop could deliver at most one image) | simulated (fake pytwain); unverified on hardware |
+| Driver page metadata (TWEI_PAGESIDE, TWEI_DOCUMENTNUMBER, image layout document number) | Read per page and stored raw in the manifest | simulated; whether PaperStream provides them is unknown until `diagnose.ps1 -FeedTest` |
+| Install / start / stop / diagnostics scripts | Implemented | simulate mode software-tested on Sol; PowerShell never run |
+| Transfer to Sol (sha256-verified, resumable, staged) | Implemented, auto-polling job | software-tested (real services, localhost) |
+| Front/back pairing | Manifest v2: driver sheet numbers when available, else duplex order with visual verification; first anomaly quarantines the rest of the batch | simulated (60 tests incl. drops before the manifest) |
+| Visual front/back classification | Local OpenCV features + learned back library; no LLM | simulated; thresholds need calibration on real scans |
+| Inventory: permanent UUID, SKU, batch, scan order, box/row/divider/position, labels | Implemented; every physical sheet (incl. quarantined and skipped) keeps its slot | simulated + software-tested end to end |
+| Persistent job queue (transfer, ingest, identify, price, draft, backup) | Implemented; restart recovery, retries, pause/cancel, NAS retry | simulated + software-tested end to end |
+| Local identification (Apple Vision OCR, catalog index, qwen4 fallback) | Implemented | software-tested on 133 catalog images: 67 correct, 1 low-value false positive, rest to review |
+| TCGCSV catalog (English + Japanese) | Downloaded and indexed on Sol (59,564 cards) | software-tested |
+| Pricing (eBay price from TCGplayer reference, fees, shipping, supplies, individual/lot/bulk) | Implemented; all costs are settings | simulated; fee defaults unverified |
+| Local eBay listing drafts | Implemented; never claims unknown finish or unreviewed condition | simulated + software-tested |
+| Publishing safeguards (selection, approval, confirmation, environment, audit, idempotency) | Implemented (first milestone) | simulated |
+| Condition assessment | Not built; condition must be set by the reviewer (no Near Mint by default for publishing) | missing |
+| Review UI for queue, inventory, drafts, quarantine | API only | missing (UI) |
+| Orders / sold sync, repricing schedules | Not built | missing |
+| Auth on the main app | Not built | missing |
 
-## Risks needing Patrick's attention
+## eBay documentation check (official Inventory and Media API contracts, 2026-12-28)
 
-1. The GitHub repository is public. BRIEF.md (already pushed) contains a Tailscale IP and host names. Nothing secret was found, but scans, databases and `.env` must never be committed. Consider making the repo private.
-2. eBay calls have never run against sandbox. The Media API host, path and field name, `bulkUpdatePriceQuantity`, and the 25-item bulk limit come from documentation and memory and are not verified.
-3. The TWAIN code has not run on the fi-7160 from this revision. The pytwain calls are unchanged from the old code plus duplex and DPI.
-4. Fujitsu media handling for trading cards (thickness, size, ultrasonic double-feed behaviour) has not been verified against the manufacturer's specification yet.
+| Item | Finding | Code |
+|---|---|---|
+| Image upload | No Inventory API image method exists; Media API `createImageFromFile` (POST /commerce/media/v1_beta/image/create_image_from_file, multipart field `image`, scope sell.inventory, 201 with Location header, URL via getImage) | Fixed in milestone 1; sandbox host unverified |
+| Trading card condition | USED_VERY_GOOD + descriptor 40001 with 400010/400015/400016/400017 | Fixed |
+| Title / description / images | Title max 80, description max 4000, up to 24 images | Enforced in drafts |
+| Bulk limits | 25 per bulkCreateOrReplaceInventoryItem, bulkCreateOffer, bulkPublishOffer, bulkUpdatePriceQuantity (one SKU per price call) | Client chunks by 25 |
+| Ending a listing | withdrawOffer (POST /offer/{id}/withdraw) ends a listing; deleteOffer is for unpublished offers | Fixed (was deleteOffer) |
+| Repricing | updateOffer replaces the whole offer | Fixed in milestone 1 (bulkUpdatePriceQuantity; field names partly unverified) |
+| getOffers empty vs 404, publishOffer on a published offer, Media API sandbox host, category 183454 item specifics | Not verifiable without credentials or from the docs read | Unverified; handled defensively |
+
+## Blockers needing Patrick
+
+1. **Physical test window on the gaming PC:** Codex needs the PC (not while gaming) to follow WINDOWS_HANDOFF.md, and your OK for one inbound firewall rule limited to Sol's address.
+2. **25 expendable cards with numbered back stickers** for the acceptance test.
+3. **eBay sandbox account and API keys** in Sol's `.env` (never in git) to validate the eBay calls; production stays disabled.
+4. **Public repository:** still public; consider making it private (BRIEF.md contains a Tailscale IP and host names).
+5. **Local worker question (open since milestone 1):** may sandboxed local workers run their generated tests for this repo? Until answered, the lead writes the code.
 
 ## Next
 
-See ROADMAP.md. Next milestone: persistent job queue and batch-level ingest, catalog matching with name plus number cross-check, then first physical test with 25 expendable cards.
+ROADMAP.md: physical acceptance test and calibration (pairing thresholds, geometry convention, sheet source), review UI for queue/quarantine/drafts with condition entry, eBay sandbox validation, then condition assessment.
