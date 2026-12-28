@@ -143,28 +143,34 @@ def calibrate(run_file: str, target_precision: float = 0.995):
     from app.services.recognizer import Recognizer, Thresholds
     rows = json.loads(Path(run_file).read_text())["rows"]
     best = None
-    grid = [(fm, fg, sm, sr) for fm in (0.55, 0.65, 0.75, 0.85, 0.95) for fg in (0.03, 0.05, 0.08, 0.12, 0.18)
-            for sm in (15, 25, 40, 60) for sr in (1.2, 1.5, 2.0, 3.0)]
-    for fm, fg, sm, sr in grid:
-        t = Thresholds(fp_max=fm, fp_margin=fg, sift_min=sm, sift_ratio=sr, fp_contradict=1.05)
+    grid = [(fm, fg, sm, sr, sg, ss) for fm in (0.55, 0.65, 0.75, 0.85, 0.95) for fg in (0.03, 0.05, 0.08, 0.12, 0.18)
+            for sm in (15, 25, 40, 60) for sr in (1.2, 1.5, 2.0, 3.0)
+            for sg, ss in ((0, 0), (0.15, 2.5), (0.2, 3.0), (0.25, 4.0), (0.3, 5.0))]
+    for fm, fg, sm, sr, sg, ss in grid:
+        t = Thresholds(fp_max=fm, fp_margin=fg, sift_min=sm, sift_ratio=sr, fp_contradict=1.05,
+                       strong_fp_margin=sg, strong_sift_ratio=ss)
         k = fp = 0
         for r in rows:
             sig = r["signals"]
             if not sig:
                 continue
-            sig = {**sig, "scores": {int(a): tuple(b) for a, b in sig.get("scores", {}).items()}}
-            win, _ = Recognizer.gate(sig, t)
+            sig = {**sig, "scores": {int(a): tuple(b) for a, b in sig.get("scores", {}).items()},
+                   "families": {int(a): b for a, b in sig.get("families", {}).items()}}
+            win, how = Recognizer.gate(sig, t)
             if win is not None:
-                k += win == r["product_id"]
-                fp += win != r["product_id"]
+                opts = {o["product_id"] for o in sig.get("printing_options", [])} if how.startswith("family:") else set()
+                good = win == r["product_id"] or r["product_id"] in opts or (
+                    how.startswith("family:") and sig.get("families", {}).get(r["product_id"]) == win)
+                k += good
+                fp += not good
         lo = wilson(k, k + fp)[0] if k + fp else 0
         prec = k / (k + fp) if k + fp else 0
-        key = (fp == 0 or prec >= target_precision, k, -fp)
+        key = (fp == 0, k, -fp)
         if best is None or key > best[0]:
             best = (key, t, k, fp, prec, lo)
     _, t, k, fp, prec, lo = best
     out = {"fp_max": t.fp_max, "fp_margin": t.fp_margin, "sift_min": t.sift_min, "sift_ratio": t.sift_ratio,
-           "fp_contradict": t.fp_contradict}
+           "fp_contradict": t.fp_contradict, "strong_fp_margin": t.strong_fp_margin, "strong_sift_ratio": t.strong_sift_ratio}
     dest = B / "results" / "thresholds.json"
     dest.write_text(json.dumps(out, indent=1))
     print(f"calibrated on {len(rows)}: correct {k}, FP {fp}, precision {prec:.4f} (Wilson low {lo:.4f}) -> {out}")
