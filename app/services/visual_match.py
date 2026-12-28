@@ -140,8 +140,10 @@ class VisualScore:
 
 
 class VisualMatcher:
-    def __init__(self, engines=("featureprint", "sift"), offline: bool = False):
+    def __init__(self, engines=("featureprint", "sift"), offline: bool = False, extra_refs=None):
+        """extra_refs: optional callable product_id -> list of confirmed scan paths (same product only)."""
         self.engines = set(engines)
+        self.extra_refs = extra_refs
         self.offline = offline
         self.client = httpx.Client(headers=UA, timeout=20)
         self._cache: dict[str, dict] = {}
@@ -167,21 +169,26 @@ class VisualMatcher:
         qf = self._feats(f"query:{query_path}", q)
         out = []
         for p in products:
+            refs = []
             ref = reference_path(p, self.client, self.offline)
-            if not ref:
-                out.append(VisualScore(p.product_id))
-                continue
-            r = normalized_card(ref)
-            if r is None:
-                out.append(VisualScore(p.product_id))
-                continue
-            rf = self._feats(f"ref:{p.product_id}", r)
+            if ref:
+                refs.append((f"ref:{p.product_id}", ref))
+            for i, extra in enumerate(self.extra_refs(p.product_id) if self.extra_refs else []):
+                refs.append((f"confirmed:{p.product_id}:{extra}", Path(extra)))
             s = VisualScore(p.product_id)
-            if qf.get("featureprint") is not None and rf.get("featureprint") is not None:
-                s.featureprint = round(float(np.linalg.norm(qf["featureprint"] - rf["featureprint"])), 4)
-            if "sift" in qf:
-                s.sift = sift_inliers(qf["sift"], rf["sift"])
-            if "phash" in qf:
-                s.phash = bin(qf["phash"] ^ rf["phash"]).count("1")
+            for key, path in refs:
+                r = normalized_card(path)
+                if r is None:
+                    continue
+                rf = self._feats(key, r)
+                if qf.get("featureprint") is not None and rf.get("featureprint") is not None:
+                    d = round(float(np.linalg.norm(qf["featureprint"] - rf["featureprint"])), 4)
+                    s.featureprint = d if s.featureprint is None else min(s.featureprint, d)
+                if "sift" in qf:
+                    n = sift_inliers(qf["sift"], rf["sift"])
+                    s.sift = n if s.sift is None else max(s.sift, n)
+                if "phash" in qf:
+                    h = bin(qf["phash"] ^ rf["phash"]).count("1")
+                    s.phash = h if s.phash is None else min(s.phash, h)
             out.append(s)
         return out

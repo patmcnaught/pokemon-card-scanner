@@ -52,17 +52,28 @@ async def start_processing(local_vision):
     scan_root = Path(os.getenv("SCAN_DIR", str(DATA_DIR / "scans")))
     scan_root.mkdir(parents=True, exist_ok=True)
     pipeline_router.set_services(queue, scan_root)
+    # (catalog for corrections is attached below once loaded)
 
     pipe = catalog_idx = None
     try:
         from app.services.catalog_index import CatalogIndex
         from app.services.identify_pipeline import IdentifyPipeline
         from app.services import ocr
+        from app.services.corrections import Corrections
+        from app.services.recognizer import Recognizer, Config, Thresholds
+        from app.services.visual_match import VisualMatcher
         catalog_idx = CatalogIndex(DATA_DIR / "catalog.db")
-        pipe = IdentifyPipeline(catalog_idx, ocr=ocr.read_lines if ocr.available() else None,
-                                llm=local_vision, derivatives_dir=DATA_DIR / "derivatives")
+        corrections = Corrections(db.db_path)
+        th_file = DATA_DIR / "recognizer_thresholds.json"
+        import json as _json
+        thresholds = Thresholds(**_json.loads(th_file.read_text())) if th_file.exists() else Thresholds()
+        pipe = Recognizer(catalog_idx, ocr=ocr.read_lines if ocr.available() else None,
+                          visual=VisualMatcher(extra_refs=corrections.references), llm=local_vision,
+                          derivatives_dir=DATA_DIR / "derivatives", config=Config(thresholds=thresholds))
     except Exception as e:
         print(f"Identification pipeline unavailable ({e}); build it with: python -m app.services.catalog_index build")
+
+    pipeline_router.set_services(queue, scan_root, catalog_idx)
 
     transfer = None
     if os.getenv("SCANNER_TOKEN"):

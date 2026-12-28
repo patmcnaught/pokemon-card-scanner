@@ -15,11 +15,13 @@ router = APIRouter(prefix="/api", tags=["pipeline"])
 
 _queue = None
 _scan_root: Optional[Path] = None
+_catalog = None
 
 
-def set_services(queue, scan_root: Optional[Path]) -> None:
-    global _queue, _scan_root
+def set_services(queue, scan_root: Optional[Path], catalog=None) -> None:
+    global _queue, _scan_root, _catalog
     _queue, _scan_root = queue, Path(scan_root) if scan_root else None
+    _catalog = catalog or _catalog
 
 
 def q():
@@ -113,3 +115,82 @@ async def labels(session_id: Optional[str] = None, box: Optional[int] = None):
     cards.sort(key=lambda c: (c["box"], c["row"], c["position"]))
     from app.services.inventory import label_html
     return label_html(cards)
+
+
+class CorrectionRequest(BaseModel):
+    product_id: int
+    printing: Optional[str] = None
+    reason: str
+
+
+def _apply_identity(card, product, printing: Optional[str]):
+    from app.models.card import CardStatus, Confidence, Identification, Language, Variant
+    from app.models.catalog import CatalogEntry
+    prices = [v.get("market") for k, v in product.printings.items() if (not printing or k == printing) and v.get("market")]
+    market = min(prices) if prices else None   # cheapest when the printing is not confirmed
+    card.catalog_entry = CatalogEntry(product_id=product.product_id, set_name=product.set_name,
+                                      product_name=product.name, number=product.number, rarity=product.rarity,
+                                      market_price=market)
+    card.identification = Identification(
+        name=product.name.split(" - ")[0], set_name=product.set_name, number=product.number, variant=Variant.NORMAL,
+        language=Language.JAPANESE if product.language == "Japanese" else Language.ENGLISH,
+        confidence=Confidence.HIGH, source="manual")
+    d = dict(card.details or {})
+    needs = [n for n in (d.get("needs") or []) if n not in ("product", "printing")]
+    if printing:
+        d["printing"] = d["price_printing"] = printing
+        needs = [n for n in needs if n != "finish"]
+    elif len(product.printings) > 1:
+        needs = sorted(set(needs) | {"finish"})
+    d["needs"] = needs
+    card.details = d
+    card.status = CardStatus.MATCHED
+    card.approved = False
+
+
+@router.post("/cards/{card_id}/correct")
+async def correct_card(card_id: str, req: CorrectionRequest):
+    """Manually correct a card's identity. The original prediction is preserved."""
+    from app.services.corrections import Corrections
+    db = get_database()
+    card = db.get_card(card_id)
+    if not card:
+        raise HTTPException(404, "card not found")
+    if _catalog is None:
+        raise HTTPException(503, "catalog not loaded")
+    product = _catalog.get(req.product_id)
+    if not product:
+        raise HTTPException(400, "unknown product_id")
+    if req.printing and product.printings and req.printing not in product.printings:
+        raise HTTPException(400, f"printing must be one of {list(product.printings)}")
+    rec = Corrections(db.db_path).record(card, req.product_id, req.printing, req.reason)
+    d = dict(card.details or {})
+    d.setdefault("prediction_original", rec["original"])
+    d["correction"] = {"id": rec["correction_id"], "product_id": req.product_id, "reason": req.reason}
+    card.details = d
+    _apply_identity(card, product, req.printing)
+    db.update_card(card)
+    if _queue:
+        _queue.enqueue("price", card_id, force=True)
+    return {"card_id": card_id, "correction_id": rec["correction_id"], "needs": card.details.get("needs")}
+
+
+@router.post("/cards/{card_id}/confirm-identity")
+async def confirm_identity(card_id: str):
+    """Human confirms the predicted identity: the scan becomes a reference for that product."""
+    from app.services.corrections import Corrections
+    db = get_database()
+    card = db.get_card(card_id)
+    if not card or not card.catalog_entry:
+        raise HTTPException(400, "card has no identified product")
+    Corrections(db.db_path).add_reference(card.catalog_entry.product_id, card.id, card.path, "confirmed")
+    card.details = {**(card.details or {}), "identity_confirmed": True}
+    db.update_card(card)
+    return {"card_id": card_id, "product_id": card.catalog_entry.product_id}
+
+
+@router.get("/corrections")
+async def list_corrections(limit: int = 200):
+    from app.services.corrections import Corrections
+    return Corrections(get_database().db_path).list(limit)
+
