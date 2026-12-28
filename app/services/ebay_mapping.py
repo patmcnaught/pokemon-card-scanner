@@ -44,8 +44,8 @@ class EbayMapper:
         )
 
     def build_sku(self, card: Card) -> str:
-        """Build SKU from card ID."""
-        return card.id
+        """Permanent inventory SKU (falls back to the card id for legacy records)."""
+        return card.sku or card.id
 
     def build_title(self, card: Card) -> str:
         """Build eBay listing title."""

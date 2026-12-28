@@ -140,12 +140,14 @@ async def update_card(card_id: str, update: CardUpdate):
 
     if update.condition is not None:
         card.condition = update.condition
+        card.details = {**(card.details or {}), "condition_reviewed": True}
 
     if update.quantity is not None:
         card.quantity = update.quantity
 
     if update.price_cents is not None:
         card.price_cents = update.price_cents
+        card.details = {**(card.details or {}), "price_manual": True}
 
     # Manual catalog match
     if update.product_id is not None and catalog:

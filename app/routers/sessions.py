@@ -301,41 +301,31 @@ async def confirm_all_cards(session_id: str):
 
 @router.get("/{session_id}/events")
 async def session_events(session_id: str):
-    """SSE stream of processing events."""
+    """Read-only SSE stream of card status changes. Never starts processing
+    (use POST /{session_id}/process); reconnects and refreshes are harmless."""
     db = get_database()
-    session = db.get_session(session_id)
-    if not session:
+    if not db.get_session(session_id):
         raise HTTPException(404, "Session not found")
 
     async def event_generator():
-        for card in session.cards:
-            if card.status == CardStatus.PENDING:
-                yield {
-                    "event": "processing",
-                    "data": json.dumps({"card_id": card.id, "filename": card.filename})
-                }
-
-                # Process the card
-                await process_card(session, card)
-
-                # Save card to database after processing
-                db.update_card(card)
-
-                yield {
-                    "event": "complete",
-                    "data": json.dumps({
-                        "card_id": card.id,
-                        "status": card.status.value,
-                        "identification": card.identification.model_dump() if card.identification else None,
-                        "catalog": card.catalog_entry.model_dump() if card.catalog_entry else None,
-                        "error": card.error,
-                    })
-                }
-
-        # Update session totals
-        db.update_session(session)
-
-        yield {"event": "done", "data": json.dumps({"session_id": session_id})}
+        seen: dict[str, str] = {}
+        idle = 0
+        while idle < 600:   # stop after ~10 minutes without changes
+            session = await asyncio.to_thread(db.get_session, session_id)
+            changed = False
+            for card in session.cards:
+                if seen.get(card.id) != card.status.value:
+                    seen[card.id] = card.status.value
+                    changed = True
+                    yield {"event": "complete" if card.status.value not in ("pending", "identifying") else "processing",
+                           "data": json.dumps({"card_id": card.id, "status": card.status.value,
+                                               "identification": card.identification.model_dump() if card.identification else None,
+                                               "error": card.error})}
+            if not any(c.status.value in ("pending", "identifying") for c in session.cards):
+                yield {"event": "done", "data": json.dumps({"session_id": session_id})}
+                return
+            idle = 0 if changed else idle + 1
+            await asyncio.sleep(1)
 
     return EventSourceResponse(event_generator())
 
@@ -437,24 +427,15 @@ async def process_card(session: Session, card: Card):
 
 
 @router.post("/{session_id}/process")
-async def process_session(session_id: str, background_tasks: BackgroundTasks):
-    """Start processing all pending cards."""
+async def process_session(session_id: str):
+    """Queue identification for every pending card (persistent background jobs)."""
+    from app.routers.pipeline import q
     db = get_database()
     session = db.get_session(session_id)
     if not session:
         raise HTTPException(404, "Session not found")
-
-    # Process in background
-    async def process_all():
-        for card in session.cards:
-            if card.status == CardStatus.PENDING:
-                await process_card(session, card)
-                db.update_card(card)
-        db.update_session(session)
-
-    background_tasks.add_task(process_all)
-
-    return {"status": "processing", "total": len(session.cards)}
+    queued = sum(q().enqueue("identify", c.id, priority=1) for c in session.cards if c.status == CardStatus.PENDING)
+    return {"status": "queued", "queued": queued, "total": len(session.cards)}
 
 
 from app.services.image_processing import process_card_image
@@ -501,10 +482,12 @@ async def update_card(session_id: str, card_id: str, update: CardUpdate):
 
     if update.condition is not None:
         card.condition = update.condition
+        card.details = {**(card.details or {}), "condition_reviewed": True}
     if update.quantity is not None:
         card.quantity = update.quantity
     if update.price_cents is not None:
         card.price_cents = update.price_cents
+        card.details = {**(card.details or {}), "price_manual": True}
 
     # Manual ID override by product_id
     if update.product_id is not None and catalog:

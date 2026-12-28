@@ -102,7 +102,17 @@ def measure_geometry(img: np.ndarray) -> tuple[Geometry, Optional[np.ndarray]]:
     return Geometry(float(angle), float(cx / w), float(cy / h), True), pts
 
 
+def has_background(img: np.ndarray) -> bool:
+    """True if the image border is uniform (scanner bed, light or dark) rather than card art."""
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    b = max(3, min(g.shape) // 100)
+    border = np.concatenate([g[:b].ravel(), g[-b:].ravel(), g[:, :b].ravel(), g[:, -b:].ravel()])
+    return float(border.std()) < 18.0
+
+
 def crop_card(img: np.ndarray) -> np.ndarray:
+    if not has_background(img):  # already a card-only image (e.g. a catalog photo)
+        return cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE) if img.shape[1] > img.shape[0] else img
     _, pts = measure_geometry(img)
     if pts is not None and len(pts) == 4:
         card = four_point_transform(img, pts)

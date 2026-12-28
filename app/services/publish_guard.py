@@ -26,6 +26,8 @@ def listing_problems(card: Card) -> list[str]:
         p.append("front image missing")
     if not card.back_path or not Path(card.back_path).exists():
         p.append("back image missing")
+    if not (card.details or {}).get("condition_reviewed"):
+        p.append("condition not reviewed (no condition is assumed from a scan)")
     if card.condition == Condition.DMG:
         p.append("damaged cards have no valid ungraded eBay card-condition value; list manually")
     if card.ebay_listing_id or card.ebay_status in LISTED_STATES:

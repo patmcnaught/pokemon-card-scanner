@@ -1,0 +1,420 @@
+"""
+Local identification pipeline (no paid inference).
+
+    image -> card crop (derivative) -> OCR (Apple Vision) -> collector number +
+    name candidates -> catalog candidates (number + printed total) -> name check
+    -> [qwen vision reader only when OCR cannot settle it, or for high value]
+    -> [visual comparison with catalog images to separate look-alike candidates]
+    -> decision: matched | review | unknown, with ranked candidates and evidence.
+
+Rules (an uncertain result is preferred to wrong inventory):
+- Auto-match needs an exact collector number AND printed total AND a name
+  match, with no equally good candidate in another set or language.
+- Candidates that tie (Base Set vs Shadowless, English vs Japanese 151) go to
+  review unless the visual comparison separates them by a clear margin.
+- Printing (normal / holo / reverse / 1st edition) is never guessed from a
+  scan. If the printings' prices differ materially the card goes to review;
+  otherwise the cheaper printing is used for pricing and no finish is claimed.
+"""
+
+from __future__ import annotations
+
+import difflib
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional
+
+import cv2
+
+from app.services.catalog_index import CatalogIndex, Product, norm_name, split_number
+
+PIPELINE_VERSION = "id-pipeline-v1"
+
+NUM_RE = re.compile(r"(?<![A-Z0-9])([A-Z]{0,5}\d{1,3}[a-z]?)\s*/\s*([A-Z]{0,5}\d{1,3})(?![0-9])")
+PROMO_RE = re.compile(r"\b(SWSH|SM|XY|BW|SVP|SV-P|DP|HGSS)\s?-?\s?(\d{1,3})\b")
+STAGE_WORDS = re.compile(r"^(basic|stage\s?\d|stage|trainer|item|supporter|stadium|tool|pok[eé]mon tool|"
+                         r"energy|special energy|basic energy|v-union|vmax|vstar|break|level-up|restored)\b[\s:]*",
+                         re.IGNORECASE)
+SKIP_LINE = re.compile(r"^(evolves from|put .* onto|hp\s?\d|\d+\s?hp)", re.IGNORECASE)
+
+NAME_OK = 0.86          # similarity for a name match
+TIE_MARGIN = 0.08       # candidates closer than this are a tie
+VISUAL_MARGIN = 0.05    # visual distance gap needed to break a tie
+PRICE_SPREAD_ABS = 1.00
+PRICE_SPREAD_REL = 0.30
+# Below this market value a variant ambiguity is resolved to the main/cheapest
+# entry instead of costing a manual review (the card is bulk-lot material).
+LOW_VALUE_USD = float(os.getenv("LOW_VALUE_USD", "2.00"))
+
+
+# Stylised fonts make Vision emit Cyrillic look-alikes even in English mode.
+CONFUSABLES = str.maketrans("АВЕКМНОРСТУХаеорсухБГ", "ABEKMHOPCTYXaeopcyxBr")
+
+
+@dataclass
+class Reading:
+    source: str                          # ocr | llm
+    number: Optional[str] = None         # as read, e.g. "011/172"
+    names: list[str] = field(default_factory=list)
+    japanese: bool = False
+    seconds: float = 0.0
+
+
+@dataclass
+class Candidate:
+    product: Product
+    name_score: float
+    visual_distance: Optional[float] = None
+    evidence: list[str] = field(default_factory=list)
+
+    def summary(self) -> dict:
+        p = self.product
+        return {"product_id": p.product_id, "name": p.name, "set": p.set_name, "number": p.number,
+                "language": p.language, "name_score": round(self.name_score, 3),
+                "visual_distance": self.visual_distance, "printings": list(p.printings),
+                "evidence": self.evidence}
+
+
+@dataclass
+class IdResult:
+    status: str                          # matched | review | unknown
+    product: Optional[Product] = None
+    printing: Optional[str] = None       # set only when certain
+    price_printing: Optional[str] = None # printing used for pricing
+    candidates: list[Candidate] = field(default_factory=list)
+    confidence: float = 0.0
+    evidence: list[str] = field(default_factory=list)
+    readers: list[str] = field(default_factory=list)
+    seconds: float = 0.0
+    version: str = PIPELINE_VERSION
+
+
+# ------------------------------------------------------------------ readings
+
+
+def clean_name(line: str) -> str:
+    s = STAGE_WORDS.sub("", line.strip().translate(CONFUSABLES))
+    s = re.sub(r"(?i)\s*lv\.?\s*\d+$", "", s)
+    s = re.sub(r"\s+\d{2,3}\s*$", "", s)        # trailing HP digits
+    s = re.sub(r"(?i)\bhp\s*\d+.*$", "", s)
+    return s.strip(" .•*·")
+
+
+def reading_from_ocr(lines) -> Reading:
+    r = Reading("ocr")
+    from app.services.ocr import has_japanese
+    r.japanese = has_japanese(lines)
+    bottom = sorted([l for l in lines if l.y > 0.78], key=lambda l: -l.y)
+    for l in bottom + [l for l in lines if l.y <= 0.78]:
+        m = NUM_RE.search(l.text.upper().replace("O/", "0/"))
+        if m:
+            r.number = f"{m.group(1)}/{m.group(2)}"
+            break
+    if not r.number:
+        for l in lines:
+            m = PROMO_RE.search(l.text.upper())
+            if m:
+                r.number = f"{m.group(1).replace('-', '')}{m.group(2)}"
+                break
+    # Name candidates: the title area first, then every other line (energy and
+    # some trainer layouts put the name elsewhere). Candidates are already
+    # narrowed by collector number, so matching any line is safe.
+    top = sorted([l for l in lines if l.y < 0.2], key=lambda l: l.y)
+    rest = sorted([l for l in lines if l.y >= 0.2], key=lambda l: l.y)
+    for l in top + rest:
+        if SKIP_LINE.match(l.text.strip()) or len(l.text) > 40:
+            continue
+        n = clean_name(l.text)
+        if len(n) >= 2 and not n.isdigit() and n not in r.names:
+            r.names.append(n)
+    return r
+
+
+def reading_from_ocr_japanese(lines) -> Reading:
+    from app.services.jp_names import to_english
+    r = reading_from_ocr(lines)
+    r.japanese = True
+    translated = [e for e in (to_english(n) for n in r.names) if e]
+    r.names = translated + r.names
+    return r
+
+
+def name_similarity(read: str, product_name: str) -> float:
+    a, b = norm_name(read), norm_name(product_name)
+    if not a or not b or len(a) < 3:
+        return 0.0
+    if a == b:
+        return 1.0
+    if len(b) >= 4 and (b in a or a in b):
+        return 0.92
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+def _one_off(a: Optional[str], b: Optional[str]) -> bool:
+    return bool(a and b and len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 1)
+
+
+# ------------------------------------------------------------------ pipeline
+
+
+class IdentifyPipeline:
+    def __init__(self, catalog: CatalogIndex, ocr: Optional[Callable] = None, llm=None,
+                 visual: Optional[Callable] = None, derivatives_dir: Optional[Path] = None,
+                 high_value_usd: Optional[float] = None):
+        self.catalog = catalog
+        self.ocr = ocr            # path -> list[OcrLine]
+        self.llm = llm            # OllamaVisionIdentifier-like: read_card(path) -> (reply, meta)
+        self.visual = visual      # (crop_path, Product) -> distance or None
+        self.derivatives_dir = Path(derivatives_dir) if derivatives_dir else None
+        self.high_value = high_value_usd if high_value_usd is not None else float(os.getenv("ID_HIGH_VALUE_USD", "20"))
+
+    # -- preprocessing: a crop derivative; the original is never modified
+    def crop(self, image_path: Path, key: str) -> Path:
+        from app.services.card_visual import crop_card
+        if not self.derivatives_dir:
+            return image_path
+        out = self.derivatives_dir / key / "front_crop.jpg"
+        if out.exists():
+            return out
+        img = cv2.imread(str(image_path))
+        if img is None:
+            return image_path
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(out), crop_card(img), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        return out
+
+    def _derivative(self, key: str, name: str) -> Path:
+        base = self.derivatives_dir or Path(os.getenv("TMPDIR", "/tmp"))
+        out = base / key / name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        return out
+
+    def _strip_number(self, path: Path, key: str, tag: str) -> Optional[str]:
+        img = cv2.imread(str(path))
+        if img is None:
+            return None
+        h = img.shape[0]
+        strip = img[int(h * 0.84):, :]
+        strip = cv2.resize(strip, None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
+        out = self._derivative(key, f"{tag}.png")
+        cv2.imwrite(str(out), strip)
+        for line in self.ocr(out):
+            m = NUM_RE.search(line.text.upper())
+            if m:
+                return f"{m.group(1)}/{m.group(2)}"
+        return None
+
+    def identify(self, image_path: Path, key: str = "card") -> IdResult:
+        t0 = time.monotonic()
+        res = IdResult("unknown")
+        # OCR reads the original (Vision copes with scanner background); the crop
+        # derivative is for visual comparison and listing photos only.
+        self.crop(Path(image_path), key)
+        crop = Path(image_path)
+        readings: list[Reading] = []
+
+        if self.ocr:
+            t = time.monotonic()
+            try:
+                rd = reading_from_ocr(self.ocr(crop))
+                if not rd.number:  # small print: OCR the bottom strip enlarged
+                    num = self._strip_number(crop, key, "strip")
+                    if num:
+                        rd.number = num
+                        res.evidence.append("collector number read from enlarged bottom strip")
+                if not rd.number:  # maybe upside down
+                    img = cv2.imread(str(crop))
+                    if img is not None:
+                        flipped = self._derivative(key, "r180.jpg")
+                        cv2.imwrite(str(flipped), cv2.rotate(img, cv2.ROTATE_180))
+                        rd2 = reading_from_ocr(self.ocr(flipped))
+                        if not rd2.number:
+                            rd2.number = self._strip_number(flipped, key, "strip180")
+                        if rd2.number:
+                            rd, crop = rd2, flipped
+                            res.evidence.append("card was upside down")
+                rd.seconds = time.monotonic() - t
+                readings.append(rd)
+            except Exception as e:
+                res.evidence.append(f"OCR failed: {type(e).__name__}")
+
+        cands = self._candidates(readings)
+        decided = self._decide(cands, res)
+
+        if self.ocr and not decided:
+            # Japanese pass (English-first OCR garbles Japanese text).
+            try:
+                from app.services.ocr import has_japanese
+                jl = self.ocr(crop, languages=("ja-JP", "en-US"))
+                if has_japanese([l for l in jl if l.y < 0.25]):
+                    rd = reading_from_ocr_japanese(jl)
+                    rd.number = rd.number or (readings[0].number if readings else None)
+                    readings.append(rd)
+                    res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several"))]
+                    decided = self._decide(self._candidates(readings), res)
+            except Exception as e:
+                res.evidence.append(f"Japanese OCR failed: {type(e).__name__}")
+
+        need_llm = self.llm and (not decided or (res.product and self._max_price(res.product) >= self.high_value))
+        if need_llm:
+            t = time.monotonic()
+            try:
+                reply, meta = self.llm.read_card(crop)
+                rd = Reading("llm", reply.number, [reply.name] if reply.name else [],
+                             reply.language.value == "Japanese", time.monotonic() - t)
+                readings.append(rd)
+                if decided:  # high-value cross-check: the LLM must agree
+                    l, tot = split_number(rd.number)
+                    agrees = (l == res.product.number_left and (not tot or tot == res.product.number_total)
+                              and any(name_similarity(n, res.product.name) >= NAME_OK for n in rd.names))
+                    if not agrees:
+                        res.status = "review"
+                        res.evidence.append("high-value card: LLM reading disagrees with OCR match")
+                        decided = False
+                    else:
+                        res.evidence.append("high-value card: LLM reading agrees")
+                else:
+                    cands = self._candidates(readings)
+                    res.evidence = [e for e in res.evidence if not e.startswith("no ")]
+                    self._decide(cands, res)
+            except Exception as e:
+                res.evidence.append(f"LLM reader failed: {type(e).__name__}")
+
+        res.readers = [r.source for r in readings]
+        res.seconds = round(time.monotonic() - t0, 3)
+        return res
+
+    # -- candidates from all readings
+    def _candidates(self, readings: list[Reading]) -> list[Candidate]:
+        by_id: dict[int, Candidate] = {}
+        for rd in readings:
+            left, total = split_number(rd.number)
+            lang = "Japanese" if rd.japanese else None
+            found = self.catalog.by_number(left, total, lang) if left else []
+            if not found and left and total and lang:
+                found = self.catalog.by_number(left, total)
+            for p in found:
+                score = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
+                if rd.japanese and p.language == "Japanese" and rd.source == "ocr":
+                    # OCR reads Japanese script; catalog names are English. Number + language only.
+                    score = max(score, 0.5)
+                c = by_id.setdefault(p.product_id, Candidate(p, 0.0))
+                if score > c.name_score:
+                    c.name_score = score
+                c.evidence.append(f"{rd.source}: number {rd.number} matches; name score {score:.2f}")
+            if left and total and not any(by_id[p.product_id].name_score >= NAME_OK for p in found):
+                # One misread digit: same name and printed total, number one character off.
+                for n in rd.names[:3]:
+                    for p in self.catalog.by_name(n, lang):
+                        if p.number_total == total and _one_off(p.number_left, left):
+                            c = by_id.setdefault(p.product_id, Candidate(p, 0.0))
+                            c.name_score = max(c.name_score, name_similarity(n, p.name) - 0.02)
+                            c.evidence.append(f"{rd.source}: number read {rd.number}, corrected to "
+                                              f"{p.number} (one digit) by name + printed total")
+            if not left:
+                for n in rd.names[:2]:
+                    for p in self.catalog.by_name(n, lang)[:20]:
+                        c = by_id.setdefault(p.product_id, Candidate(p, 0.0))
+                        c.evidence.append(f"{rd.source}: name '{n}' only (no number read)")
+        return sorted(by_id.values(), key=lambda c: -c.name_score)
+
+    def _decide(self, cands: list[Candidate], res: IdResult) -> bool:
+        res.candidates = cands[:8]
+        if not cands:
+            res.status = "unknown"
+            res.evidence.append("no catalog candidate")
+            return False
+        numbered = [c for c in cands if any("number" in e for e in c.evidence)]
+        good = [c for c in numbered if c.name_score >= NAME_OK]
+        if not good:
+            res.status = "review"
+            res.evidence.append("no candidate with matching number and name")
+            return False
+        best = good[0]
+        ties = [c for c in good if best.name_score - c.name_score < TIE_MARGIN]
+        if len(ties) > 1 and self.visual:
+            for c in ties:
+                try:
+                    c.visual_distance = self.visual(c.product)
+                except Exception:
+                    c.visual_distance = None
+            scored = sorted([c for c in ties if c.visual_distance is not None], key=lambda c: c.visual_distance)
+            if len(scored) == len(ties) and scored[1].visual_distance - scored[0].visual_distance >= VISUAL_MARGIN:
+                best, ties = scored[0], [scored[0]]
+                res.evidence.append(f"visual comparison chose {best.product.set_name} "
+                                    f"(distance {best.visual_distance:.3f} vs {scored[1].visual_distance:.3f})")
+        if len(ties) > 1:
+            chosen = self._economic_tie_break(ties)
+            if chosen:
+                best, ties = chosen, [chosen]
+                res.evidence.append("same card also listed in " + ", ".join(
+                    sorted({c.product.set_name for c in cands if c is not chosen and c.name_score >= NAME_OK})[:3]) +
+                    f" at a similar price; using {chosen.product.set_name} (stamped/reprint variant not ruled out)")
+        if len(ties) > 1:
+            res.status = "review"
+            res.product = None
+            res.evidence.append("several catalog entries match equally: " +
+                                "; ".join(f"{c.product.set_name} ({c.product.language})" for c in ties[:4]))
+            return False
+
+        corrected_only = all("corrected to" in e for e in best.evidence if "number" in e)
+        if corrected_only and self._max_price(best.product) >= LOW_VALUE_USD:
+            # A one-digit correction is a hypothesis; reprints (e.g. World Championship
+            # decks) share name and total. Only accepted automatically for bulk value.
+            res.status = "review"
+            res.evidence += best.evidence
+            res.evidence.append("number was corrected by one digit; confirm at review (not low value)")
+            return False
+        res.product = best.product
+        res.evidence += best.evidence
+        prints = {k: v.get("market") for k, v in best.product.printings.items()}
+        priced = {k: v for k, v in prints.items() if v is not None}
+        if len(prints) == 1:
+            res.printing = res.price_printing = next(iter(prints))
+        elif priced:
+            lo_k = min(priced, key=priced.get)
+            lo, hi = priced[lo_k], max(priced.values())
+            res.price_printing = lo_k
+            if hi - lo >= max(PRICE_SPREAD_ABS, PRICE_SPREAD_REL * lo) and hi >= LOW_VALUE_USD:
+                res.status = "review"
+                res.confidence = round(best.name_score * 0.9, 3)
+                res.evidence.append(f"printing not determinable from scan and prices differ "
+                                    f"({', '.join(f'{k} ${v:.2f}' for k, v in priced.items())})")
+                return False
+            res.evidence.append(f"printing not determined; priced as {lo_k} (cheapest, spread ${hi - lo:.2f}"
+                                + (", low value" if hi < LOW_VALUE_USD else "") + ")")
+        res.status = "matched"
+        res.confidence = round(min(1.0, 0.5 + 0.5 * best.name_score), 3)
+        return True
+
+    REPRINT_GROUP = re.compile(r"(?i)prize pack|deck exclusive|miscellaneous|promo|championship|world|"
+                               r"mcdonald|trick or trade|battle academy|league|jumbo|trainer kit|"
+                               r"collection|box|blister|tin|first partner|celebrations: classic")
+
+    def _economic_tie_break(self, ties: list[Candidate]) -> Optional[Candidate]:
+        """Pick the main-expansion entry when the others are reprint groups at a similar price."""
+        langs = {c.product.language for c in ties}
+        if len(langs) > 1:
+            return None   # English vs Japanese is never a price question
+        main = [c for c in ties if not self.REPRINT_GROUP.search(c.product.set_name)]
+        if len(main) != 1:
+            return None   # e.g. Base Set vs Base Set (Shadowless): two main entries
+        prices = [self._min_price(c.product) for c in ties]
+        if any(p is None for p in prices):
+            return None
+        lo, hi = min(prices), max(prices)
+        if hi - lo >= max(PRICE_SPREAD_ABS, PRICE_SPREAD_REL * lo) and hi >= LOW_VALUE_USD:
+            return None
+        return main[0]
+
+    @staticmethod
+    def _min_price(p: Product) -> Optional[float]:
+        v = [x.get("market") for x in p.printings.values() if x.get("market") is not None]
+        return min(v) if v else None
+
+    @staticmethod
+    def _max_price(p: Product) -> float:
+        return max([v.get("market") or 0 for v in p.printings.values()] or [0])

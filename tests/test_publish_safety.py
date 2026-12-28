@@ -85,7 +85,7 @@ def env(tmp_path, monkeypatch):
                                           variant=Variant.NORMAL, confidence=Confidence.HIGH, source="test"),
             catalog_entry=CatalogEntry(product_id=100 + i, set_name="Base", product_name=f"Mon{i}",
                                        number=f"{i}/102", market_price=2.0),
-            price_cents=199, condition=Condition.NM,
+            price_cents=199, condition=Condition.NM, details={"condition_reviewed": True},
         ))
     db.create_session(Session(id="s1", folder=str(imgs), cards=cards))
     fake = FakeEbay()

@@ -129,7 +129,9 @@ class OllamaVisionIdentifier:
             "format": SCHEMA,
             "stream": False,
             "think": False,
-            "options": {"temperature": 0},
+            # Card reading needs a small context; without this Ollama loads the
+            # model at its full default (262k on Sol: ~75 GB resident).
+            "options": {"temperature": 0, "num_ctx": int(os.getenv("OLLAMA_NUM_CTX", "8192"))},
         }
         last = None
         for attempt in range(self.retries + 1):

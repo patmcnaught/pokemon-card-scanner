@@ -38,6 +38,60 @@ NAS_SCAN_PATH = Path(os.getenv("NAS_SCAN_PATH", "/mnt/192.168.1.186/card-scans")
 BATCH_GAP_MINUTES = int(os.getenv("BATCH_GAP_MINUTES", "5"))
 
 
+async def start_processing(local_vision):
+    """Persistent job queue and workers (PROCESSING_ENABLED=false disables)."""
+    import asyncio
+    from app.routers import pipeline as pipeline_router
+    from app.services.jobs import JobQueue, Runner
+    from app.services.processing import Processing
+
+    if os.getenv("PROCESSING_ENABLED", "true").lower() != "true":
+        return None, None
+    db = get_database()
+    queue = JobQueue(db.db_path)
+    scan_root = Path(os.getenv("SCAN_DIR", str(DATA_DIR / "scans")))
+    scan_root.mkdir(parents=True, exist_ok=True)
+    pipeline_router.set_services(queue, scan_root)
+
+    pipe = catalog_idx = None
+    try:
+        from app.services.catalog_index import CatalogIndex
+        from app.services.identify_pipeline import IdentifyPipeline
+        from app.services import ocr
+        catalog_idx = CatalogIndex(DATA_DIR / "catalog.db")
+        pipe = IdentifyPipeline(catalog_idx, ocr=ocr.read_lines if ocr.available() else None,
+                                llm=local_vision, derivatives_dir=DATA_DIR / "derivatives")
+    except Exception as e:
+        print(f"Identification pipeline unavailable ({e}); build it with: python -m app.services.catalog_index build")
+
+    transfer = None
+    if os.getenv("SCANNER_TOKEN"):
+        from app.services.scan_transfer import ScanTransfer
+        from app.services.scanner import get_scanner_service
+        transfer = ScanTransfer(get_scanner_service()._base_url, os.environ["SCANNER_TOKEN"], scan_root)
+
+    from app.services.card_visual import default_library
+    proc = Processing(db, queue, pipe, catalog_idx, transfer, DATA_DIR,
+                      Path(os.environ["NAS_BACKUP_DIR"]) if os.getenv("NAS_BACKUP_DIR") else None,
+                      default_library())
+    runner = Runner(queue, proc.handlers(), {
+        "transfer": 1, "ingest": 1, "backup": 1, "price": 2, "draft": 2,
+        "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "2")),
+    })
+    runner.start()
+
+    ticker = None
+    interval = float(os.getenv("TRANSFER_INTERVAL", "60"))
+    if transfer and os.getenv("AUTO_TRANSFER", "true").lower() == "true":
+        async def tick():
+            while True:
+                queue.enqueue("transfer", "scanner", force=True, priority=6)
+                await asyncio.sleep(interval)
+        ticker = asyncio.create_task(tick())
+    print(f"Processing queue running (identify={'on' if pipe else 'off'}, transfer={'auto' if ticker else 'off'})")
+    return runner, ticker
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan handler - initialize services."""
@@ -150,9 +204,15 @@ async def lifespan(app: FastAPI):
     else:
         print(f"Warning: NAS_SCAN_PATH not found: {NAS_SCAN_PATH}")
 
+    runner, ticker = await start_processing(local_vision)
+
     yield
 
     # Cleanup
+    if ticker:
+        ticker.cancel()
+    if runner:
+        await runner.stop()
     if watcher:
         await watcher.stop()
     if ebay_client:
@@ -184,6 +244,8 @@ app.include_router(catalog_router.router)
 app.include_router(images.router)
 app.include_router(collection.router)
 app.include_router(ebay.router)
+from app.routers import pipeline as _pipeline_router  # noqa: E402
+app.include_router(_pipeline_router.router)
 
 
 @app.get("/api/health")

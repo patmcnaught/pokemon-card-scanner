@@ -53,7 +53,31 @@ class DatabaseService:
         ("pair_status", "TEXT DEFAULT 'unpaired'"),
         ("pair_method", "TEXT"),
         ("approved", "INTEGER DEFAULT 0"),
+        ("inventory_uuid", "TEXT"),
+        ("sku", "TEXT"),
+        ("batch_id", "TEXT"),
+        ("scan_seq", "INTEGER"),
+        ("box", "INTEGER"),
+        ("row_num", "INTEGER"),
+        ("position", "INTEGER"),
+        ("divider", "INTEGER"),
+        ("location_provisional", "INTEGER DEFAULT 0"),
+        ("details", "TEXT"),
     ]
+
+    # (column, Card attribute) for the inventory/detail columns, handled generically.
+    EXTRA = [("inventory_uuid", "inventory_uuid"), ("sku", "sku"), ("batch_id", "batch_id"),
+             ("scan_seq", "scan_seq"), ("box", "box"), ("row_num", "row"), ("position", "position"),
+             ("divider", "divider"), ("location_provisional", "location_provisional"), ("details", "details")]
+
+    @staticmethod
+    def _extra_value(card, attr):
+        v = getattr(card, attr)
+        if attr == "details":
+            return json.dumps(v or {})
+        if attr == "location_provisional":
+            return 1 if v else 0
+        return v
 
     def _backup_before_migration(self, conn) -> Optional[Path]:
         """Copy the DB file aside if a migration is about to change it."""
@@ -123,6 +147,17 @@ class DatabaseService:
                     conn.execute(f"ALTER TABLE cards ADD COLUMN {col_name} {col_type}")
                 except sqlite3.OperationalError:
                     pass  # Column already exists
+
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_uuid ON cards(inventory_uuid)")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_sku ON cards(sku)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_batch ON cards(batch_id, scan_seq)")
+            conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS pricing_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, card_id TEXT, source TEXT, printing TEXT,
+                    market_cents INTEGER, suggested_cents INTEGER, expected_net_cents INTEGER,
+                    strategy TEXT, retrieved_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)
+            """)
 
             # Images that could not be paired with certainty. Never auto-assigned.
             conn.execute("""
@@ -302,8 +337,8 @@ class DatabaseService:
                 catalog_entry, condition, quantity, price_cents, grading_assessment,
                 centering, error, sort_order, confirmed, ebay_sku, ebay_listing_id,
                 ebay_offer_id, ebay_status, ebay_error, ebay_image_urls,
-                back_filename, back_path, pair_status, pair_method, approved)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                back_filename, back_path, pair_status, pair_method, approved """ + "".join(f", {c}" for c, _ in self.EXTRA) + """)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?""" + ", ?" * len(self.EXTRA) + """)
         """, (
             card.id,
             session_id,
@@ -331,6 +366,7 @@ class DatabaseService:
             card.pair_status,
             card.pair_method,
             1 if card.approved else 0,
+            *[self._extra_value(card, a) for _, a in self.EXTRA],
         ))
 
     def add_card(self, session_id: str, card: Card) -> Card:
@@ -385,7 +421,7 @@ class DatabaseService:
                     back_path = ?,
                     pair_status = ?,
                     pair_method = ?,
-                    approved = ?,
+                    approved = ?,""" + "".join(f" {c} = ?," for c, _ in self.EXTRA) + """
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
             """, (
@@ -411,6 +447,7 @@ class DatabaseService:
                 card.pair_status,
                 card.pair_method,
                 1 if card.approved else 0,
+                *[self._extra_value(card, a) for _, a in self.EXTRA],
                 card.id,
             ))
 
@@ -439,7 +476,8 @@ class DatabaseService:
         with self._get_conn() as conn:
             if condition:
                 result = conn.execute(
-                    "UPDATE cards SET condition = ?, approved = 0, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+                    "UPDATE cards SET condition = ?, approved = 0, details = json_set(COALESCE(details, '{}'), "
+                    "'$.condition_reviewed', json('true')), updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
                     (condition.value, session_id)
                 )
                 updated = result.rowcount
@@ -504,6 +542,16 @@ class DatabaseService:
             pair_status=col("pair_status", "unpaired"),
             pair_method=col("pair_method"),
             approved=bool(col("approved", 0)),
+            inventory_uuid=col("inventory_uuid"),
+            sku=col("sku"),
+            batch_id=col("batch_id"),
+            scan_seq=col("scan_seq"),
+            box=col("box"),
+            row=col("row_num"),
+            position=col("position"),
+            divider=col("divider"),
+            location_provisional=bool(col("location_provisional", 0)),
+            details=json.loads(col("details") or "{}"),
         )
 
     def get_processed_image_paths(self) -> dict[str, str]:
@@ -726,6 +774,26 @@ class DatabaseService:
             ).fetchone()
             return processed is not None
 
+
+    # Settings -------------------------------------------------------------
+
+    def get_setting(self, key: str, default=None):
+        with self._get_conn() as conn:
+            r = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return json.loads(r["value"]) if r else default
+
+    def set_setting(self, key: str, value) -> None:
+        with self._get_conn() as conn:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, json.dumps(value)))
+
+    def add_pricing_history(self, card_id: str, rec: dict) -> None:
+        with self._get_conn() as conn:
+            conn.execute(
+                "INSERT INTO pricing_history (card_id, source, printing, market_cents, suggested_cents, "
+                "expected_net_cents, strategy, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (card_id, rec.get("source"), rec.get("printing"), rec.get("market_cents"),
+                 rec.get("suggested_cents"), rec.get("expected_net_cents"), rec.get("strategy"),
+                 rec.get("retrieved_at")))
 
     # Quarantine (uncertain pairing) -------------------------------------
 

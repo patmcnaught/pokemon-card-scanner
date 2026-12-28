@@ -10,6 +10,8 @@ class CardStatus(str, Enum):
     MATCHED = "matched"
     REVIEW = "review"  # needs manual review (low confidence or no catalog match)
     ERROR = "error"
+    QUARANTINED = "quarantined"    # physical sheet whose images could not be paired with certainty
+    MISSING_SCAN = "missing_scan"  # physical sheet the scanner skipped (driver sheet-number gap)
 
 
 class Condition(str, Enum):
@@ -130,6 +132,21 @@ class Card(BaseModel):
     pair_method: Optional[str] = None  # manifest | filename | alternating_validated
     # Explicit publish approval; cleared whenever listing-relevant data changes
     approved: bool = False
+
+    # Physical inventory (assigned at ingest in feed order; never reused)
+    inventory_uuid: Optional[str] = None
+    sku: Optional[str] = None
+    batch_id: Optional[str] = None
+    scan_seq: Optional[int] = None          # physical order within the batch (0-based)
+    box: Optional[int] = None
+    row: Optional[int] = None
+    position: Optional[int] = None
+    divider: Optional[int] = None
+    location_provisional: bool = False      # sheet count uncertain: recount before trusting
+
+    # Identification, pricing and draft details (JSON): candidates, evidence,
+    # printing, pricing, listing_draft, derivatives, condition_reviewed ...
+    details: dict = {}
 
     class Config:
         from_attributes = True
