@@ -15,6 +15,7 @@ cat = CatalogIndex(ROOT / "data/catalog.db")
 llm = OllamaVisionIdentifier(model=model, max_edge=max_edge, timeout=600)
 deriv = ROOT / "data/benchmark2/deriv/r-vis-llm-calib"
 right = wrong = none = 0; secs = []
+choices = {}
 for r in rows:
     sig = r.get("signals") or {}
     pool = (sig.get("numbered") or sig.get("corrected") or sig.get("named") or [])[:16]
@@ -30,6 +31,7 @@ for r in rows:
     except Exception:
         idx = None
     secs.append(time.time() - t)
+    choices[r["id"]] = prods[idx].product_id if idx is not None else None
     if idx is None:
         none += 1
     elif prods[idx].product_id == r["product_id"]:
@@ -40,5 +42,7 @@ n = right + wrong + none
 ps = httpx.get("http://127.0.0.1:11434/api/ps").json().get("models", [])
 mem = next((round(m["size_vram"] / 1e9, 1) for m in ps if m["name"] == model), None)
 httpx.post("http://127.0.0.1:11434/api/generate", json={"model": model, "keep_alive": 0}, timeout=60)  # unload
+out = ROOT / "data/benchmark2/results" / f"choices_{model.replace(':', '_')}_{max_edge}.json"
+out.write_text(json.dumps(choices))
 print(f"{model} (max_edge {max_edge}): pools {n}: right {right}, wrong {wrong}, cannot tell {none}; "
       f"mean {sum(secs)/max(1,len(secs)):.1f}s; resident {mem} GB")
