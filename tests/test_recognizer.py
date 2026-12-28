@@ -140,3 +140,8 @@ def test_mirror_holofoil_is_finish_family_but_stamped_groups_are_not(catalog):
 def test_jumbo_cards_never_candidates(catalog, tmp_path):
     from app.services import recognizer as rmod
     assert rmod.NOT_FEEDABLE.search("Jumbo Cards") and not rmod.NOT_FEEDABLE.search("SM Promos")
+
+
+def test_vintage_name_with_trailing_hp_is_cleaned():
+    from app.services.identify_pipeline import clean_name
+    assert clean_name("Brock's Rhydon 80 HP") == "Brock's Rhydon" and clean_name("Entei 80 HI") == "Entei"

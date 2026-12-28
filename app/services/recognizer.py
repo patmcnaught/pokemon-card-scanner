@@ -213,7 +213,11 @@ class Recognizer:
         expanded = []
         for rd in readings:
             expanded.append(rd)
-            for alt in getattr(rd, "alt_numbers", [])[:6]:
+            alts = list(getattr(rd, "alt_numbers", [])[:6])
+            if rd.number and re.fullmatch(r"\d{1,3}/\d{3}", rd.number):
+                a, b = rd.number.split("/")
+                alts.append(f"{a}/{b[:2]}")      # set symbol read as an extra digit: "82/830" -> "82/83"
+            for alt in alts:
                 expanded.append(Reading(rd.source, alt, rd.names, rd.japanese))
         for rd in expanded:
             left, total = split_number(rd.number)

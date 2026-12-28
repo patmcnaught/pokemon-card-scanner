@@ -107,6 +107,7 @@ class IdResult:
 def clean_name(line: str) -> str:
     s = STAGE_WORDS.sub("", line.strip().translate(CONFUSABLES))
     s = re.sub(r"(?i)\s*lv\.?\s*\d+$", "", s)
+    s = re.sub(r"\s+\d{2,3}\s*h[pi]\.?\s*$", "", s, flags=re.IGNORECASE)   # vintage "Name 80 HP"
     s = re.sub(r"\s+\d{2,3}\s*$", "", s)        # trailing HP digits
     s = re.sub(r"(?i)\bhp\s*\d+.*$", "", s)
     return s.strip(" .•*·")
