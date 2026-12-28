@@ -218,6 +218,7 @@ class Recognizer:
             exact = self.catalog.by_number(left, total, lang) if left else []
             if not exact and left and total and lang:
                 exact = self.catalog.by_number(left, total)
+            exact = [p for p in exact if not NOT_FEEDABLE.search(p.set_name)]
             for p in exact:
                 s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
                 if rd.japanese and p.language == "Japanese" and rd.source == "ocr":

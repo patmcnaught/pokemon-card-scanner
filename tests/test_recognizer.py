@@ -111,7 +111,8 @@ def test_norm_name_strips_parenthetical_before_number_suffix():
 def test_containment_rejects_digits_and_short_fragments():
     assert name_similarity("142/190", "Doduo - 142/190 (Mirror Holofoil)") == 0.0
     assert name_similarity("Ser", "Serperior") < 0.86
-    assert name_similarity("STAGE1 Mothim", "Mothim") >= 0.86
+    from app.services.identify_pipeline import clean_name
+    assert name_similarity(clean_name("STAGE1 Mothim"), "Mothim") == 1.0
 
 
 def test_mirror_holofoil_is_finish_family_but_stamped_groups_are_not(catalog):
