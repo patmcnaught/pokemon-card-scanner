@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,11 +45,13 @@ BACK_DIST_MAX = 0.10         # mean abs diff (0-1) to the reference back to coun
 @dataclass
 class CardPair:
     key: str                      # stable per-batch key, e.g. "sheet-0007" or "card-007"
-    order: int                    # scan order within the batch (0-based)
+    order: int                    # physical order within the batch (0-based)
     front: Path
     back: Path
     method: str
     warnings: list[str] = field(default_factory=list)
+    status: str = "paired"        # paired | uncertain (needs a human check before approval)
+    provisional_location: bool = False
 
 
 @dataclass
@@ -56,6 +59,16 @@ class QuarantineItem:
     key: str
     files: list[Path]
     reason: str
+    order: Optional[int] = None   # physical sheet order, when the item is one known sheet
+
+
+@dataclass
+class SheetSlot:
+    """One physical sheet in feed order, whether or not it could be paired."""
+    order: int
+    key: str
+    status: str                   # paired | quarantined | missing (driver skipped the number)
+    provisional_location: bool = False
 
 
 @dataclass
@@ -64,6 +77,7 @@ class PairingResult:
     pairs: list[CardPair] = field(default_factory=list)
     quarantined: list[QuarantineItem] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    sheets: list[SheetSlot] = field(default_factory=list)
 
     @property
     def all_files_accounted(self) -> set[Path]:
@@ -131,10 +145,20 @@ def _dupe_groups(paths: list[Path]) -> dict[Path, str]:
 
 
 def pair_folder(folder: Path, allow_alternating: bool = False,
-                reference_back: Optional[Path] = None) -> PairingResult:
+                reference_back: Optional[Path] = None, library=None,
+                geometry_mode: Optional[str] = None, after_anomaly: Optional[str] = None,
+                learn: bool = False, first_side: Optional[str] = None) -> PairingResult:
+    """
+    first_side: which card face the scanner delivers first in duplex order when
+    cards are loaded the documented way ("front" or "back"). Set it from the
+    physical acceptance test (DUPLEX_FIRST_SIDE). "auto" uses the batch
+    majority, which cannot rule out a lost first page, so every pair in a
+    batch with an odd page count is downgraded to uncertain.
+    """
     folder = Path(folder)
     if (folder / MANIFEST_NAME).exists():
-        return _pair_manifest(folder)
+        return _pair_manifest(folder, library, geometry_mode, after_anomaly, learn,
+                              first_side or os.getenv("DUPLEX_FIRST_SIDE", "auto"))
     return _pair_by_name(folder, allow_alternating, reference_back)
 
 
@@ -142,60 +166,193 @@ def pair_folder(folder: Path, allow_alternating: bool = False,
 # manifest mode
 
 
-def _pair_manifest(folder: Path) -> PairingResult:
+def _pair_manifest(folder: Path, library, geometry_mode, after_anomaly, learn, first_side) -> PairingResult:
+    from app.services import card_visual as cv
+
+    geometry_mode = geometry_mode or os.getenv("PAIRING_GEOMETRY", "off")
+    after_anomaly = after_anomaly or os.getenv("PAIRING_AFTER_ANOMALY", "quarantine")
     res = PairingResult(method="manifest")
     try:
         manifest = json.loads((folder / MANIFEST_NAME).read_text())
         pages = manifest["pages"]
     except Exception as e:
-        files = list_images(folder)
-        res.quarantined.append(QuarantineItem("manifest", files, f"unreadable manifest ({type(e).__name__})"))
+        res.quarantined.append(QuarantineItem("manifest", list_images(folder), f"unreadable manifest ({type(e).__name__})"))
         return res
 
     if manifest.get("status") not in (None, "complete"):
         res.warnings.append(f"batch status is {manifest.get('status')!r}: {manifest.get('error') or 'scan did not finish'}")
 
-    listed: set[Path] = set()
+    # ---- per-page checks
+    for page in pages:
+        page["path"] = folder / page["file"]
+        # v1 manifests labelled sides front/back by acquisition order
+        page.setdefault("sheet_source", "duplex_order" if manifest.get("duplex", True) else "simplex")
+    listed = {p["path"] for p in pages}
+    dupes = _dupe_groups([p for p in listed if p.exists()])
+    for page in pages:
+        path = page["path"]
+        if not path.exists():
+            page["problem"], page["transfer_only"] = "missing file", True
+        elif page.get("sha256") and sha256_file(path) != page["sha256"]:
+            page["problem"], page["transfer_only"] = "checksum mismatch (incomplete or altered transfer)", True
+        elif path in dupes:
+            page["problem"] = "identical to another page (duplicate delivery or rescan)"
+        else:
+            page["problem"] = check_image(path)
+
+    # ---- visual front/back classification of every readable page
+    library = library if library is not None else cv.default_library()
+    feats = []
+    for page in pages:
+        try:
+            feats.append(None if page["problem"] else cv.features(page["path"]))
+        except Exception:
+            page["problem"] = "card could not be analysed"
+            feats.append(None)
+    visuals = cv.classify_pages(feats, library)
+    for page, vis in zip(pages, visuals):
+        page["visual"] = vis
+
+    by_driver = all(p.get("sheet_source") == "driver_document" for p in pages) and bool(pages)
     sheets: dict[int, list[dict]] = {}
     for page in pages:
-        path = folder / page["file"]
-        listed.add(path)
-        sheets.setdefault(int(page["sheet"]), []).append({**page, "path": path})
+        sheets.setdefault(int(page["sheet"]), []).append(page)
+    order_keys = sorted(sheets)
+    if by_driver:
+        res.method = "manifest:driver_document"
+        full = list(range(order_keys[0], order_keys[-1] + 1)) if order_keys else []
+        missing = [n for n in full if n not in sheets]
+        if missing:
+            res.warnings.append(f"driver sheet numbers missing: {missing} (sheets fed but not delivered)")
+        order_keys = full
+    else:
+        res.method = "manifest:duplex_order" if manifest.get("duplex", True) else "manifest:simplex"
 
-    existing = [p for p in listed if p.exists()]
-    dupes = _dupe_groups(existing)
+    expected = manifest.get("expected_sheets")
+    count_mismatch = expected is not None and int(expected) != len(order_keys)
+    if count_mismatch:
+        res.warnings.append(f"expected {expected} sheets, scanner delivered {len(order_keys)}: "
+                            "storage locations are provisional until the stack is recounted")
 
-    for order, sheet in enumerate(sorted(sheets)):
-        key = f"sheet-{sheet:04d}"
-        entries = sheets[sheet]
-        files = [e["path"] for e in entries]
-        problems: list[str] = []
-        sides = [e.get("side") for e in entries]
-        if sorted(s for s in sides if s) != ["back", "front"] or len(entries) != 2:
-            problems.append(f"expected one front and one back, got {sides}")
-        for e in entries:
-            p = e["path"]
-            if not p.exists():
-                problems.append(f"{p.name}: missing file")
-                continue
-            if e.get("sha256") and sha256_file(p) != e["sha256"]:
-                problems.append(f"{p.name}: checksum mismatch (incomplete or altered transfer)")
-                continue
-            if p in dupes:
-                problems.append(f"{p.name}: identical to another page (duplicate transfer or rescan)")
-            issue = check_image(p)
-            if issue:
-                problems.append(f"{p.name}: {issue}")
-        if problems:
-            res.quarantined.append(QuarantineItem(key, [f for f in files if f.exists()], "; ".join(problems)))
+    # Duplex-order only: a lost page leaves an odd page count, and flips the
+    # front/back order of every later sheet. Cards must be loaded the same way up.
+    odd_pages = False
+    majority = None
+    if not by_driver and manifest.get("duplex", True):
+        if first_side in ("front", "back"):
+            majority = f"{first_side}_first"
+        else:
+            orient = [_orientation(sheets[n]) for n in order_keys if sheets.get(n)]
+            orient = [o for o in orient if o]
+            if orient:
+                majority = max(set(orient), key=orient.count)
+        if len(pages) % 2 == 1:
+            res.warnings.append(f"odd number of pages ({len(pages)}): a page was lost before the manifest")
+            if first_side not in ("front", "back"):
+                # Without a known loading orientation a lost first page is indistinguishable
+                # from a lost last page, so no pair in this batch can be trusted as certain.
+                odd_pages = True
+                res.warnings.append("loading orientation not configured (DUPLEX_FIRST_SIDE): every pair "
+                                    "is uncertain and storage locations are provisional; rescan recommended")
+    count_mismatch = count_mismatch or odd_pages
+
+    anomaly_at: Optional[int] = None
+    anomaly_reason = ""
+    clean_backs = []
+
+    for order, n in enumerate(order_keys):
+        key = f"sheet-{n:04d}"
+        entries = sheets.get(n, [])
+        if not entries:
+            res.sheets.append(SheetSlot(order, key, "missing", True))
             continue
-        by_side = {e["side"]: e["path"] for e in entries}
-        res.pairs.append(CardPair(key, order, by_side["front"], by_side["back"], "manifest"))
+        files = [e["path"] for e in entries if e["path"].exists()]
+        provisional = count_mismatch or anomaly_at is not None
+
+        if anomaly_at is not None and after_anomaly != "resync":
+            res.quarantined.append(QuarantineItem(key, files, f"after sequence anomaly at sheet {anomaly_at}: "
+                                                  f"{anomaly_reason}; pairing from here cannot be trusted", order))
+            res.sheets.append(SheetSlot(order, key, "quarantined", True))
+            continue
+
+        problems, cascade = _sheet_problems(entries, by_driver, geometry_mode, cv)
+        if not problems and majority and _orientation(entries) != majority:
+            problems, cascade = ["front/back order reversed relative to the rest of the batch "
+                                 "(card loaded the other way up, or a page was lost before this sheet)"], True
+        if problems:
+            res.quarantined.append(QuarantineItem(key, files, "; ".join(problems), order))
+            res.sheets.append(SheetSlot(order, key, "quarantined", provisional))
+            if cascade and not by_driver and anomaly_at is None:
+                anomaly_at, anomaly_reason = n, "; ".join(problems)
+            continue
+
+        front, back, note = _faces(entries)
+        status = "uncertain" if (anomaly_at is not None or count_mismatch) else "paired"
+        warns = [note] if note else []
+        if anomaly_at is not None:
+            warns.append(f"re-synchronised after anomaly at sheet {anomaly_at}; confirm pairing at review")
+        res.pairs.append(CardPair(key, order, front["path"], back["path"], res.method, warns, status, provisional))
+        res.sheets.append(SheetSlot(order, key, "paired", provisional))
+        clean_backs.append(feats[pages.index(back)])
 
     unexpected = [p for p in list_images(folder) if p not in listed]
     if unexpected:
         res.quarantined.append(QuarantineItem("unlisted", unexpected, "image not listed in manifest"))
+
+    if learn and anomaly_at is None and not count_mismatch and len(clean_backs) >= 10:
+        library.learn(f"learned:{manifest.get('batch_id', folder.name)}", [f for f in clean_backs if f is not None])
     return res
+
+
+def _sheet_problems(entries: list[dict], by_driver: bool, geometry_mode: str, cv) -> tuple[list[str], bool]:
+    """Problems for one sheet, and whether they could mean the page sequence shifted."""
+    problems, cascade = [], False
+    for e in entries:
+        if e["problem"]:
+            problems.append(f"{e['path'].name}: {e['problem']}")
+            # A page lost only in transfer was acquired as recorded: the sequence is intact.
+            cascade = cascade or not e.get("transfer_only")
+    if len(entries) != 2:
+        problems.append(f"{len(entries)} page(s) on this sheet, expected 2")
+        cascade = True
+    if problems:
+        return problems, cascade
+    classes = sorted(e["visual"].cls for e in entries)
+    if classes == ["back", "front"]:
+        pass
+    elif by_driver and classes in (["back", "uncertain"], ["front", "uncertain"]):
+        pass  # sheet grouping is trusted; the confident page decides the faces
+    else:
+        names = {"front": "front", "back": "back", "uncertain": "unclassified page"}
+        problems.append(f"sheet has {names[classes[0]]} + {names[classes[1]]}, expected one front and one back")
+        cascade = True
+    if not problems and geometry_mode != "off":
+        a, b = entries
+        f, bk = (a, b) if a["visual"].cls != "back" else (b, a)
+        ok = cv.geometry_consistent(f["visual"].geometry, bk["visual"].geometry, geometry_mode)
+        if ok is False:
+            problems.append("front and back skew/position do not match one sheet")
+            cascade = True
+    return problems, cascade
+
+
+def _orientation(entries: list[dict]) -> Optional[str]:
+    """front_first / back_first for a clean two-page sheet, else None."""
+    if len(entries) != 2 or any(e.get("problem") for e in entries):
+        return None
+    a, b = sorted(entries, key=lambda e: e["seq"])
+    cls = (a["visual"].cls, b["visual"].cls)
+    return {("front", "back"): "front_first", ("back", "front"): "back_first"}.get(cls)
+
+
+def _faces(entries: list[dict]) -> tuple[dict, dict, str]:
+    a, b = entries
+    if a["visual"].cls == "back" or b["visual"].cls == "front":
+        a, b = b, a
+    note = ""
+    if "uncertain" in (a["visual"].cls, b["visual"].cls):
+        note = "one side could not be classified; faces decided from the other side"
+    return a, b, note
 
 
 # --------------------------------------------------------------------------

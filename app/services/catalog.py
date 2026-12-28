@@ -447,50 +447,40 @@ class TCGCatalog:
         self.products: dict[int, list[CatalogEntry]] = {}  # group_id -> products
         self._loaded = False
 
+    # TCGCSV blocks the default python-httpx User-Agent (HTTP 401). Generic, no personal details.
+    USER_AGENT = "pokemon-card-scanner/0.2 (personal inventory tool)"
+    # 3 = Pokemon (English and other Western languages), 85 = Pokemon Japan
+    CATEGORIES = (3, 85)
+
     async def refresh(self) -> None:
-        """Download fresh catalog data from TCGCSV."""
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            # Fetch groups (sets)
-            print("Fetching Pokemon sets from TCGCSV...")
-            resp = await client.get(f"{self.BASE_URL}/{self.CATEGORY_ID}/groups")
-            resp.raise_for_status()
-            groups_data = resp.json()
-
-            sets_file = self.data_dir / "sets.csv"
-            with open(sets_file, 'w', newline='') as f:
-                writer = csv.writer(f)
-                writer.writerow(['group_id', 'name', 'abbreviation'])
-                for group in groups_data.get('results', []):
-                    writer.writerow([
-                        group['groupId'],
-                        group['name'],
-                        group.get('abbreviation', '')
-                    ])
-
-            print(f"Found {len(groups_data.get('results', []))} sets")
-
-            # Fetch products for each set
-            for group in groups_data.get('results', []):
-                group_id = group['groupId']
-                group_name = group['name']
-
-                print(f"Fetching products for {group_name}...")
-                try:
-                    resp = await client.get(
-                        f"{self.BASE_URL}/{self.CATEGORY_ID}/{group_id}/ProductsAndPrices.csv"
-                    )
-                    resp.raise_for_status()
-
-                    products_file = self.data_dir / f"products_{group_id}.csv"
-                    with open(products_file, 'wb') as f:
-                        f.write(resp.content)
-
-                except httpx.HTTPError as e:
-                    print(f"  Warning: Failed to fetch {group_name}: {e}")
-                    continue
-
-                # Small delay to be nice to the API
-                await asyncio.sleep(0.1)
+        """Download fresh catalog data from TCGCSV (products and per-printing prices)."""
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        async with httpx.AsyncClient(timeout=60.0, headers={"User-Agent": self.USER_AGENT}) as client:
+            for category in self.CATEGORIES:
+                print(f"Fetching sets for category {category}...")
+                resp = await client.get(f"{self.BASE_URL}/{category}/groups")
+                resp.raise_for_status()
+                groups = resp.json().get("results", [])
+                # sets.csv stays category 3 for the legacy loader; others get their own file
+                sets_file = self.data_dir / ("sets.csv" if category == self.CATEGORY_ID else f"sets_{category}.csv")
+                with open(sets_file, "w", newline="") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(["group_id", "name", "abbreviation"])
+                    for group in groups:
+                        writer.writerow([group["groupId"], group["name"], group.get("abbreviation", "")])
+                print(f"Found {len(groups)} sets")
+                for group in groups:
+                    group_id = group["groupId"]
+                    try:
+                        resp = await client.get(f"{self.BASE_URL}/{category}/{group_id}/ProductsAndPrices.csv")
+                        resp.raise_for_status()
+                        tmp = self.data_dir / f"products_{group_id}.csv.part"
+                        tmp.write_bytes(resp.content)
+                        tmp.replace(self.data_dir / f"products_{group_id}.csv")
+                    except httpx.HTTPError as e:
+                        print(f"  Warning: failed to fetch {group['name']}: {e}")
+                        continue
+                    await asyncio.sleep(0.1)
 
         print("Catalog refresh complete!")
         self._loaded = False  # Force reload
