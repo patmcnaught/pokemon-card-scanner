@@ -7,10 +7,12 @@ sys.path.insert(0, str(ROOT))
 from app.services.catalog_index import CatalogIndex
 from app.services.local_vision import OllamaVisionIdentifier
 
+import httpx
 run, model = sys.argv[1], sys.argv[2]
+max_edge = int(sys.argv[3]) if len(sys.argv) > 3 else 1024
 rows = json.loads(Path(run).read_text())["rows"]
 cat = CatalogIndex(ROOT / "data/catalog.db")
-llm = OllamaVisionIdentifier(model=model)
+llm = OllamaVisionIdentifier(model=model, max_edge=max_edge, timeout=600)
 deriv = ROOT / "data/benchmark2/deriv/r-vis-llm-calib"
 right = wrong = none = 0; secs = []
 for r in rows:
@@ -35,4 +37,8 @@ for r in rows:
     else:
         wrong += 1
 n = right + wrong + none
-print(f"{model}: pools {n}: right {right}, wrong {wrong}, cannot tell {none}; mean {sum(secs)/max(1,len(secs)):.1f}s")
+ps = httpx.get("http://127.0.0.1:11434/api/ps").json().get("models", [])
+mem = next((round(m["size_vram"] / 1e9, 1) for m in ps if m["name"] == model), None)
+httpx.post("http://127.0.0.1:11434/api/generate", json={"model": model, "keep_alive": 0}, timeout=60)  # unload
+print(f"{model} (max_edge {max_edge}): pools {n}: right {right}, wrong {wrong}, cannot tell {none}; "
+      f"mean {sum(secs)/max(1,len(secs)):.1f}s; resident {mem} GB")
