@@ -35,10 +35,10 @@
 
 | Module | Role |
 |---|---|
-| `windows-scanner/batch_writer.py` | Per-page atomic writes, manifest v1, side assignment (driver side if available, else duplex order) |
+| `windows-scanner/batch_writer.py` | Per-page atomic writes, manifest v2: sheet from driver document number, else duplex order; raw driver metadata |
 | `windows-scanner/scan_server.py` | TWAIN acquisition job, token auth, batch endpoints |
 | `app/services/scan_transfer.py` | Verified, resumable pull to Sol |
-| `app/services/pairing.py` | Manifest, filename and validated alternating pairing; quarantine rules |
+| `app/services/pairing.py` | Manifest pairing with visual verification and anomaly cascade; legacy filename/alternating modes; sheet slots |
 | `app/services/ingest.py` | Folder to Card records; back lookup for single-front queue sessions |
 | `app/services/local_vision.py` | Ollama vision provider: JSON schema, validation, retries, concurrency cap, versioned `source` |
 | `app/services/publish_guard.py` | Single eligibility check for approval and publishing |
@@ -55,7 +55,7 @@
 ## Invariants
 
 1. One Card per physical sheet. Front and back are stored together on the card and never re-derived from position.
-2. A missing, duplicate, blank, corrupt or unexpected image only affects its own sheet, which is quarantined. Tested with random deletions.
+2. With driver sheet numbers, a missing, duplicate, blank or corrupt image only affects its own sheet. Without them, the first anomaly quarantines the rest of the batch. Nothing mispaired is ever marked certain (random-drop tests); one documented limit (DECISIONS.md).
 3. Original scans are never moved or modified by the app.
 4. Nothing reaches eBay without: explicit selection, explicit approval after the last edit, a confirmation flag, a matching environment, and (for production) `EBAY_ALLOW_PRODUCTION=true`.
 5. A publish whose outcome is unknown leaves the card in `publishing`, which blocks re-publishing until it is reconciled.

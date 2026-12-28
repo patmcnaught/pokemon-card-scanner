@@ -18,7 +18,7 @@ Exception-first queue (review, quarantine, missing scans), condition entry, vari
 Price sources with timestamps and confidence; strategies (quick, balanced, max); net proceeds with configurable fees, shipping and supplies; individual vs lot vs bulk recommendation; verify current eBay fees.
 
 ## M6: eBay sandbox validation and remaining eBay work
-Run the publish flow against sandbox with a test account; verify Media API, bulk limits, publish idempotency; switch ending to withdrawOffer; order and sold sync; reconciliation job.
+Run the publish flow against sandbox with a test account; verify Media API, getOffers/publishOffer behaviour; order and sold sync; reconciliation job.
 
 ## M7: condition assessment
 Front and back defect detection as estimates, required review for high value or uncertainty, mapping to eBay descriptors.

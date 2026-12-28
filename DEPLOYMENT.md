@@ -49,15 +49,11 @@ Exposure: the main app has no authentication yet. Bind to 127.0.0.1 (as above) o
 
 Full procedure: WINDOWS_HANDOFF.md (install.ps1, diagnose.ps1, start.ps1/stop.ps1). Summary:
 
-Requirements: Python 3.10+, PaperStream IP (TWAIN) driver, fi-7160 on USB.
-
 ```powershell
 cd windows-scanner
-python -m venv venv; .\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-$env:SCANNER_TOKEN = "<same long random value as Sol's .env>"
-$env:SCAN_OUTPUT_DIR = "$HOME\PokemonScans"   # default; not TEMP
-python scan_server.py
+powershell -ExecutionPolicy Bypass -File .\install.ps1    # venv, pinned deps, scanner.env with token
+powershell -ExecutionPolicy Bypass -File .\diagnose.ps1
+.\start.ps1          # .\start.ps1 -Simulate without the scanner;  .\stop.ps1 to stop
 ```
 
 Run it by hand when scanning; do not install it as a service or startup task (gaming PC). Firewall: allow TCP 8080 inbound from Sol only. Ask before changing firewall rules on this PC.
