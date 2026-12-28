@@ -1,77 +1,87 @@
 # Validation Handoff
 
+Two milestones on one branch; the newest is first. Windows/physical steps for Codex are in WINDOWS_HANDOFF.md.
+
+---
+
+# Milestone 2 (2026-12-28): walk-away pipeline, drop-safe pairing, local identification
+
 ## 1. Branch
-`dev/sol-phase0-1` (from `master` at `763219f`). Not merged; merging needs Patrick's approval.
+`dev/sol-phase0-1`. Not merged; merging needs Patrick's approval.
 
 ## 2. Commits
-- `3c2a42a` optional recognizer, requirements, test scaffold
-- `2492f32` pairing, batch writer, DB fixes
-- `307cb0f` publishing safeguards and eBay client fixes
-- `592a30e` scanner, transfer, local vision, approval UI
-- the commit that adds this file: documentation
+From `1a3d0fd` (visual pairing) through the commit that adds this file. Main code commits: `1a3d0fd` pairing, `b23df72` Windows acquisition, `02c7ad9` identification/inventory/queue/pricing/drafts, `a606346` withdrawOffer, `9dd924a` paths and simulate, `a21755f` Windows scripts, `6f187ad` acceptance report, `d848c5c` TCGplayer export deprecation. A power outage hit during this milestone; recovery is described in TEST_RESULTS.md (no work lost).
 
 ## 3. Phase
-Phase 0 (discovery and baseline) complete. Phase 1 first milestone (pairing, transfer, safe publishing) complete on synthetic fixtures.
+Codex finding 1 (duplex pairing reliability) addressed; items 2 to 8 of the milestone brief implemented to the extent possible without hardware or eBay credentials.
 
-## 4. Summary of changes
-See CHANGELOG.md and the audit table in PROJECT_STATUS.md. In short: the app starts on Apple Silicon; card reads no longer crash; duplex batches carry a per-page manifest; Sol pulls them with sha256 verification; fronts and backs are paired by sheet with quarantine for anything uncertain; publishing requires POST with explicit selection, per-card approval, confirmation and matching environment; GET streams are read-only; local Ollama vision replaces Claude as default.
+## 4. Summary
+- **Pairing:** pytwain's private transfer steps are used to read TWEI_DOCUMENTNUMBER/TWEI_PAGESIDE (and DAT_IMAGELAYOUT) per page; driver sheet numbers become sheets. Otherwise, duplex order is verified by a local front/back classifier, and the first anomaly (front/front, back/back, unclassified, blank/corrupt/duplicate page, order flip vs DUPLEX_FIRST_SIDE) quarantines the rest of the batch. Tests drop pages before the manifest (single, multiple, consecutive, whole sheet, extra pages, random).
+- **Old scanner bug found:** the acquisition loop called `GetXferStatus`/`TWXF_PENDING` (not in pytwain 2.3.0) and transferred before MSG_XFERREADY, so it could deliver at most one image per batch; rewritten on pytwain's event loop.
+- **Identification:** TCGCSV catalog (English + Japanese) on Sol, SQLite index, Apple Vision OCR, qwen4 fallback, ranked candidates, explicit rules for ties, printings, digit corrections and high-value cross-checks.
+- **Inventory, queue, pricing, drafts:** one record and slot per physical sheet; durable SQLite queue with restart recovery; eBay pricing from TCGplayer reference; local drafts.
+- **Windows package:** install/start/stop/diagnose scripts, simulate mode, acceptance report with sticker-based pairing proof.
 
-## 5. Files modified
-New: `app/services/{pairing,ingest,publish_guard,scan_transfer,local_vision}.py`, `windows-scanner/batch_writer.py`, `tests/*`, `pytest.ini`, `requirements-{dev,recognizer}.txt`, project docs.
-Changed: `app/main.py`, `app/models/{card,ebay}.py`, `app/routers/{ebay,sessions,images,collection,scanner}.py`, `app/services/{database,ebay_client,ebay_listing,ebay_mapping,identifier,scanner}.py`, `windows-scanner/scan_server.py`, `web/src/{api.ts,types.ts,components/EbayPublishPanel.tsx}`, `requirements.txt`, `.env.example`, READMEs.
+## 5. Files
+New: `app/services/{card_visual,catalog_index,ocr,jp_names,identify_pipeline,inventory,jobs,processing,pricing,listing_draft}.py`, `app/routers/pipeline.py`, `windows-scanner/{twain_ext,fake_twain,diagnose}.py`, `windows-scanner/*.ps1`, `scripts/{benchmark_id,acceptance_report}.py`, tests `test_pipeline_core.py`, `test_processing.py`, `test_windows_acquire.py`, WINDOWS_HANDOFF.md.
+Changed: `pairing.py`, `batch_writer.py`, `scan_server.py`, `database.py`, `models/card.py`, `models/ebay.py`, `ebay_client.py`, `ebay_listing.py`, `ebay_mapping.py`, `publish_guard.py`, `local_vision.py`, `catalog.py`, `main.py`, routers `sessions.py`, `collection.py`, `scanner.py`, tests, docs.
 
 ## 6. Architecture decisions
-DECISIONS.md (2026-12-28 entries).
+DECISIONS.md, entries dated 2026-12-28 after "Lead writes M1 code directly".
 
 ## 7. New dependencies
-Runtime: `opencv-python-headless`, `numpy`, `watchfiles` (already imported by the code, previously missing). Dev: `pytest`, `pytest-asyncio`. Removed from default install: `torch`, `torchvision`, `pokemon-card-recognizer`.
+Sol: `pyobjc-framework-Vision` (macOS OCR). Windows: `pytwain==2.3.0` pinned. Data downloads (not in git): TCGCSV catalog, PokeAPI species names CSV.
 
 ## 8. Database migrations
-Additive only, run at startup, with an automatic backup (`scanner.db.bak-<timestamp>`) when columns are missing. New `cards` columns: `back_filename`, `back_path`, `pair_status`, `pair_method`, `approved`. New tables: `quarantine`, `external_ops`. `update_card` now also persists `path`. No existing production DB was found on Sol, so no real migration has run.
+Additive, with automatic backup: cards columns `inventory_uuid` (unique), `sku` (unique), `batch_id`, `scan_seq`, `box`, `row_num`, `position`, `divider`, `location_provisional`, `details` (JSON). New tables `settings`, `pricing_history`, `jobs`. New statuses `quarantined`, `missing_scan`. Separate read-only `data/catalog.db`.
 
 ## 9. Tests executed
-`.venv/bin/python -m pytest -q`; real server boot and import on Sol; qwen4 reading 12 card images; `npm run build`, `npm run lint`.
+`.venv/bin/python -m pytest -q`; real end-to-end run (scan simulator to drafts); 133-card benchmark; diagnostics in simulate mode; acceptance report on a simulated sticker batch; `npm run build`.
 
 ## 10. Actual results
-59 passed. Real boot: 24 of 25 synthetic cards paired, 1 quarantined, order preserved. qwen4: names 12/12, numbers 10/12 normalized. Frontend builds; 1 pre-existing lint error. Details: TEST_RESULTS.md.
+130 passed. End to end: 12 cards in 10 s, 6 correct, 0 false positives, 6 to review. Benchmark OCR + qwen4: 67/133 clean, 66/133 simulated scans, 1 low-value false positive each. Details: TEST_RESULTS.md, LOCAL_AI.md.
 
 ## 11. Known limitations
-- No physical scanner or eBay test. TWAIN calls unverified; driver page side not read (side comes from duplex order).
-- Processing still starts when `GET /sessions/{id}/events` is opened (internal only; replaced in M2).
-- No auth on the main app.
-- Catalog not downloaded on Sol; identification to catalog match not exercised end to end.
-- Fee rates are assumptions.
+- Nothing hardware-tested; classifier thresholds and geometry convention are calibrated on synthetic images only.
+- Without driver sheet numbers, an expected count or calibrated geometry, losing the back of card k and the front of card k+1 is undetectable (pinned in a test).
+- Cards must be loaded the same way up in duplex-order mode; one reversed card quarantines the rest of its batch.
+- First batch needs at least about 6 cards (or a back template) before the back library exists.
+- Benchmark images are catalog photos; real-scan accuracy unknown.
+- No review UI for the new endpoints; condition must be set via API before drafts are ready.
 
 ## 12. Unresolved issues
-- Media API host/path/field, `bulkUpdatePriceQuantity` payload, bulk limit of 25, publishOffer repeat behaviour: unverified.
-- `end_listing` uses deleteOffer; withdrawOffer is likely correct.
-- OAuth callback HTML shows the refresh token in the browser; OAuth state is in memory.
-- Perceptual-hash cache auto-identifies lookalikes without a confidence check.
-- Dead legacy methods in `app/services/scanner.py` (`scan_batch`, `scan_batch_streaming`) call removed Windows endpoints.
-- Open question for Patrick: may local worker agents run their generated code in a sandbox for this repo (see DECISIONS.md)?
+- Media API sandbox host, getOffers 404 vs empty, publishOffer on a published offer, category 183454 item specifics: unverified.
+- qwen3.6 comparison not run (memory).
+- Fee, shipping and supply defaults are assumptions.
+- Open question to Patrick: sandboxed local workers for this repo.
 
-## 13. Security considerations
-Repository is public. Scanner service requires a shared token and refuses to start without one; file serving is limited to manifest-listed names. eBay production needs `EBAY_ALLOW_PRODUCTION=true`. Cloud AI off by default; no card images leave Sol unless enabled. Main app unauthenticated (roadmap).
+## 13. Security
+Scanner token required; Windows scripts make no firewall, service or startup changes; main app still unauthenticated; repo public; no card images or catalog data committed.
 
-## 14. Data integrity considerations
-Originals never moved or modified. Pairing keyed by sheet; uncertain images quarantined, never guessed. Transfers sha256-verified and staged. Unknown publish outcomes leave cards blocked from re-publishing. All eBay calls audited in `external_ops`.
+## 14. Data integrity
+Originals never modified; transfers verified; every physical sheet has one record and slot (quarantined and skipped included); slot allocation is atomic; ingest idempotent; queue restart-safe; nothing mispaired is marked certain in the drop tests.
 
 ## 15. External integrations requiring testing
-fi-7160 via PaperStream TWAIN (duplex enable, page order, multifeed and jam errors, cancel); eBay sandbox (OAuth refresh, Media API upload, bulk inventory, offers, publish, reprice, end); TCGCSV catalog refresh.
+fi-7160 + PaperStream IP (WINDOWS_HANDOFF.md), eBay sandbox, NAS mount for backups.
 
-## 16. Independent validation instructions
+## 16. Independent validation
 ```bash
-git fetch origin && git checkout dev/sol-phase0-1
+git checkout dev/sol-phase0-1
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # expect 59 passed
-(cd web && npm ci && npm run build)
+.venv/bin/python -m pytest -q          # expect 130 passed (macOS for OCR-dependent tools; tests mock OCR)
 ```
 Review focus:
-1. `app/services/pairing.py`: try to construct a folder where a pair spans two sheets or an image is neither paired nor quarantined.
-2. `app/routers/ebay.py` and `app/services/ebay_listing.py`: try to reach any eBay client call without POST, selection, approval, confirm and environment match; try to publish a card twice.
-3. `app/routers/{sessions,collection}.py` and `database.bulk_update_cards`: any path that changes price, condition or identity without clearing `approved`.
-4. `windows-scanner/scan_server.py`: TWAIN usage against pytwain's actual API; path traversal on file endpoints.
-5. Check the eBay facts listed in section 12 against current documentation.
+1. `app/services/pairing.py` `_pair_manifest`: construct a drop or extra-page pattern (without driver numbers, with DUPLEX_FIRST_SIDE set) that yields a `paired` (certain) pair mixing two physical cards, other than the documented limitation. `tests/test_pairing.py::Batch` makes this easy.
+2. `windows-scanner/twain_ext.py` and `scan_server.py::acquire` against pytwain 2.3.0 source: state handling (layout in state 6, EXTIMAGEINFO in state 7, `_end_xfer` always called), ctypes struct layout (`_pack_ = 2`, TW_UINTPTR).
+3. `identify_pipeline.py::_decide`/`_economic_tie_break`: any path that auto-matches above LOW_VALUE_USD without number + total + name agreement.
+4. `inventory.allocate` and `processing.ingest`: any path that could give two records the same slot or shift later slots.
+5. WINDOWS_HANDOFF.md: run it on the PC.
 
-## 17. Recommended next steps
-ROADMAP.md M2: persistent job queue, batch ingest, catalog download and name plus number cross-check, quarantine review UI. Then M3: physical test with 25 expendable cards.
+## 17. Next steps
+Physical acceptance test and calibration (M3), review UI (M4), eBay sandbox validation (M6).
+
+---
+
+# Milestone 1 (2026-12-28): baseline, pairing, safe publishing
+
+Branch `dev/sol-phase0-1` from `763219f`; commits `3c2a42a`, `2492f32`, `307cb0f`, `592a30e`, `00e4603`. Summary: app made to start on Apple Silicon; `sqlite3.Row.get` crash fixed; manifest batches and verified transfer; first pairing version; POST-only, selected, approved, confirmed publishing with read-only events; eBay client fixes (Media API upload, condition IDs, errors raise, reprice); local vision provider; cloud AI off by default. 59 tests at the time. Codex reviewed this milestone; its remaining finding (duplex pairing) is addressed in milestone 2.
