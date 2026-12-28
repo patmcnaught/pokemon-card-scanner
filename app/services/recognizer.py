@@ -51,11 +51,12 @@ _LOOSE_NUM = re.compile(r"(?<![A-Za-z0-9])([0-9OoDQIl|iSsBZz]{1,3})\s*[/⁄∕]\
 
 @dataclass
 class Thresholds:
-    """Visual/decision thresholds. Defaults are placeholders replaced by calibration."""
+    """Visual/decision thresholds. Defaults = calibration of 2026-12-28 on the 409-card
+    calibration split (0 wrong auto matches): scripts/benchmark_v2.py calibrate."""
     fp_max: float = float(os.getenv("REC_FP_MAX", "0.75"))        # feature-print distance supporting a match
-    fp_margin: float = float(os.getenv("REC_FP_MARGIN", "0.10"))   # gap to the runner-up
-    sift_min: int = int(os.getenv("REC_SIFT_MIN", "40"))
-    sift_ratio: float = float(os.getenv("REC_SIFT_RATIO", "1.5"))   # best / second inliers
+    fp_margin: float = float(os.getenv("REC_FP_MARGIN", "0.03"))   # gap to the runner-up
+    sift_min: int = int(os.getenv("REC_SIFT_MIN", "15"))
+    sift_ratio: float = float(os.getenv("REC_SIFT_RATIO", "2.0"))   # best / second inliers
     fp_contradict: float = float(os.getenv("REC_FP_CONTRADICT", "1.05"))  # worse than this contradicts OCR
     # "Strong" visual: allowed to decide a name-only pool without the model. 0 disables.
     strong_fp_margin: float = float(os.getenv("REC_STRONG_FP_MARGIN", "0"))
