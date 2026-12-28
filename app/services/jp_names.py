@@ -21,7 +21,7 @@ SUFFIX = re.compile(r"(VMAX|VSTAR|V-UNION|V|GX|EX|ex|BREAK|LV\.?X|δ|◇|☆)$")
 
 @lru_cache(maxsize=1)
 def _table() -> dict[str, str]:
-    path = Path(os.getenv("DATA_DIR", "data")) / "pokemon_species_names.csv"
+    path = Path(os.getenv("DATA_DIR", str(Path(__file__).resolve().parents[2] / "data"))) / "pokemon_species_names.csv"
     if not path.exists():
         return {}
     by_id: dict[str, dict[str, str]] = {}

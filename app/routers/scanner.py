@@ -49,6 +49,7 @@ async def get_status():
 class StartScanRequest(BaseModel):
     dpi: int = 300
     duplex: bool = True
+    expected_sheets: Optional[int] = None  # cards in the stack, if counted
 
 
 def _remote(method: str, path: str, **kw):

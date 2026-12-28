@@ -46,8 +46,10 @@ SIMULATE = "--simulate" in sys.argv or os.environ.get("SCANNER_SIMULATE") == "1"
 
 if SIMULATE:
     import fake_twain
-    twain = fake_twain.install(fake_twain.FakeSource(
-        fake_twain.simple_pages(int(os.environ.get("SIMULATE_CARDS", "5")))))
+    _sim_dir = os.environ.get("SIMULATE_DIR")   # optional folder of page images, in feed order
+    _pages = ([p.read_bytes() for p in sorted(Path(_sim_dir).iterdir()) if p.suffix.lower() in (".jpg", ".jpeg", ".png")]
+              if _sim_dir else fake_twain.simple_pages(int(os.environ.get("SIMULATE_CARDS", "5"))))
+    twain = fake_twain.install(fake_twain.FakeSource(_pages))
     TWAIN_AVAILABLE = True
 else:
     try:  # Windows only

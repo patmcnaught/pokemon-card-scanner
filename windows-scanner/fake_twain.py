@@ -68,6 +68,7 @@ class FakeSource:
 
     # acquisition
     def _acquire(self, xfer_ready_callback, show_ui=False, modal=False):
+        self.pos = 0   # each scan feeds the same stack again
         self.state = 6
         more = 1 if self.pages else 0
         while more:

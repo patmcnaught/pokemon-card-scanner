@@ -200,7 +200,7 @@ class BackLibrary:
 
 
 def default_library() -> BackLibrary:
-    data = Path(os.getenv("DATA_DIR", "data"))
+    data = Path(os.getenv("DATA_DIR", str(Path(__file__).resolve().parents[2] / "data")))
     return BackLibrary(data / "back_library.npz", data / "back_templates")
 
 
