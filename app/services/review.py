@@ -177,7 +177,9 @@ def question(card, catalog) -> dict:
                          "number": c["number"], "language": c.get("language"), "rarity": p.rarity if p else None,
                          "price_min": min(pr) if pr else None, "price_max": max(pr) if pr else None,
                          "printings": list(p.printings) if p else c.get("printings", []),
-                         "visual_distance": c.get("visual_distance"), "differences": diffs})
+                         "visual_distance": c.get("visual_distance"), "differences": diffs,
+                         # how the candidate was found (retrieval), not acceptance confidence
+                         "support": c.get("support")})
         return {"kind": "candidates", "prompt": "Choose the matching catalog product", "options": opts}
     if "printing" in needs:
         opts, used = [], set()

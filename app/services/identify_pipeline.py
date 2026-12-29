@@ -71,6 +71,10 @@ class Reading:
     alt_numbers: list = field(default_factory=list)
     printed: Optional["PrintedCode"] = None   # printed set code + language (+ number), e.g. "MEE EN 009"
     number_box: Optional[list] = None         # OCR line box of the collector number (image fractions)
+    # Basic Energy title structure ("Basic <type or unreadable symbol> Energy"): see
+    # basic_energy_title(). energy_visual: the Energy type read from the card image.
+    energy_title: Optional[dict] = None
+    energy_visual: Optional[object] = None
 
 
 @dataclass
@@ -81,12 +85,26 @@ class Candidate:
     visual_confirmed: bool = False
     evidence: list[str] = field(default_factory=list)
 
+    def support(self) -> str:
+        """How this candidate was found (retrieval), not how confident the acceptance is."""
+        kinds = getattr(self, "kinds", set())
+        if "number" in kinds and any(" printed " in e or e.startswith(("ocr: printed", "ocr2: printed"))
+                                     for e in self.evidence):
+            return "printed set code and number"
+        if "number" in kinds:
+            return "collector number"
+        if "corrected" in kinds:
+            return "corrected collector number"
+        if "code_mismatch" in kinds:
+            return "number (printed set code is another set)"
+        return "name only"
+
     def summary(self) -> dict:
         p = self.product
         return {"product_id": p.product_id, "name": p.name, "set": p.set_name, "number": p.number,
                 "language": p.language, "name_score": round(self.name_score, 3),
                 "visual_distance": self.visual_distance, "printings": list(p.printings),
-                "evidence": self.evidence}
+                "support": self.support(), "evidence": self.evidence}
 
 
 @dataclass
@@ -160,7 +178,40 @@ def reading_from_ocr(lines) -> Reading:
         n = clean_name(l.text)
         if len(n) >= 2 and not n.isdigit() and n not in r.names:
             r.names.append(n)
+    r.energy_title = basic_energy_title(lines)
     return r
+
+
+# Basic Energy title line: "Basic <type> Energy". OCR cannot read the type glyph between the two
+# words and returns a symbol, a letter, a digit or nothing ("Basic • Energy", "Basic 4 Energy",
+# "Basic C Energy", "Basic Energy"). Only inside this exact structure is the middle token treated
+# as an unreadable type symbol, and the type then has to come from the card image
+# (app/services/energy_symbol.py): no digit or letter is ever translated into a type.
+ENERGY_TITLE = re.compile(r"(?i)^\s*basic\s*(?P<mid>\S{1,12})?\s*energy\s*$")
+
+
+def basic_energy_title(lines) -> Optional[dict]:
+    """{"type": the type word read in the title or None, "token": the unreadable middle token,
+    "conflict": two different type words} from the title-area lines with the structure (the
+    small "Basic Energy" category label has the same structure with no middle token); None when
+    no line has it."""
+    from app.services.energy_symbol import ENERGY_TYPES
+    found = []
+    for l in sorted([l for l in lines if getattr(l, "y", 0.0) < 0.3], key=lambda l: l.y):
+        m = ENERGY_TITLE.match(l.text.translate(CONFUSABLES))
+        if not m:
+            continue
+        mid = (m.group("mid") or "").strip()
+        word = mid.lower()
+        typ = word if word in ENERGY_TYPES else next(
+            (t for t in ENERGY_TYPES if len(word) >= 4 and difflib.SequenceMatcher(None, word, t).ratio() >= 0.85), None)
+        found.append((typ, mid, l.text))
+    if not found:
+        return None
+    types = sorted({t for t, _, _ in found if t})
+    token = next((mid for t, mid, _ in found if not t and mid), "")
+    return {"type": types[0] if len(types) == 1 else None, "token": token, "conflict": len(types) > 1,
+            "line": next((ln for t, mid, ln in found if t or mid), found[0][2])}
 
 
 def reading_from_ocr_japanese(lines) -> Reading:

@@ -102,6 +102,7 @@ export interface Option {
   price_max?: number | null;
   printings?: string[];
   visual_distance?: number | null;
+  support?: string | null;      // how the candidate was found: printed set code and number, collector number, name only
   differences?: string[];
 }
 

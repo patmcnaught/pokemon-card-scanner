@@ -61,9 +61,25 @@ class GoodVisual:
         return [VisualScore(p.product_id, 0.40, 300) for p in products]
 
 
-def recognise(catalog, lines, tmp_path):
+class FakeEnergy:
+    """Stands in for the Energy symbol classifier (app/services/energy_symbol.py)."""
+    available = True
+
+    def __init__(self, energy_type="grass"):
+        self.energy_type, self.calls = energy_type, 0
+
+    def classify(self, card):
+        from app.services.energy_symbol import EnergyReading
+        self.calls += 1
+        if self.energy_type is None:
+            return EnergyReading(None, 0.41, 0.02, {"grass": 0.41}, "unknown")
+        return EnergyReading(self.energy_type, 0.9, 0.3, {self.energy_type: 0.9}, "classified")
+
+
+def recognise(catalog, lines, tmp_path, energy="grass"):
     r = Recognizer(catalog, ocr=lambda path, languages=("en-US",): lines if languages[0] != "ja-JP" else [],
                    visual=GoodVisual(), llm=None, derivatives_dir=tmp_path,
+                   energy=FakeEnergy(energy) if isinstance(energy, (str, type(None))) else energy,
                    config=Config(region_ocr=False, thresholds=Thresholds(0.75, 0.10, 40, 1.5, 1.05)))
     r.set_codes = SetCodes(catalog, path=Path("/nonexistent"))     # the fixture catalog's codes
     img = tmp_path / "card.jpg"
@@ -132,9 +148,32 @@ def test_basic_energy_line_keeps_its_type_word():
 
 
 def test_energy_identified_from_set_code_and_number_without_total(catalog, tmp_path):
+    """Code + number + Basic Energy title + the Energy symbol on the card (classified grass)."""
     r = recognise(catalog, ENERGY, tmp_path)
     assert r.status == "matched" and r.product.product_id == 109, (r.evidence, [c.summary()["name"] for c in r.candidates])
     assert any("printed MEE EN 009" in e for c in r.candidates for e in c.evidence)
+    assert any("classified grass" in e for e in r.evidence)
+
+
+def test_energy_symbol_not_established_keeps_review(catalog, tmp_path):
+    """An unreadable title symbol is never filled from the collector number alone."""
+    r = recognise(catalog, ENERGY, tmp_path, energy=None)
+    assert r.status != "matched" and r.product is None, r.evidence
+
+
+def test_energy_symbol_conflicting_with_the_number_keeps_review(catalog, tmp_path):
+    r = recognise(catalog, ENERGY, tmp_path, energy="water")       # 009 is Grass in MEE
+    assert r.status != "matched" and r.product is None, r.evidence
+    c = next(c for c in r.candidates if c.product.product_id == 109)
+    assert c.name_score < 0.86 and any("is water, candidate is grass" in e for e in c.evidence)
+
+
+def test_energy_classifier_unavailable_keeps_review(catalog, tmp_path):
+    class Off:
+        available = False
+    r = recognise(catalog, ENERGY, tmp_path, energy=Off())
+    assert r.status != "matched"
+    assert any("Energy symbol check unavailable" in e for e in r.evidence)
 
 
 def test_nidoran_female_from_code_number_and_symbol(catalog, tmp_path):

@@ -607,6 +607,7 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
                     {o.price_min != null ? (o.price_min === o.price_max ? money(o.price_min) : `${money(o.price_min)} to ${money(o.price_max)}`) : "no price"}
                     {o.visual_distance != null && <span className="dim"> · visual {o.visual_distance.toFixed(2)}</span>}
                   </div>
+                  {o.support && <div className="dim small">found by {o.support}</div>}
                   {(o.differences ?? []).length > 0 && <div className="diff">{(o.differences ?? []).join(" · ")}</div>}
                 </div>
               </button>

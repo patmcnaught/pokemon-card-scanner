@@ -105,9 +105,13 @@ def test_fronts_identified_as_the_confirmed_product(batch, tmp_path):
     from app.services.recognizer import Config, Recognizer
     from app.services.visual_match import VisualMatcher
     from app.services.stamps import StampDetector
+    from app.services.energy_symbol import EnergySymbolClassifier
     stamps = StampDetector(ROOT / "data" / "stamp_templates")
+    energy = EnergySymbolClassifier(ROOT / "data" / "energy_glyphs.npz")
+    if not energy.available:
+        pytest.skip("Basic Energy reference glyphs not built (scripts/build_energy_glyphs.py)")
     rec = Recognizer(CatalogIndex(ROOT / "data" / "catalog.db"), ocr=ocr.read_lines, visual=VisualMatcher(), stamps=stamps,
-                     llm=None, derivatives_dir=tmp_path, config=Config())
+                     energy=energy, llm=None, derivatives_dir=tmp_path, config=Config())
     for f, t in _truth()[batch]["pages"].items():
         if t["role"] != "front" or not t.get("product_id"):
             continue

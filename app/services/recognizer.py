@@ -39,8 +39,51 @@ from app.services.collection_profile import CollectionProfile
 from app.services.stamps import has_known_logo, is_anniversary
 from app.services.identify_pipeline import (
     NAME_OK, NUM_RE, IdResult, Candidate, Reading, reading_from_ocr, reading_from_ocr_japanese,
-    name_similarity, _one_off, LOW_VALUE_USD,
+    name_similarity, _one_off, LOW_VALUE_USD, GENERIC_NAMES, SYMBOL_MATCH_SCORE, basic_energy_title,
 )
+from app.services.catalog_index import norm_name
+from app.services.energy_symbol import energy_type_of
+
+# A Basic Energy candidate whose type the title could not show (unreadable symbol) but the
+# card image establishes: same weight as an unreadable gender or type symbol filled from the
+# candidate's own name (identify_pipeline.SYMBOL_MATCH_SCORE), above NAME_OK.
+ENERGY_CORROBORATED = SYMBOL_MATCH_SCORE
+ENERGY_UNSETTLED = NAME_OK - 0.06      # type not established: never enough to accept
+ENERGY_CONFLICT = 0.30                 # title or image names another type
+
+
+def fuzzy_name_score(read_norm: str, catalog_norm: str) -> float:
+    """Similarity of an OCR name to the closest catalog name, without inflation. A catalog name
+    that only adds words around the read one ("energy" -> "renergy", "raichu" -> "darkraichu")
+    is a different card, not a misread."""
+    import difflib
+    from app.services.identify_pipeline import NAME_SUFFIXES
+    if not read_norm or not catalog_norm:
+        return 0.0
+    ratio = difflib.SequenceMatcher(None, read_norm, catalog_norm).ratio()
+    if read_norm == catalog_norm:
+        return 1.0
+    if catalog_norm.endswith(read_norm):
+        return 0.5        # the catalog name adds a word in front: R Energy, Dark Raichu
+    if catalog_norm.startswith(read_norm):
+        for suf in NAME_SUFFIXES:
+            base = catalog_norm[:-len(suf)] if catalog_norm.endswith(suf) else None
+            if base and read_norm.startswith(base) and suf.startswith(read_norm[len(base):]):
+                return ratio      # read stops inside a mechanic suffix: "Mewtwoe" for Mewtwo ex
+        return 0.5        # other letters added: Unown -> Unown W is another card
+    return ratio
+
+
+SUPPORT_RANK = {"printed set code and number": 3, "collector number": 2, "corrected collector number": 1}
+
+
+def candidate_order(c) -> tuple:
+    """Candidates that pass the name check on number evidence first, then by how they were found
+    (printed set code and number, number, corrected number, name only), then name score. A
+    name-only candidate never outranks one supported by the printed set code and number."""
+    kinds = getattr(c, "kinds", set())
+    passes = c.name_score >= NAME_OK and bool(kinds & {"number", "corrected"})
+    return (not passes, -SUPPORT_RANK.get(c.support(), 0), -c.name_score)
 
 VERSION = "recognizer-v1"
 NOT_FEEDABLE = re.compile(os.getenv("REC_NOT_FEEDABLE", r"(?i)jumbo"))
@@ -126,7 +169,7 @@ def confusion_numbers(text: str) -> list[str]:
 class Recognizer:
     def __init__(self, catalog: CatalogIndex, ocr=None, visual=None, llm=None,
                  derivatives_dir: Optional[Path] = None, config: Optional[Config] = None, escalate=None,
-                 profile: Optional[CollectionProfile] = None, stamps=None):
+                 profile: Optional[CollectionProfile] = None, stamps=None, energy=None):
         """llm: fast local model (reader + first chooser). escalate: optional slower, more
         reliable chooser asked only when the first chooser's answer is not accepted."""
         self.catalog, self.ocr, self.visual, self.llm = catalog, ocr, visual, llm
@@ -140,6 +183,10 @@ class Recognizer:
             from app.services.stamps import default_detector
             stamps = default_detector()
         self.stamps = stamps or None
+        if energy is None:
+            from app.services.energy_symbol import default_classifier
+            energy = default_classifier()
+        self.energy = energy or None
         self.stats = {"ocr_passes": 0, "visual_calls": 0, "llm_calls": 0, "escalations": 0,
                       "cards": 0, "seconds_total": 0.0, "second_passes": 0, "second_pass_resolved": 0}
         self.mode = os.getenv("PROCESSING_MODE", "balanced")
@@ -217,6 +264,7 @@ class Recognizer:
             # Collect every number reading from several crops/variants; the one that
             # yields a name-matching catalog card is used (a first hit can be noise).
             alts: list[str] = []
+            codes: list = []
             img = cv2.imread(str(path))
             if img is not None:   # full-width bottom strip of the original (milestone 2 method)
                 h = img.shape[0]
@@ -224,7 +272,9 @@ class Recognizer:
                 sp = self.dir / key / "orig_strip.png"
                 sp.parent.mkdir(parents=True, exist_ok=True)
                 cv2.imwrite(str(sp), strip)
-                alts += self._numbers(sp)
+                lines = self._ocr(sp)
+                alts += self._numbers_in(lines)
+                codes.append(self._region_code(lines))
             card = self.card_crop(path, key)
             regions = {"bottom": (0.86, 1.0, 0.0, 1.0), "bottom_right": (0.84, 1.0, 0.5, 1.0),
                        "bottom_left": (0.84, 1.0, 0.0, 0.55)}
@@ -232,7 +282,10 @@ class Recognizer:
                 for variant in ("clahe", "sharp", "invert"):
                     rp = self._region(card, key, rname, box, variant)
                     if rp:
-                        alts += self._numbers(rp)
+                        lines = self._ocr(rp)
+                        alts += self._numbers_in(lines)
+                        codes.append(self._region_code(lines))
+            self._adopt_region_code(rd, codes, res)
             alts = list(dict.fromkeys(alts))
             if alts:
                 rd.number = alts[0]
@@ -245,9 +298,39 @@ class Recognizer:
                 rd.names = reading_from_ocr(self._ocr(rp)).names or rd.names
         return readings
 
+    @staticmethod
+    def _region_code(lines):
+        """Printed set code + number in a region crop (the crop is the bottom strip: the code may
+        sit anywhere in it). Box dropped: it is in crop coordinates."""
+        from app.services.set_codes import parse_printed_code
+        pc = parse_printed_code(lines, min_y=0.0)
+        if pc is None or not pc.number:
+            return None
+        pc.box = None
+        return pc
+
+    @staticmethod
+    def _adopt_region_code(rd: Reading, codes: list, res: IdResult) -> None:
+        """Use a printed set code read in region crops when the full-card OCR missed it, and
+        only when every crop that read one agrees (code, language, number)."""
+        got = [c for c in codes if c is not None]
+        if not got or (rd.printed and rd.printed.number):
+            return
+        keys = {(c.code.upper(), c.lang, c.number, c.total) for c in got}
+        if len(keys) > 1:
+            res.evidence.append("region OCR read conflicting printed set codes: "
+                                + ", ".join(sorted(c.describe() for c in got)[:4]))
+            return
+        rd.printed = got[0]
+        res.evidence.append(f"printed set code {got[0].describe()} read in {len(got)} region crop(s)")
+
     def _numbers(self, path: Path) -> list[str]:
+        return self._numbers_in(self._ocr(path))
+
+    @staticmethod
+    def _numbers_in(lines) -> list[str]:
         out = []
-        for l in self._ocr(path):
+        for l in lines:
             for m in NUM_RE.finditer(l.text.upper()):
                 out.append(f"{m.group(1)}/{m.group(2)}")
             out += confusion_numbers(l.text)
@@ -263,6 +346,32 @@ class Recognizer:
         return rd
 
     # ---------------------------------------------------------------- C
+    @staticmethod
+    def _name_score(rd: Reading, p: Product) -> tuple[float, Optional[str]]:
+        """Name score of product p for reading rd, and a note for the evidence. For a Basic
+        Energy product read with the Basic Energy title structure, the type must be established:
+        by a type word in the title, or (symbol unreadable or missing) by the Energy symbol on
+        the card image. The collector number alone never supplies the type."""
+        s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
+        et = getattr(rd, "energy_title", None)
+        ptype = energy_type_of(p.name, p.card_type) if et else None
+        if not ptype:
+            return s, None
+        if et.get("conflict"):
+            return min(s, ENERGY_CONFLICT), "the title shows two different Energy types"
+        if et.get("type"):
+            if et["type"] != ptype:
+                return min(s, ENERGY_CONFLICT), f"title reads {et['type']}, candidate is {ptype} Energy"
+            return s, None
+        ev = getattr(rd, "energy_visual", None)
+        shown = f"title '{et.get('line')}': Energy type symbol unreadable"
+        if ev is not None and getattr(ev, "type", None) == ptype:
+            return max(min(s, ENERGY_UNSETTLED), ENERGY_CORROBORATED), \
+                f"{shown}; Energy symbol on the card classified {ptype} (glyph {ev.score:.2f})"
+        if ev is not None and getattr(ev, "type", None):
+            return min(s, ENERGY_CONFLICT), f"{shown}; Energy symbol on the card is {ev.type}, candidate is {ptype}"
+        return min(s, ENERGY_UNSETTLED), f"{shown}; type not established from the card image"
+
     def candidates(self, readings: list[Reading], excluded_out: Optional[list] = None) -> list[Candidate]:
         """excluded_out: receives (product, label, kind, name_score) for every product the
         collection profile removed, so the decision can tell when an exclusion is what
@@ -312,13 +421,13 @@ class Recognizer:
                 exact = [p for p in exact if p.language != "Japanese"]
             kept = []
             for p in exact:
-                s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
+                s, note = self._name_score(rd, p)
                 if rd.japanese and p.language == "Japanese" and rd.source == "ocr":
                     s = max(s, 0.5)
                 if profile_excluded(p, s, "number"):
                     continue
                 kept.append(p)
-                add(p, s, f"{rd.source}: number {rd.number} matches; name score {s:.2f}", "number")
+                add(p, s, f"{rd.source}: number {rd.number} matches; name score {s:.2f}" + (f" ({note})" if note else ""), "number")
                 if rd.japanese:
                     setattr(by_id[p.product_id], "japanese_read", True)
             exact = kept
@@ -326,20 +435,31 @@ class Recognizer:
                 for n in rd.names[:3]:
                     for p in self.catalog.by_name(n, lang):
                         if p.number_total == total and _one_off(p.number_left, left):
-                            add(p, name_similarity(n, p.name), f"{rd.source}: number {rd.number} corrected to {p.number}", "corrected")
+                            sc, note = self._name_score(Reading(rd.source, rd.number, [n], rd.japanese,
+                                                                energy_title=rd.energy_title,
+                                                                energy_visual=rd.energy_visual), p)
+                            add(p, sc, f"{rd.source}: number {rd.number} corrected to {p.number}"
+                                       + (f" ({note})" if note else ""), "corrected")
             if not any("number" in getattr(c, "kinds", ()) and c.name_score >= NAME_OK for c in by_id.values()):
                 for n in rd.names[:3]:
-                    if len(n) < 3:
+                    key = norm_name(n)
+                    if len(n) < 3 or key in GENERIC_NAMES:
+                        # "Energy", "Trainer": a word printed on thousands of cards retrieves
+                        # nothing (it retrieved R Energy at 0.86 for two Basic Energy cards)
                         continue
                     names = self.catalog.close_names(n) or []
                     for nn in names[:2]:
+                        fuzzy = fuzzy_name_score(key, nn)
                         for p in self.catalog.by_name_norm(nn, lang, limit=80):
                             if not rd.japanese and p.language == "Japanese":
                                 continue
-                            add(p, max(name_similarity(n, p.name), 0.86 if nn == names[0] else 0.0),
-                                f"{rd.source}: name '{n}' (catalog '{nn}') only", "name")
+                            sc, note = max(name_similarity(n, p.name), fuzzy), None
+                            if rd.energy_title and energy_type_of(p.name, p.card_type):
+                                sc, note = self._name_score(rd, p)      # same Energy type rules
+                            add(p, sc, f"{rd.source}: name '{n}' (catalog '{nn}') only; name score {sc:.2f}"
+                                       + (f" ({note})" if note else ""), "name")
         self._set_code_candidates(readings, add, by_id)
-        return sorted(by_id.values(), key=lambda c: -c.name_score)
+        return sorted(by_id.values(), key=candidate_order)
 
     def _set_code_candidates(self, readings, add, by_id) -> None:
         """Printed set code + language + collector number (with or without a printed total).
@@ -364,9 +484,9 @@ class Recognizer:
                 for p in self.catalog.by_set_number(sets, left, total):
                     if not rd.japanese and p.language == "Japanese":
                         continue
-                    s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
+                    s, note = self._name_score(rd, p)
                     add(p, s, f"{rd.source}: printed {pc.describe()} matches {p.set_name} #{p.number}; "
-                              f"name score {s:.2f}", "number")
+                              f"name score {s:.2f}" + (f" ({note})" if note else ""), "number")
             in_code = [c for c in by_id.values() if "number" in getattr(c, "kinds", ()) and c.product.set_name in sets]
             if in_code:
                 for c in by_id.values():
@@ -424,6 +544,7 @@ class Recognizer:
         res = IdResult("unknown", version=VERSION)
         path = Path(image_path)
         vpath = self.card_crop(path, key, dpi) if dpi else path
+        whole = None
         if self.stamps is not None and self.stamps.available:
             try:
                 # the whole card (validated outline, no trim): a logo can touch the card border
@@ -435,6 +556,7 @@ class Recognizer:
             except Exception as e:
                 res.evidence.append(f"anniversary logo check failed: {type(e).__name__}")
         readings = self.read(path, key, res) if self.ocr else []
+        self._energy_visual(path, dpi, whole, readings, res)
         excl: list = []
         cands = self.candidates(readings, excl)
         decided = self._decide(vpath, key, cands, res, excl, mode)
@@ -483,6 +605,32 @@ class Recognizer:
         self.stats["seconds_total"] += res.seconds
         return res
 
+    def _energy_visual(self, path: Path, dpi, whole, readings: list[Reading], res: IdResult) -> None:
+        """Only for a card whose title has the Basic Energy structure with no readable type:
+        classify the central Energy symbol (app/services/energy_symbol.py) once and attach it to
+        those readings. Other cards are never classified."""
+        need = [r for r in readings if r.energy_title and not r.energy_title.get("type")
+                and not r.energy_title.get("conflict")]
+        if not need or self.energy is None or not self.energy.available:
+            if need and (self.energy is None or not self.energy.available):
+                res.evidence.append("Energy symbol check unavailable (no reference glyphs)")
+            return
+        if whole is None:
+            try:
+                from app.services.card_visual import crop_card_checked
+                whole, _ = crop_card_checked(cv2.imread(str(path)), dpi, trim=0.0)
+            except Exception:
+                whole = None      # unreadable image: the classifier reports no glyph
+        try:
+            ev = self.energy.classify(whole)
+        except Exception as e:
+            res.evidence.append(f"Energy symbol check failed: {type(e).__name__}")
+            return
+        res.evidence.append(ev.describe())
+        res.energy = ev
+        for r in need:
+            r.energy_visual = ev
+
     def _second_pass(self, path: Path, key: str, readings: list[Reading], res: IdResult) -> bool:
         """Thorough mode, unresolved cards only: more OCR evidence and a wider visual pool,
         then the same gate. Returns True when the card is now matched."""
@@ -491,22 +639,36 @@ class Recognizer:
         regions = {"bottom": (0.84, 1.0, 0.0, 1.0), "bottom_right": (0.82, 1.0, 0.45, 1.0),
                    "bottom_left": (0.82, 1.0, 0.0, 0.6), "lower_mid": (0.78, 0.92, 0.0, 1.0)}
         nums: list[str] = []
+        codes: list = []
         for rname, box in regions.items():
             for variant in ("clahe", "sharp", "invert", "otsu", "plain"):
                 rp = self._region(card, key, "x" + rname, box, variant, scale=3.0)
                 if rp:
-                    nums += self._numbers(rp)
+                    lines = self._ocr(rp)
+                    nums += self._numbers_in(lines)
+                    codes.append(self._region_code(lines))
         nums = list(dict.fromkeys(n for n in nums))
+        had_code = any(r.printed and r.printed.number for r in readings)
+        if not had_code:
+            self._adopt_region_code(extra, codes, res)
         rp = self._region(card, key, "xtitle", (0.0, 0.14, 0.0, 0.85), "clahe", scale=3.0)
         if rp:
-            extra.names = reading_from_ocr(self._ocr(rp)).names
+            tr = reading_from_ocr(self._ocr(rp))
+            extra.names, extra.energy_title = tr.names, tr.energy_title
+        first = next((r for r in readings if r.names), None)
+        if extra.energy_title is None and first is not None and not extra.names:
+            extra.energy_title, extra.energy_visual = first.energy_title, first.energy_visual
+        if extra.energy_title is not None and extra.energy_visual is None:
+            extra.energy_visual = getattr(res, "energy", None)
+            if extra.energy_visual is None:
+                self._energy_visual(path, None, None, [extra], res)
         known = {r.number for r in readings} | {a for r in readings for a in getattr(r, "alt_numbers", [])}
         new = [n for n in nums if n not in known]
         if nums:
             extra.number, extra.alt_numbers = nums[0], nums[1:]
         if not extra.names:
             extra.names = next((r.names for r in readings if r.names), [])
-        if not new and not extra.names:
+        if not new and not extra.names and not extra.printed:
             return False
         res.evidence.append(f"second pass: {len(new)} new number reading(s)"
                             + (f" ({', '.join(new[:4])})" if new else "") + "")
@@ -676,7 +838,7 @@ class Recognizer:
         st = getattr(res, "stamp", None)
         if st is not None and st.present:
             # with the logo on the card, anniversary printings are not cut off the visual pool
-            cands = sorted(cands, key=lambda c: (-c.name_score, not is_anniversary(c.product)))
+            cands = sorted(cands, key=lambda c: (*candidate_order(c), not is_anniversary(c.product)))
         res.candidates = cands[:8]
         res.product = None
         excluded = excluded or []

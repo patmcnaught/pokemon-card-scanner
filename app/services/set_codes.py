@@ -60,10 +60,12 @@ def _box(l) -> Optional[list]:
         return None
 
 
-def parse_printed_code(lines) -> Optional[PrintedCode]:
+def parse_printed_code(lines, min_y: float = 0.8) -> Optional[PrintedCode]:
     """lines: OcrLine-like (text, x, y, h). The code is in the bottom part of the card; the
-    number may be on the same OCR line or a separate line at the same height to its right."""
-    bottom = sorted([l for l in lines if getattr(l, "y", 1.0) > 0.8], key=lambda l: -l.y)
+    number may be on the same OCR line or a separate line at the same height to its right.
+    min_y: lines above this (image fraction) are ignored; 0 for a crop that is itself the
+    bottom strip of the card (region OCR), where the code can sit anywhere in the crop."""
+    bottom = sorted([l for l in lines if getattr(l, "y", 1.0) > min_y], key=lambda l: -l.y)
     for l in bottom:
         m = SETCODE_RE.search(l.text)
         if not m:

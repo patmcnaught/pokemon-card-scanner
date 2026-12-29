@@ -12,3 +12,5 @@ os.environ.setdefault("PROCESSING_ENABLED", "false")  # tests start their own qu
 # Synthetic tests never load the private anniversary-stamp templates (hermetic and fast);
 # the physical fixture tests pass a detector built from the real templates explicitly.
 os.environ["STAMP_TEMPLATES_DIR"] = str(Path(__file__).resolve().parent / "_no_stamp_templates")
+# Same for the Basic Energy reference glyphs (built from catalog images, outside Git).
+os.environ["ENERGY_GLYPHS"] = str(Path(__file__).resolve().parent / "_no_energy_glyphs.npz")
