@@ -284,3 +284,35 @@ def test_runner_after_hook_sees_the_job_finished(tmp_path):
         await r.stop()
     asyncio.run(main())
     assert len(seen) == 2 and min(seen) == 0     # the later hook sees nothing running
+
+
+def test_catalog_index_is_safe_across_threads(tmp_path):
+    """Concurrent API requests read the catalog from several threads (M7: a shared connection
+    raised sqlite3.InterfaceError and the dashboard got a 500)."""
+    import sqlite3
+    import threading
+    from app.services.catalog_index import SCHEMA, CatalogIndex
+    db = tmp_path / "catalog.db"
+    con = sqlite3.connect(db)
+    con.executescript(SCHEMA)
+    for i in range(1, 201):
+        con.execute("INSERT INTO products (product_id, category, language, group_id, set_name, set_abbr, name, number, "
+                    "number_left, number_total) VALUES (?, 3, 'English', 1, 'S', 'S', ?, ?, ?, '200')",
+                    (i, f"Card {i}", f"{i:03d}/200", f"{i:03d}"))
+        con.execute("INSERT INTO prices (product_id, subtype, market) VALUES (?, 'Normal', ?)", (i, i / 10))
+    con.commit()
+    con.close()
+    cat = CatalogIndex(db)
+    errors = []
+
+    def reader():
+        try:
+            for _ in range(30):
+                for i in range(1, 201, 7):
+                    assert cat.get(i).printings["Normal"]["market"] == i / 10
+        except Exception as e:
+            errors.append(repr(e))
+    ts = [threading.Thread(target=reader) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert errors == []

@@ -6,7 +6,7 @@ drawer, notifications, scanner and effort panels on the dashboard.
 
 Run against the synthetic demo server (scripts/demo_fixtures.py; never real scans in the
 screenshots), then rebuild the demo data:
-  uv run --no-project --with playwright python scripts/ui_check_ops.py [--base http://127.0.0.1:9010] [--shots docs/screenshots]
+  uv run --no-project --with playwright==1.65.3 python scripts/ui_check_ops.py [--base http://127.0.0.1:9010] [--shots docs/screenshots]
   python scripts/demo_fixtures.py --force
 """
 

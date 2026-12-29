@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import re
 import sqlite3
+import threading
 import sys
 import unicodedata
 from dataclasses import dataclass, field
@@ -147,8 +148,20 @@ def build(data_dir: Path = DEFAULT_DIR, db_path: Path = DEFAULT_DB) -> dict:
 class CatalogIndex:
     def __init__(self, db_path: Path = DEFAULT_DB):
         self.db_path = Path(db_path)
-        self.con = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, check_same_thread=False)
-        self.con.row_factory = sqlite3.Row
+        self._local = threading.local()
+        self.con          # open now, so a missing catalog fails at start as before
+
+    @property
+    def con(self) -> sqlite3.Connection:
+        """One read-only connection per thread. A single connection shared by FastAPI's worker
+        threads failed with 'bad parameter or other API misuse' when the dashboard requested
+        valuation, metrics and summary at the same time (M7)."""
+        c = getattr(self._local, "con", None)
+        if c is None:
+            c = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            self._local.con = c
+        return c
 
     def built_at(self) -> Optional[str]:
         r = self.con.execute("SELECT value FROM meta WHERE key='built_at'").fetchone()

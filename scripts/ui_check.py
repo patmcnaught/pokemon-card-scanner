@@ -4,7 +4,7 @@ Browser checks and screenshots of the milestone 4 UI against the SYNTHETIC demo
 inventory (scripts/demo_fixtures.py). Mutates the demo database: rebuild it with
 `python scripts/demo_fixtures.py --force` afterwards.
 
-  uv run --no-project --with playwright python scripts/ui_check.py [--base http://127.0.0.1:9010] [--shots docs/screenshots]
+  uv run --no-project --with playwright==1.65.3 python scripts/ui_check.py [--base http://127.0.0.1:9010] [--shots docs/screenshots]
 """
 
 from __future__ import annotations
