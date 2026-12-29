@@ -38,3 +38,8 @@ Against the targets (identification only):
 - "Less than 15 human minutes per 1,000 cards": not measured yet. Without the deferred finish questions, test3 leaves about 270 one-click decisions (finish, edition, candidates) and 50 searches per 1,000 cards. At an assumed 2 s per click and 30 s per search that is about 9 + 25 = 34 minutes: catalog searches dominate, so reducing retrieval failures (number not read) matters more than faster clicks. This is an assumption, not a measurement.
 
 test4 counts and the test5 fast and thorough columns are in BENCHMARK_RESULTS.md "Milestone 4".
+
+## Operational metrics (milestone 5, primary)
+
+Dashboard "Human effort" and `GET /api/metrics/operations`: human minutes per 100 cards (measured from active review time; a separate estimate for still-open questions at 2 s per click, 4 s per condition, 30 s per catalog search, labelled as an assumption), identification / finish / condition intervention %, manual actions per batch, incorrect automatic acceptances (automatic matches the owner changed), jobs recovered after interruptions, draft-ready %, bulk-recommended %. Processing time is secondary (Local AI panel).
+

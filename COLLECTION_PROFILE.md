@@ -26,3 +26,8 @@ Results are reported for a comparable population. A card whose true product is e
 ## Tests
 
 `tests/test_collection_profile.py`: exclusion on and off; positive visual support required when an exclusion makes a candidate unique; weak visual rejected; several remaining candidates stay in review; shared artwork; the pure gate rule; setting persisted, reversible, applied to a live recognizer and rejecting unknown keys; catalog untouched; processing passes no back-design information for driver, duplex-order, filename and unpaired cards.
+
+## Reverse holo routing (milestone 5)
+
+`route_reverse_holo_to_bulk` (default on; Settings or `PUT /api/settings/collection-profile`): reverse holos are not sold individually. Only a confirmed Reverse Holofoil printing is routed: pricing recommends bulk with the reason, the draft is blocked, approval is refused. An uncertain finish is still asked and never assumed. The inventory record, identity, price reference and images are kept. This is routing, not an identification exclusion.
+

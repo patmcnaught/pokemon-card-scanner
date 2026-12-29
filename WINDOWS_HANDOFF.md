@@ -2,6 +2,26 @@
 
 Branch `dev/sol-phase0-1`. Goal: install and validate the scan service with the Fujitsu fi-7160, then run the controlled physical acceptance test. Status of this code: software-tested on Sol against a simulated TWAIN driver (`fake_twain.py`); **never run on Windows or on the scanner**.
 
+## Milestone 5: what Sol needs from the Windows PC (unattended workflow)
+
+Sol side is done (UNATTENDED_WORKFLOW.md). These Windows-side items remove the remaining manual steps. Sol never touches the PC; Codex implements and verifies them.
+
+- **M5-1 Scanner service starts by itself.** scan_server must run at boot or login without a terminal (Task Scheduler at logon, or a Windows service), listen on the LAN address Sol uses, and keep the same token. Restart it automatically if it exits. Report: how it is started, the URL, and that it survives a reboot.
+- **M5-2 Start from the scanner (optional).** If PaperStream allows it, map the scanner's Scan button to start a batch through scan_server (600 DPI duplex). Otherwise the owner starts scans from the Dashboard on Sol (already works over the LAN).
+- **M5-3 Edge-preserving output, automatic.** The overscan + crop + 180 degree rotation that produced batch-20261229-113415 must happen inside scan_server for every batch: hardware overscan on, the fixed crop rectangle from calibration (currently 1786, 245, 1740, 2310 at 600 DPI) applied to each page, rotation applied, lossless PNG written, `manifest.json` keeping `dpi`, per-page `sha256` of the delivered file, `original_sha256` of the raw page, page side and sequence (as in the test batch). Keep the raw pages for 7 days. If a card can fall outside the crop rectangle (feeder drift), widen the rectangle; Sol keeps 4 mm of real background in customer images and flags anything less.
+- **M5-4 Clean the scanner glass/rollers** when streaks appear (a faint blue line near column 1237 on fronts in the last batch). Sol does not remove streaks from images.
+- **M5-5 Token and address.** Give Sol the scan_server URL and token for the production instance (`SCANNER_TOKEN`, scanner URL in Sol's env file). Not in Git.
+
+## Milestone 5 physical acceptance test plan (Codex)
+
+Run against the Sol preview first (`http://192.168.1.18:8420/?token=...` from the Windows PC; token in `~/pcs-private/preview/preview.env` on Sol), then the production instance once M5-5 exists.
+
+1. **Access:** open the preview from the Windows PC browser. Expected: the dashboard loads; without the token the API answers 401; nothing is reachable from outside 192.168.1.0/24.
+2. **Unattended batch (25 to 50 unseen cards, mostly modern):** include at least 3 reverse holos, 2 anniversary reprints with their originals if available, 2 full arts or illustration rares, 1 Japanese card with its back, 1 card placed upside down, 1 blank or extra page. Start the scan from the Sol Dashboard (or the scanner button if M5-2), walk away. Expected: the batch arrives without any terminal command; checksums pass; every physical sheet has exactly one record and slot in feed order; the upside-down card and blank page are quarantined (not mispaired); a completion notice appears.
+3. **Exceptions in the browser only:** resolve the quarantined sheets (pair, front only, not a card), review identification exceptions, condition-review a few cards, approve 2 drafts individually and 3 in bulk (confirmation required). Expected: no terminal needed; approval does not publish; reverse holos with a confirmed finish are routed to bulk, uncertain finishes are asked.
+4. **Interruptions (only with the owner's OK, on test data):** unplug the scanner USB during a scan; stop scan_server while Sol polls; reboot the Windows PC mid-transfer. Expected: one "scanner unavailable" notice, automatic resume, no duplicate or missing records, no shifted slots. Do not interrupt Sol or the network; Sol-side restarts are covered by tests.
+5. **Report:** for each step, pass/fail with the batch id; the owner's measured review time (Dashboard: human minutes per 100 cards, measured); any card whose automatic identity was wrong (Dashboard: incorrect automatic acceptances); Windows-side setup notes for M5-1 to M5-5.
+
 ## Ground rules
 
 - This is Patrick's gaming PC. Do not run anything while he is gaming. Nothing may autostart: no service, scheduled task or startup entry. Start and stop by hand (`start.ps1` / `stop.ps1`). The service uses no GPU.

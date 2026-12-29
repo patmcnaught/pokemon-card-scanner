@@ -1,10 +1,14 @@
 # Project Status
 
-Last updated: 2026-12-29 (sol), milestone 4 plus physical tests 1 to 3 (anniversary reprints) (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
+Last updated: 2026-12-29 (sol), milestone 5 (unattended workflow) after physical tests 1 to 3 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
 Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Hardware-tested so far: three fi-7160 batches (13 cards: 2 hardware-cropped, 11 overscan incl. a 10-card blind test; 600 DPI duplex (acquisition and manifest by Codex on the Windows PC; checksums, pairing, cropping and identification on Sol).** See VALIDATION_HANDOFF.md "Physical test 1".
+
+## Preview access (milestone 5)
+
+`http://192.168.1.18:8420/?token=<token>` from the Windows PC (token in `~/pcs-private/preview/preview.env` on Sol). Isolated preview database with the 13 physically scanned cards. Running detached on Sol; to keep it running across reboots run once on Sol: `sudo ~/Projects/pokemon-card-scanner/deploy/preview/install-preview.sh`. Workflow and open Windows items: UNATTENDED_WORKFLOW.md, WINDOWS_HANDOFF.md (M5-1 to M5-5).
 
 ## Pipeline status
 

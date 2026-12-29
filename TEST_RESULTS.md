@@ -1,5 +1,9 @@
 # Test Results
 
+## 2026-12-29 (milestone 5: unattended workflow)
+
+- pytest 298 passed (new tests/test_operations.py: notifications, batch progress and single completion notice, blocked reasons, quarantine resolution, pairing swap, reprocessing rules, reverse holo routing, unattended deferred deep pass, low disk space, scanner outage, watchdog, model failure recovery, operations API). Browser: 24 of 24 (ui_check.py) and 17 of 17 (ui_check_ops.py, new) on the synthetic demo; LAN preview smoke with the token: all pages load, no page errors.
+
 ## 2026-12-29 (physical test 3 scored; anniversary reprints)
 
 - Frozen blind result scored without rerunning recognition: 7 correct, 0 wrong, 3 review per mode (as expected by Codex). Regression after the reprint work (labelled regression): 10 of 10 in every mode, 0 model calls, 1.0 to 1.4 s per card; tests 1 and 2 unchanged.

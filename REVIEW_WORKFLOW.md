@@ -82,3 +82,11 @@ Sorting: physical scan order, highest potential value, largest price difference,
 ## Supplemental photos (finish evidence)
 
 A flatbed scan may not show holofoil reliably. Static scans can show printed differences (1st Edition stamp, Shadowless border shadow, promo stamps, set symbols); foil needs light at changing angles. For finish and edition questions the panel has Attach photo (phone camera on mobile browsers): take a photo with a light at an angle so foil areas flash, or a close-up of a stamp. Photos are stored locally (`data/supplemental/<card>/`) and listed on the card. They never decide a finish automatically. V flags a card for this check and puts it in the verification queue.
+
+## Batches, drafts and the card drawer (milestone 5)
+
+- **Batches**: progress per batch (processing, needs attention, awaiting review, complete), every sheet in feed order with why it is not ready, and quarantined sheets with their own images: choose front and back, front only, or not a card. The sheet keeps its slot and SKU.
+- **Drafts**: tabs Ready to approve, Blocked (with the reason), Approved, Bulk, All; a preview of the local draft (title, price, condition, item specifics, description, both photos). Approve one, or several with an acknowledgement; every listing check runs again per card. Approval does not publish.
+- **Card drawer**: status with reasons, approve or unapprove, draft preview, second pass, identify again, swap front and back (asks first; clears identity, price, draft and approval).
+- **Notices** (top bar): batch finished or needs attention, scanner unavailable, stalled processing, transfer, storage and job errors; browser alerts when allowed.
+

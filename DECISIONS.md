@@ -133,3 +133,15 @@ A dark navy back on a black bed defeated the grey-level background check, and th
 ## 2026-12-29 (physical test 3): Anniversary reprints are separated by a detected logo, never by its absence
 Classic Collection reprints keep the original artwork, number and set symbol, so number, name, visual and model agreement cannot separate them. The anniversary Pikachu logo is detected deterministically (edge-shape templates from confirmed physical scans, any position, four orientations); a detected logo resolves a same-artwork pair to the single anniversary candidate when visual matching does not prefer an original. A missing logo keeps the card in review: no physical original has been scanned to show that absence is reliable, and accepting an expensive original for a cheap reprint is the costliest error. Rejected: colour or texture of the border as a decision signal (vintage originals have yellow borders too; recorded only), asking a larger vision model (agreement rules cannot accept these pairs, and the escalations cost up to 145 s per card without changing results), hardcoded card or product lists (the anniversary tag comes from catalog names).
 
+## 2026-12-29 (M5): Unattended processing as a mode, deep passes deferred
+Scan-and-walk-away favours completeness over speed, but straightforward cards should be ready first. Unattended runs the balanced pass for every card and queues the thorough pass for unresolved cards as a separate low-priority job that waits until the batch's first passes are done. Rejected: making Thorough the default (delays every batch for the few cards that benefit), lowering thresholds to raise coverage.
+
+## 2026-12-29 (M5): Exceptions resolved on existing records only
+Quarantine resolution, pairing correction and reprocessing never create, merge or move inventory records: a quarantined sheet can only be paired from its own images and keeps its slot and SKU; a swap changes the two images of one sheet and clears identity, price, draft and approval. Rejected: re-ingesting a corrected batch (would allocate new slots).
+
+## 2026-12-29 (M5): Notifications in the app first, deduplicated by condition
+One notice per ongoing condition (scanner outage, low disk, stalled jobs, failing job kind) and one per finished batch; repeats increase a count. Browser alerts only for new notices. External services are a sink interface for later. Rejected: a notice per card or per retry (noise during an overnight run).
+
+## 2026-12-29 (M5): LAN preview with an app token
+The preview listens on the LAN for the owner's Windows PC, restricted to 192.168.1.0/24 and loopback, with a random token (cookie after the first visit). No firewall or network change. Rejected: binding to all networks without a token; exposing through Tailscale (not requested).
+
