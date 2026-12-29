@@ -74,3 +74,26 @@ def test_no_page_is_cropped_to_an_inner_region(batch):
             assert card.shape[:2] in (img.shape[:2], img.shape[1::-1][::-1])
         else:   # a detected outline must keep nearly the whole card
             assert card.shape[0] * card.shape[1] >= 0.8 * img.shape[0] * img.shape[1], how
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.mark.parametrize("batch", _batches())
+def test_fronts_identified_as_the_confirmed_product(batch, tmp_path):
+    """Real OCR (Apple Vision), real catalog and visual matching, no language model (fast
+    path): every confirmed front must be matched to its confirmed product, never another."""
+    from app.services import ocr
+    if not (ROOT / "data" / "catalog.db").exists() or not ocr.available():
+        pytest.skip("catalog index or OCR not available on this machine")
+    from app.services.catalog_index import CatalogIndex
+    from app.services.recognizer import Config, Recognizer
+    from app.services.visual_match import VisualMatcher
+    rec = Recognizer(CatalogIndex(ROOT / "data" / "catalog.db"), ocr=ocr.read_lines, visual=VisualMatcher(),
+                     llm=None, derivatives_dir=tmp_path, config=Config())
+    for f, t in _truth()[batch]["pages"].items():
+        if t["role"] != "front" or not t.get("product_id"):
+            continue
+        r = rec.identify(FIX / batch / f, key=Path(f).stem, mode="fast")
+        assert r.product is not None and r.product.product_id == t["product_id"], (f, r.status, r.evidence)
+        assert r.status == "matched", (f, r.evidence)
