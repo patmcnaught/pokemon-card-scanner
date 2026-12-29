@@ -175,8 +175,11 @@ def test_thorough_second_pass_only_for_unresolved(tmp_path):
     r = rc.identify(img, mode="thorough")
     assert r.status == "matched" and rc.stats["second_passes"] == 0     # easy card stays fast
     rc2 = mode_rec(FakeLLM(None), FakeLLM(None), tmp_path)
-    rc2.identify(img, mode="thorough")
+    r2 = rc2.identify(img, mode="thorough")
     assert rc2.stats["second_passes"] == 1
+    # a second pass that is not accepted keeps the first pass's candidates and evidence
+    assert {c.product.product_id for c in r2.candidates} == {5, 6}
+    assert r2.evidence[-1] == "thorough second pass: no additional evidence accepted"
 
 
 def test_unknown_mode_rejected(tmp_path):

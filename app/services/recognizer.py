@@ -379,9 +379,16 @@ class Recognizer:
                 cands = self.candidates(readings, excl)
                 decided = self._decide(path, key, cands, res, excl, mode)
         if res.status != "matched" and mode == "thorough" and self.ocr:
+            # The second pass only replaces the result when it is accepted; otherwise the
+            # first pass's candidates and evidence (usually the better suggestions) are kept.
+            import copy
+            first = copy.deepcopy(res)
             self.stats["second_passes"] += 1
             if self._second_pass(path, key, readings, res):
                 self.stats["second_pass_resolved"] += 1
+            else:
+                res = first
+                res.evidence.append("thorough second pass: no additional evidence accepted")
         res.signals = {**(res.signals or {}), "mode": mode}
         self.stats["cards"] += 1
         res.readers = [r.source for r in readings] + (["visual"] if self.stats["visual_calls"] else [])
@@ -392,7 +399,7 @@ class Recognizer:
     def _second_pass(self, path: Path, key: str, readings: list[Reading], res: IdResult) -> bool:
         """Thorough mode, unresolved cards only: more OCR evidence and a wider visual pool,
         then the same gate. Returns True when the card is now matched."""
-        extra = Reading("ocr2")
+        extra = Reading("ocr2", japanese=any(r.japanese for r in readings))   # keep Japanese candidates
         card = self.card_crop(path, key)
         regions = {"bottom": (0.84, 1.0, 0.0, 1.0), "bottom_right": (0.82, 1.0, 0.45, 1.0),
                    "bottom_left": (0.82, 1.0, 0.0, 0.6), "lower_mid": (0.78, 0.92, 0.0, 1.0)}

@@ -70,6 +70,11 @@ def run(configs, split, variant, limit, thresholds_file=None, mode=None):
     th = Thresholds(**json.loads(Path(thresholds_file).read_text())) if thresholds_file else None
     ocr.read_lines(B / items[0][variant])   # warm-up
     (B / "results").mkdir(parents=True, exist_ok=True)
+    import subprocess as _sp
+    # commit of the code that RUNS (recorded at start; "dirty" when uncommitted changes exist)
+    started_commit = _sp.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    dirty = bool(_sp.run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"],
+                         capture_output=True, text=True).stdout.strip())
     for config in configs:
         pipe = make(config, cat, th)
         if mode and hasattr(pipe, "mode"):
@@ -110,8 +115,9 @@ def run(configs, split, variant, limit, thresholds_file=None, mode=None):
         import hashlib, subprocess
         ds_file = B / (f"dataset_{split}.json" if split.startswith("test") and split != "test" else "dataset.json")
         summary["provenance"] = {
-            "git_commit": subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
-                                         capture_output=True, text=True).stdout.strip(),
+            "git_commit": started_commit + ("-dirty" if dirty else ""),
+            "git_commit_at_end": subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                                                capture_output=True, text=True).stdout.strip(),
             "dataset_file": ds_file.name, "dataset_sha256": hashlib.sha256(ds_file.read_bytes()).hexdigest()[:16],
             "thresholds": getattr(getattr(pipe, "cfg", None), "thresholds", None).__dict__ if hasattr(pipe, "cfg") else None,
             "escalate_model": getattr(getattr(pipe, "escalate", None), "model", None),
