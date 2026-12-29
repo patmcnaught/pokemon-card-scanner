@@ -24,7 +24,8 @@ The panel also shows: physical location and SKU, value range (minimum to maximum
 
 - Large front image; Space switches to the back.
 - Z toggles zoom; the mouse wheel zooms at the cursor; drag pans; double click resets.
-- O loads the full-resolution original instead of the cropped derivative.
+- The viewer shows the listing view (the whole card with about 4 mm of scanner background when the scan has a visible edge); for condition questions it shows the lossless condition view. O loads the untouched original scan.
+- Magnifiers and the candidate comparison are positioned relative to the card inside the image, so the corner magnifiers show the real card corner and its edge.
 - Eight magnifiers under the image: collector number (left and right), set symbol, stamp area and the four corners. Clicking one zooms the viewer onto that region.
 - The next five cards and their front images are preloaded.
 

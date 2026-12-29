@@ -1115,3 +1115,15 @@ kbd {
   border-radius: 4px;
   border: 1px solid var(--line2);
 }
+
+.thumb-img {
+  height: 120px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 4px;
+  margin-right: 8px;
+  background: #000;
+}
+.img-note {
+  margin: 4px 0 8px;
+  max-width: 420px;
+}

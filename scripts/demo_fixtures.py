@@ -178,20 +178,23 @@ def main():
                           stamp="PROMO" if any(w in qp.set_name for w in ("Prize", "League", "Exclusive", "Prerelease")) else None)
                 im = cv2.imread(str(ref_img))
                 cv2.imwrite(str(ref_img), cv2.resize(im[40:-40, 40:-40], (400, 558)))
-        der = DEMO / "derivatives" / cid
-        der.mkdir(parents=True, exist_ok=True)
-        lf = der / "listing_front.jpg"
-        cv2.imwrite(str(lf), crop_card(cv2.imread(str(front))))
-        lb = None
-        if back.exists():
-            lb = der / "listing_back.jpg"
-            cv2.imwrite(str(lb), crop_card(cv2.imread(str(back))))
+        # the same derivative builder as production (original, condition, listing, thumbnail)
+        from app.services.processing import Processing
+        builder = Processing(db=None, queue=None, data_dir=DEMO)
+        derivs, crop_info = {}, {}
+        for side, src in (("front", front), ("back", back)):
+            if src.exists():
+                made = builder._derivatives(str(src), cid, side, None)
+                crop_info[side] = made.pop("_info", None)
+                derivs.update(made)
+        derivs["crop"] = crop_info
+        lb = derivs.get("listing_back")
         summ = lambda prod, d=None: {"product_id": prod.product_id, "name": prod.name, "set": prod.set_name,
                                      "number": prod.number, "language": prod.language, "name_score": 1.0,
                                      "visual_distance": d, "printings": list(prod.printings), "evidence": []}
         details = {"id_version": "recognizer-v1 (synthetic demo state)", "id_readers": ["ocr", "visual"],
                    "id_seconds": round(rnd.uniform(0.15, 2.5), 2),
-                   "derivatives": {"listing_front": str(lf), "listing_back": str(lb) if lb else None},
+                   "derivatives": derivs,
                    "phash": format(phash(crop_card(cv2.imread(str(front)))), "016x")}
         card = Card(id=cid, filename=front.name, path=str(front), back_filename=back.name if lb else None,
                     back_path=str(back) if lb else None, pair_status="paired" if lb else "missing_back",

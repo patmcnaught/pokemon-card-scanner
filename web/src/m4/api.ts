@@ -145,6 +145,8 @@ export interface CardDetail extends ReviewItem {
   pair_method: string | null;
   has_back: boolean;
   card_box?: { front: [number, number, number, number]; back: [number, number, number, number] };
+  image_notes?: { front: string | null; back: string | null };
+  image_margins_mm?: { front: Record<string, number> | null; back: Record<string, number> | null };
   identity_confirmed: boolean;
   prediction_original: Record<string, unknown> | null;
   invalidations: { at: number; reason: string; cleared: string[] }[];

@@ -79,6 +79,8 @@
 7. A collection-profile exclusion removes candidates but never counts as evidence for the remaining ones (M4).
 8. Re-identification and second passes never overwrite a human-confirmed identity and never create inventory records (M4).
 9. The SKU and inventory UUID are permanent; slots are never reused (M4).
+10. Image derivatives per side (physical test 2): `original_*` (the immutable scan), recognition crop (recognizer derivative; may be perspective-corrected and trimmed), `condition_*` (lossless PNG) and `listing_*` (JPEG) showing the whole card with up to 4 mm of real scanner background as a pure pixel crop (no warp, trim, padding, retouching or streak removal), and `thumb_*`. Customer images are cropped only with a valid scan DPI and a validated card outline; otherwise they are the original scan. Crop decisions and margins are stored in `details.derivatives.crop`.
+11. The scan DPI comes from the manifest, is validated (150 to 1200, consistent with the image size) and is used by pairing, recognition and derivatives; invalid or missing DPI takes the conservative path (physical test 2).
 
 ## Not built yet
 

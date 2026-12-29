@@ -137,6 +137,7 @@ export function CardDrawer({ id, onClose, onReview }: { id: string; onClose: () 
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["rcard", id], queryFn: () => review.card(id) });
   const [side, setSide] = useState<"front" | "back">("front");
+  const [view, setView] = useState<"listing" | "condition" | "original">("listing");
   const [move, setMove] = useState({ box: "", row: "", position: "" });
   const [msg, setMsg] = useState<string | null>(null);
   const d = q.data;
@@ -185,7 +186,28 @@ export function CardDrawer({ id, onClose, onReview }: { id: string; onClose: () 
                   Back
                 </button>
               </div>
-              <img className="drawer-img" src={imageUrl(id, side)} alt={`${side} scan`} />
+              <div className="seg" aria-label="Image view">
+                {(["listing", "condition", "original"] as const).map((v) => (
+                  <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}>
+                    {v === "listing" ? "Listing" : v === "condition" ? "Condition" : "Original scan"}
+                  </button>
+                ))}
+              </div>
+              <img className="drawer-img" src={view === "original" ? imageUrl(id, side, true) : imageUrl(id, side, false, view)}
+                alt={`${side} ${view}`} />
+              <div className="dim small img-note">{imageNote(d.image_notes?.[side], d.image_margins_mm?.[side])}</div>
+              {d.draft && (
+                <>
+                  <h4>Listing photos</h4>
+                  <div className="row">
+                    {(["front", "back"] as const).filter((s) => s === "front" || d.has_back).map((s) => (
+                      <a key={s} href={imageUrl(id, s)} target="_blank" rel="noreferrer" title={`${s} listing photo`}>
+                        <img className="thumb-img" src={imageUrl(id, s, false, "thumb")} alt={`${s} listing thumbnail`} />
+                      </a>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
             <div>
               <table className="kvt">
@@ -252,4 +274,14 @@ export function CardDrawer({ id, onClose, onReview }: { id: string; onClose: () 
       </aside>
     </div>
   );
+}
+
+function imageNote(how: string | null | undefined, margins: Record<string, number> | null | undefined): string {
+  if (!how) return "Image derivatives not built yet (identification pending).";
+  if (margins) {
+    const m = Object.values(margins);
+    return `Whole card with ${Math.min(...m).toFixed(1)} to ${Math.max(...m).toFixed(1)} mm of scanner background; pixels unaltered.`;
+  }
+  if (how.startsWith("whole image")) return "Original scan (the scanner cropped to the card; edges may be trimmed by the scanner).";
+  return `Original scan kept: ${how.replace(/^rejected: /, "")}`;
 }

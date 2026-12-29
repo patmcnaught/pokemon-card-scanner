@@ -1,5 +1,33 @@
 # Validation Handoff
 
+# Physical test 2 (2026-12-29): overscan scan, DPI, whole-card derivatives
+
+1. **Branch:** `dev/sol-phase0-1` (not merged). **Commits:** `0eceb0d` (DPI, crop guard, derivatives, joined codes, fixtures), `d4e06e3` (joined-code tests), then the commit adding this section.
+2. **Batch:** `batch-20261229-112351`, the same Nidoran F card as test 1, scanned by Codex with hardware overscan, a controlled software crop (1786, 245, 1740, 2310) and 180 degree rotation: 1740 x 2310 PNG at 600 DPI, black background around the whole card. Checksums match the manifest. Preserved separately and read-only in `~/pcs-private/physical/batch-20261229-112351/`; truth added to `truth.json` (independent of test 1).
+3. **Before the fixes (reported first, thresholds untouched):** recognition correct in all modes (716483, 0.2 to 0.6 s, no model calls), but the sheet was quarantined: on the back, the dark navy border against black looked like background in grey levels and the contour finder's landscape inner region (1296 x 879 px) was accepted; the template matcher correctly refused it (scale 0.64, rotated 90 degrees). The front's crop found the real edge but trimmed 3% (about 2.5 mm) per side. OCR read the code as "J 30CEN 087/128".
+4. **Changes:**
+   - *DPI:* read from the manifest at ingest, validated (a number from 150 to 1200, and the image at least about card-sized at that DPI), stored as `details.scan_dpi`, passed to pairing features, the recognition crop (and so visual matching and the model views), duplicate hashing and the image derivatives. Missing or invalid DPI takes the conservative path and is noted.
+   - *Crop guard:* background compared by colour, not grey (navy border vs black bed); an outline must have the scan's orientation (landscape outline in a portrait scan is rejected); physical size within 5% with a DPI (real cards measured within 2%; a card's inner frame is 7 to 10% smaller); an image already card-sized at the DPI is the card. A second detector (colour distance to the background, streaks filtered from the mask only) runs only with a valid DPI.
+   - *Derivatives:* original (immutable), recognition crop (recognizer, may trim), condition (lossless PNG), listing (JPEG), thumbnail (480 px). Condition and listing are a pure pixel crop with up to 4 mm of real scanner background, clamped to the scan; never trimmed, warped, padded, reconstructed or retouched; the scanner streak stays visible. Without a valid DPI or a validated outline they are the original scan; a hardware-cropped JPEG listing photo is the original file byte for byte.
+   - *API and UI:* `/api/cards/{id}/image/{side}?variant=listing|condition|thumb|recognition|original`; the inventory drawer has Listing / Condition / Original scan views, an image note and the draft's listing photos; the review viewer uses the condition view for condition questions; magnifiers and candidate comparison are mapped through the card's position in the image.
+   - *Set codes:* "30CEN 087/128" is accepted when the part before the language is a known 3-character code for that language and the token is not itself a code; words like "OPEN 10" are never split.
+5. **Results (production code, isolated database per mode, `scripts/physical_run.py --truth`):**
+
+| Dataset | Fast | Balanced | Thorough |
+|---|---|---|---|
+| Test 1, hardware crop (2 cards) | 2 of 2 paired, 2 correct, 0 wrong | same | same |
+| Test 2, overscan (1 card) | 1 of 1 paired, 1 correct, 0 wrong | same | same |
+
+   - Customer images, overscan card: front 1683 x 2252 px and back 1678 x 2250 px, 4.0 mm of background on every side, all corners and edges included; test 1 cards: the original scans (no background available, noted in the UI).
+   - Identification 0.9 to 1.3 s per card including derivative generation; ingest 0.25 to 0.32 s per batch; no model calls.
+   - UI on the real scans (isolated server, private screenshots in `~/pcs-private/physical/results/2026-12-29-ui/`): 42 of 42 checks: every view of every side loads, listing photo thumbnails, image notes, drafts blocked only on condition, review uses the condition view, no page errors.
+6. **Regression:** pytest 263 passed (new `tests/test_image_derivatives.py`: navy border on black with and without DPI, landscape inner crop, missing and invalid DPI, DPI inconsistent with image size, whole-edge preservation as a pure pixel crop, original untouched, byte-identical JPEG listing, API variants; joined-code tests; physical fixtures for both datasets incl. recognition with DPI). Calibration split A/B (409 simulated cards, fast): 281 to 283 correct, 0 wrong.
+7. **Known artifact:** a 4 px vertical red line on the back image (columns 1370 to 1373), present in the scanner's original JPEG (Codex). Not removed in software; Codex is addressing it on the scanner.
+8. **Larger blind batch:** run `python scripts/physical_run.py ~/batch-...` (blind, all modes; results and a summary table go to `~/pcs-private/physical/results/`), then, after Codex's truth is added to `truth.json`, rerun with `--truth` for pairing and identification scores. `scripts/physical_dataset.py` still turns a truth CSV into a benchmark dataset for `benchmark_v2.py`. Add any new back design (Japanese, old) as a confirmed template first, or those sheets are quarantined.
+9. **Review focus:** `detect_card` / `_check_outline` (an inner region accepted as the card, or a real card refused); `customer_crop` (anything other than a pure pixel crop; margins); DPI fallbacks; `_set_code_candidates` with `joined` codes.
+
+---
+
 # Physical test 1 (2026-12-29): first fi-7160 scans, pairing, cropping and set codes
 
 1. **Branch:** `dev/sol-phase0-1` (not merged).

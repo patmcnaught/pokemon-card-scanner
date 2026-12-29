@@ -472,6 +472,12 @@ class ReviewService:
                             "number": product.number, "rarity": product.rarity, "language": product.language,
                             "printings": product.printings} if product else None,
                 "pair_status": card.pair_status, "pair_method": card.pair_method, "has_back": bool(card.back_path),
+                "image_notes": {s: (((d.get("derivatives") or {}).get("crop") or {}).get(s) or {}).get("how")
+                                if isinstance(((d.get("derivatives") or {}).get("crop") or {}).get(s), dict) else None
+                                for s in ("front", "back")},
+                "image_margins_mm": {s: (((d.get("derivatives") or {}).get("crop") or {}).get(s) or {}).get("margins_mm")
+                                     if isinstance(((d.get("derivatives") or {}).get("crop") or {}).get(s), dict) else None
+                                     for s in ("front", "back")},
                 "card_box": {s: ((((d.get("derivatives") or {}).get("crop") or {}).get(s) or {}).get("card_box")
                                  if isinstance(((d.get("derivatives") or {}).get("crop") or {}).get(s), dict) else None)
                              or [0, 0, 1, 1] for s in ("front", "back")},

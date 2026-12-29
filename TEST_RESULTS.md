@@ -1,5 +1,10 @@
 # Test Results
 
+## 2026-12-29 (physical test 2: overscan), branch dev/sol-phase0-1
+
+- **Hardware-tested:** overscan scan of the same card (1740 x 2310 PNG, 600 DPI, black background). Both physical datasets pass independently in all modes: test 1 2 of 2 paired and correct, test 2 1 of 1; overscan listing and condition images keep the whole card with 4.0 mm of background per side. UI on the real scans: 42 of 42 checks (`~/pcs-private/physical/results/2026-12-29-ui/`).
+- pytest 263 passed (new `tests/test_image_derivatives.py`, joined set-code tests, physical fixtures for both datasets). eslint, tsc and build clean. Calibration split A/B: 283 correct, 0 wrong (from 281).
+
 ## 2026-12-29 (physical test 1), branch dev/sol-phase0-1
 
 - **Hardware-tested** (first real scans): one fi-7160 batch, 2 cards, 600 DPI duplex, acquired by Codex. Checksums 4 of 4; front/back 4 of 4; pairing 2 of 2 sheets (also leave-one-out on the back templates); both fronts identified as the confirmed product in Fast, Balanced and Thorough, 0.14 to 0.32 s per card, no model calls. Drafts built and correctly blocked on condition review. Details: VALIDATION_HANDOFF.md "Physical test 1".

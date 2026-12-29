@@ -37,7 +37,7 @@ The next slot can only move forward: moving it back could hand out a slot that a
 |---|---|
 | Find a card | Inventory search: SKU, inventory UUID, name, set or number (all words must match). Sold or removed cards are hidden unless "include sold/removed" is ticked. |
 | See a batch | Batch storage map: every sheet in feed order with its slot, coloured resolved, needs review, quarantined or skipped, or removed. Divider boundaries are marked. Click a slot for its details. |
-| Card details | Drawer with front and back, product, printing, condition, value, price, draft state, approval (a separate step), eBay state, pairing and the invalidation history. |
+| Card details | Drawer with front and back in three views (Listing, Condition, Original scan), a note on how the image was made (whole card with its background margin, or the original scan and why), the draft's listing photos, product, printing, condition, value, price, draft state, approval (a separate step), eBay state, pairing and the invalidation history. |
 | Move a card | Details > Move: box, row and position. Refused if another card in storage occupies the slot or the slot is outside the layout. The SKU stays the same. |
 | Remove a card | Details > Remove: sold, lost, rescan duplicate or damaged. The record stays (with the slot, time and reason) and the slot is not reused. Restore undoes it. |
 | Multiple copies | Each physical copy has its own record, slot, condition and finish. Nothing is copied between copies automatically (grouped review applies a choice only to cards you tick and confirm). |
