@@ -104,14 +104,25 @@ class Processing:
                 "quarantined": len(res.quarantined), "warnings": res.warnings}
 
     # ------------------------------------------------------------ identify
-    def _listing_photo(self, src: str, card_id: str, name: str) -> Optional[str]:
-        from app.services.card_visual import crop_card
+    def _listing_photo(self, src: str, card_id: str, name: str, notes: Optional[dict] = None) -> Optional[str]:
+        """Cropped listing photo; when the crop is not trustworthy the original scan is copied
+        byte for byte instead (never a misleading partial image). notes[name] records how."""
+        from app.services.card_visual import crop_card_checked
         img = cv2.imread(src)
         if img is None:
             return None
         out = self.data_dir / "derivatives" / card_id / name
         out.parent.mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(str(out), crop_card(img), [cv2.IMWRITE_JPEG_QUALITY, 92])
+        card, how = crop_card_checked(img)
+        if how.startswith("detected"):
+            cv2.imwrite(str(out), card, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        else:
+            import shutil
+            out = out.with_suffix(Path(src).suffix.lower() or ".jpg")
+            shutil.copyfile(src, out)
+            how += " (listing photo is the original scan)"
+        if notes is not None:
+            notes[name] = how
         return str(out)
 
     def reidentify(self, card_id: str):
@@ -161,9 +172,10 @@ class Processing:
             "needs": r.needs, "base_identity": r.base_identity, "bulk_review": r.bulk_review,
         })
         der = d.setdefault("derivatives", {})
-        der["listing_front"] = self._listing_photo(card.path, card_id, "listing_front.jpg")
+        crop_notes = der.setdefault("crop", {})
+        der["listing_front"] = self._listing_photo(card.path, card_id, "listing_front.jpg", crop_notes)
         if card.back_path:
-            der["listing_back"] = self._listing_photo(card.back_path, card_id, "listing_back.jpg")
+            der["listing_back"] = self._listing_photo(card.back_path, card_id, "listing_back.jpg", crop_notes)
         card.details = d
         card.approved = False
         if r.product:

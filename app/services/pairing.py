@@ -157,8 +157,10 @@ def pair_folder(folder: Path, allow_alternating: bool = False,
     """
     folder = Path(folder)
     if (folder / MANIFEST_NAME).exists():
+        # Default "front": with the documented loading orientation the fi-7160 delivers the
+        # front first (physically verified by Codex, 2026-12-29). "auto" infers it per batch.
         return _pair_manifest(folder, library, geometry_mode, after_anomaly, learn,
-                              first_side or os.getenv("DUPLEX_FIRST_SIDE", "auto"))
+                              first_side or os.getenv("DUPLEX_FIRST_SIDE", "front"))
     return _pair_by_name(folder, allow_alternating, reference_back)
 
 
@@ -214,6 +216,10 @@ def _pair_manifest(folder: Path, library, geometry_mode, after_anomaly, learn, f
         page["visual"] = vis
 
     by_driver = all(p.get("sheet_source") == "driver_document" for p in pages) and bool(pages)
+    # Driver page-side metadata (TWEI_PAGESIDE): each sheet must be one top and one bottom page
+    # in consecutive order. With a known loading orientation it says which page is the front.
+    side_meta = bool((manifest.get("driver_metadata") or {}).get("page_side")) and bool(pages) and \
+        all(p.get("sheet_side") in ("top", "bottom") for p in pages)
     sheets: dict[int, list[dict]] = {}
     for page in pages:
         sheets.setdefault(int(page["sheet"]), []).append(page)
@@ -275,7 +281,7 @@ def _pair_manifest(folder: Path, library, geometry_mode, after_anomaly, learn, f
             res.sheets.append(SheetSlot(order, key, "quarantined", True))
             continue
 
-        problems, cascade = _sheet_problems(entries, by_driver, geometry_mode, cv)
+        problems, cascade = _sheet_problems(entries, by_driver, geometry_mode, cv, side_meta, first_side)
         if not problems and majority and _orientation(entries) != majority:
             problems, cascade = ["front/back order reversed relative to the rest of the batch "
                                  "(card loaded the other way up, or a page was lost before this sheet)"], True
@@ -304,7 +310,8 @@ def _pair_manifest(folder: Path, library, geometry_mode, after_anomaly, learn, f
     return res
 
 
-def _sheet_problems(entries: list[dict], by_driver: bool, geometry_mode: str, cv) -> tuple[list[str], bool]:
+def _sheet_problems(entries: list[dict], by_driver: bool, geometry_mode: str, cv, side_meta: bool = False,
+                    first_side: Optional[str] = None) -> tuple[list[str], bool]:
     """Problems for one sheet, and whether they could mean the page sequence shifted."""
     problems, cascade = [], False
     for e in entries:
@@ -317,11 +324,25 @@ def _sheet_problems(entries: list[dict], by_driver: bool, geometry_mode: str, cv
         cascade = True
     if problems:
         return problems, cascade
+    if side_meta:
+        a, b = sorted(entries, key=lambda e: e["seq"])
+        if {a["sheet_side"], b["sheet_side"]} != {"top", "bottom"} or int(b["seq"]) != int(a["seq"]) + 1:
+            return ["driver side metadata does not show one top and one bottom page in sequence"], True
     classes = sorted(e["visual"].cls for e in entries)
     if classes == ["back", "front"]:
         pass
     elif by_driver and classes in (["back", "uncertain"], ["front", "uncertain"]):
         pass  # sheet grouping is trusted; the confident page decides the faces
+    elif side_meta and first_side in ("front", "back") and classes in (["back", "uncertain"], ["front", "uncertain"]):
+        # Sequence, page side and loading orientation agree on the faces; the confident page
+        # must be on the side where its face is expected, otherwise it is an anomaly.
+        front_side = "top" if first_side == "front" else "bottom"
+        sure = next(e for e in entries if e["visual"].cls != "uncertain")
+        expected = "front" if sure["sheet_side"] == front_side else "back"
+        if sure["visual"].cls != expected:
+            problems.append(f"{sure['path'].name} looks like a {sure['visual'].cls} but the scanner delivered it "
+                            f"on the {sure['sheet_side']} side, where the {expected} is expected")
+            cascade = True
     else:
         names = {"front": "front", "back": "back", "uncertain": "unclassified page"}
         problems.append(f"sheet has {names[classes[0]]} + {names[classes[1]]}, expected one front and one back")

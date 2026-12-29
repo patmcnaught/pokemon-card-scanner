@@ -55,6 +55,7 @@ class PageFeatures:
     thumb: np.ndarray
     hist: np.ndarray
     geometry: Geometry
+    gray: Optional[np.ndarray] = None    # normalised central artwork for template matching
 
 
 @dataclass
@@ -110,20 +111,79 @@ def has_background(img: np.ndarray) -> bool:
     return float(border.std()) < 18.0
 
 
-def crop_card(img: np.ndarray) -> np.ndarray:
-    if not has_background(img):  # already a card-only image (e.g. a catalog photo)
-        return cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE) if img.shape[1] > img.shape[0] else img
+CARD_ASPECT = 63.0 / 88.0          # short / long side of a standard card
+ASPECT_TOL = 0.05                   # +- on the short/long ratio
+MAX_CROP_SKEW = 10.0                # degrees; a fed card is never skewed more than this
+MIN_OUTSIDE_BACKGROUND = 0.5       # share of pixels outside the outline that look like the scanner bed
+CARD_INCHES = (2.5, 3.5)
+
+
+def _portrait(img: np.ndarray) -> np.ndarray:
+    return cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE) if img.shape[1] > img.shape[0] else img
+
+
+def _card_shaped(w: float, h: float) -> bool:
+    return min(w, h) > 0 and abs(min(w, h) / max(w, h) - CARD_ASPECT) <= ASPECT_TOL
+
+
+def _outside_background_share(g: np.ndarray, pts) -> Optional[float]:
+    """Share of pixels outside the detected outline whose grey level is close to the image
+    border (the scanner background). Card art outside the outline means the outline is an
+    inner region, not the card edge. Simulated scans: min 0.55 (600 sampled); the physical
+    card back that was once cropped to its own artwork: 0.31."""
+    H, W = g.shape
+    m = np.zeros_like(g)
+    cv2.fillConvexPoly(m, np.asarray(pts, np.int32).reshape(-1, 2), 255)
+    k = max(3, int(min(H, W) * 0.015))
+    m = cv2.dilate(m, np.ones((k, k), np.uint8))
+    out = g[m == 0]
+    if len(out) < 100:
+        return None
+    b = max(3, min(H, W) // 100)
+    ring = np.concatenate([g[:b].ravel(), g[-b:].ravel(), g[:, :b].ravel(), g[:, -b:].ravel()])
+    return float((np.abs(out.astype(np.int32) - int(np.median(ring))) <= 30).mean())
+
+
+def crop_card_checked(img: np.ndarray, dpi: Optional[float] = None) -> tuple[np.ndarray, str]:
+    """
+    Card image plus how it was obtained: "detected outline", "whole image (...)" or
+    "rejected: ...". A detected outline is used only when its geometry is plausible for a
+    card: card aspect ratio, small skew, scanner background (not card art) outside it, and
+    with the scan DPI also the physical size. Otherwise the original image is returned untouched, never an inner
+    region (a dark-bordered card back once produced a crop of its own artwork).
+    """
+    if not has_background(img):  # already a card-only image (catalog photo, hardware crop)
+        return _portrait(img), "whole image (no background around the card)"
     _, pts = measure_geometry(img)
-    if pts is not None and len(pts) == 4:
-        card = four_point_transform(img, pts)
-    else:
-        card = img
-    if card.shape[1] > card.shape[0]:  # landscape -> portrait
-        card = cv2.rotate(card, cv2.ROTATE_90_CLOCKWISE)
+    if pts is None or len(pts) != 4:
+        return _portrait(img), "rejected: no four-cornered card outline; original kept"
+    H, W = img.shape[:2]
+    (_, _), (rw, rh), angle = cv2.minAreaRect(np.asarray(pts, dtype=np.float32).reshape(-1, 2))
+    skew = abs(((angle + 45) % 90) - 45)
+    why = None
+    if not _card_shaped(rw, rh):
+        why = f"outline aspect {min(rw, rh) / max(rw, rh, 1):.3f} is not a card ({CARD_ASPECT:.3f})"
+    elif skew > MAX_CROP_SKEW:
+        why = f"outline skew {skew:.1f} degrees"
+    elif (share := _outside_background_share(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), pts)) is not None \
+            and share < MIN_OUTSIDE_BACKGROUND:
+        why = (f"only {share:.0%} of the image outside the outline looks like scanner background "
+               "(the outline is inner artwork or a border, not the card edge)")
+    elif dpi:
+        exp_long, exp_short = CARD_INCHES[1] * dpi, CARD_INCHES[0] * dpi
+        if not (0.9 * exp_long <= max(rw, rh) <= 1.1 * exp_long and 0.9 * exp_short <= min(rw, rh) <= 1.1 * exp_short):
+            why = f"outline {max(rw, rh) / dpi:.2f} in long side at {dpi:.0f} DPI (card is {CARD_INCHES[1]} in)"
+    if why:
+        return _portrait(img), f"rejected: {why}; original kept"
+    card = _portrait(four_point_transform(img, pts))
     # Drop a thin border so a few pixels of scanner background do not dominate.
     h, w = card.shape[:2]
     m = int(min(h, w) * 0.03)
-    return card[m:h - m, m:w - m] if h > 4 * m and w > 4 * m else card
+    return (card[m:h - m, m:w - m] if h > 4 * m and w > 4 * m else card), "detected outline"
+
+
+def crop_card(img: np.ndarray, dpi: Optional[float] = None) -> np.ndarray:
+    return crop_card_checked(img, dpi)[0]
 
 
 def features(path: Path) -> PageFeatures:
@@ -136,7 +196,109 @@ def features(path: Path) -> PageFeatures:
     hsv = cv2.cvtColor(cv2.resize(card, (96, 132)), cv2.COLOR_BGR2HSV)
     hist = cv2.calcHist([hsv], [0, 1], None, [HUE_BINS, SAT_BINS], [0, 180, 0, 256]).flatten()
     hist = hist / (hist.sum() + 1e-6)
-    return PageFeatures(gray, hist.astype(np.float32), geo)
+    return PageFeatures(gray, hist.astype(np.float32), geo, match_gray(card))
+
+
+# --------------------------------------------------------------- template matching
+# Owner-confirmed back scans are compared with each page by local features, not by a
+# whole-image thumbnail: SIFT keypoints on the central artwork (so a few millimetres of
+# edge lost to scanner cropping do not matter), a RANSAC similarity transform (corrects
+# scale, translation and rotation, including upside down), then the correlation of the
+# aligned images. A back of the same design gives hundreds of consistent matches and a high
+# correlation; a card front gives a handful. Calibration: see tests/test_back_templates.py
+# and IDENTIFICATION_ACCURACY.md (physical backs vs thousands of catalog fronts).
+
+MATCH_H = 640
+CENTRAL_MARGIN = 0.08
+BACK_MIN_INLIERS = int(os.getenv("BACK_MIN_INLIERS", "40"))
+BACK_MIN_NCC = float(os.getenv("BACK_MIN_NCC", "0.5"))
+NOT_BACK_MAX_INLIERS = int(os.getenv("NOT_BACK_MAX_INLIERS", "15"))
+
+
+@dataclass
+class BackTemplate:
+    label: str
+    gray: np.ndarray
+    kp: list
+    des: Optional[np.ndarray]
+
+
+@dataclass
+class TemplateMatch:
+    label: str
+    verdict: str          # back | not_back | unclear
+    inliers: int
+    scale: Optional[float] = None
+    rotation: Optional[float] = None
+    ncc: Optional[float] = None
+
+    def describe(self) -> str:
+        geo = f", scale {self.scale:.2f}, rotation {self.rotation:.0f}" if self.scale is not None else ""
+        ncc = f", correlation {self.ncc:.2f}" if self.ncc is not None else ""
+        return f"{self.label}: {self.inliers} consistent features{geo}{ncc}"
+
+
+def match_gray(card_bgr: np.ndarray) -> np.ndarray:
+    h, w = card_bgr.shape[:2]
+    g = cv2.cvtColor(cv2.resize(card_bgr, (max(1, round(w * MATCH_H / h)), MATCH_H), interpolation=cv2.INTER_AREA),
+                     cv2.COLOR_BGR2GRAY)
+    g = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(g)
+    mh, mw = int(g.shape[0] * CENTRAL_MARGIN), int(g.shape[1] * CENTRAL_MARGIN)
+    return g[mh:g.shape[0] - mh, mw:g.shape[1] - mw]
+
+
+def _keypoints(gray: np.ndarray):
+    return cv2.SIFT_create(nfeatures=1500).detectAndCompute(gray, None)
+
+
+def make_template(label: str, card_bgr: np.ndarray) -> BackTemplate:
+    g = match_gray(card_bgr)
+    kp, des = _keypoints(g)
+    return BackTemplate(label, g, kp, des)
+
+
+def match_template(page_gray: np.ndarray, page_kd, t: BackTemplate) -> TemplateMatch:
+    kp, des = page_kd
+    if des is None or t.des is None or len(kp) < 8 or len(t.kp) < 8:
+        return TemplateMatch(t.label, "not_back", 0)
+    good = [m for m, n in (p for p in cv2.BFMatcher(cv2.NORM_L2).knnMatch(des, t.des, k=2) if len(p) == 2)
+            if m.distance < 0.75 * n.distance]
+    if len(good) < 6:
+        return TemplateMatch(t.label, "not_back", len(good))
+    src = np.float32([kp[m.queryIdx].pt for m in good])
+    dst = np.float32([t.kp[m.trainIdx].pt for m in good])
+    M, mask = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=5.0,
+                                          maxIters=2000, confidence=0.995)
+    if M is None or mask is None:
+        return TemplateMatch(t.label, "not_back", 0)
+    inl = int(mask.sum())
+    scale = float(np.hypot(M[0, 0], M[1, 0]))
+    rot = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
+    th, tw = t.gray.shape
+    warped = cv2.warpAffine(page_gray, M, (tw, th))
+    valid = cv2.warpAffine(np.ones_like(page_gray, np.float32), M, (tw, th)) > 0.5
+    ncc = 0.0
+    if valid.mean() >= 0.5:
+        a = cv2.GaussianBlur(warped, (5, 5), 0).astype(np.float32)[valid]
+        b = cv2.GaussianBlur(t.gray, (5, 5), 0).astype(np.float32)[valid]
+        a, b = (a - a.mean()) / (a.std() + 1e-6), (b - b.mean()) / (b.std() + 1e-6)
+        ncc = float((a * b).mean())
+    geom_ok = 0.8 <= scale <= 1.25 and min(abs(rot), abs(abs(rot) - 180)) <= 8
+    if geom_ok and inl >= BACK_MIN_INLIERS and ncc >= BACK_MIN_NCC:
+        verdict = "back"
+    elif inl < NOT_BACK_MAX_INLIERS or not geom_ok:
+        verdict = "not_back"      # few consistent features, or only an implausible transform
+    else:
+        verdict = "unclear"
+    return TemplateMatch(t.label, verdict, inl, round(scale, 3), round(rot, 1), round(ncc, 3))
+
+
+def best_template_match(f: "PageFeatures", templates: list[BackTemplate]) -> Optional[TemplateMatch]:
+    if not templates or f.gray is None:
+        return None
+    kd = _keypoints(f.gray)
+    rank = {"back": 2, "unclear": 1, "not_back": 0}
+    return max((match_template(f.gray, kd, t) for t in templates), key=lambda m: (rank[m.verdict], m.inliers))
 
 
 def distance(a_thumb, a_hist, b_thumb, b_hist) -> float:
@@ -155,6 +317,7 @@ class BackLibrary:
     def __init__(self, path: Optional[Path] = None, templates_dir: Optional[Path] = None):
         self.path = Path(path) if path else None
         self.signatures: list[BackSignature] = []
+        self.templates: list[BackTemplate] = []     # owner-confirmed back scans (feature matching)
         if self.path and self.path.exists():
             data = np.load(self.path, allow_pickle=False)
             for i, label in enumerate(data["labels"]):
@@ -163,6 +326,7 @@ class BackLibrary:
             for p in sorted(Path(templates_dir).glob("*.jp*g")) + sorted(Path(templates_dir).glob("*.png")):
                 f = features(p)
                 self.signatures.append(BackSignature(f"template:{p.stem}", f.thumb, f.hist))
+                self.templates.append(make_template(f"template:{p.stem}", crop_card(_load_bgr(p))))
 
     def nearest(self, f: PageFeatures) -> tuple[Optional[float], Optional[str]]:
         best, label = None, None
@@ -201,7 +365,7 @@ class BackLibrary:
 
 def default_library() -> BackLibrary:
     data = Path(os.getenv("DATA_DIR", str(Path(__file__).resolve().parents[2] / "data")))
-    return BackLibrary(data / "back_library.npz", data / "back_templates")
+    return BackLibrary(data / "back_library.npz", Path(os.getenv("BACK_TEMPLATES_DIR", str(data / "back_templates"))))
 
 
 # --------------------------------------------------------------- classification
@@ -256,17 +420,32 @@ def classify_pages(feats: list[Optional[PageFeatures]], library: Optional[BackLi
             refs = []
 
     out: list[PageVisual] = []
+    templates = getattr(library, "templates", [])
     for i, f in enumerate(feats):
         if f is None:
             out.append(PageVisual("uncertain", None, None, None, "unreadable"))
             continue
-        if not refs:
-            out.append(PageVisual("uncertain", None, None, f.geometry, note or "no back reference"))
-            continue
-        best = min(((distance(f.thumb, f.hist, r.thumb, r.hist), r.label) for r in refs), key=lambda t: t[0])
-        d, label = best
-        cls = "back" if d <= T_BACK else "front" if d >= T_FRONT else "uncertain"
-        out.append(PageVisual(cls, round(d, 4), label, f.geometry))
+        if refs:
+            d, label = min(((distance(f.thumb, f.hist, r.thumb, r.hist), r.label) for r in refs), key=lambda t: t[0])
+            vis = PageVisual("back" if d <= T_BACK else "front" if d >= T_FRONT else "uncertain", round(d, 4), label,
+                             f.geometry)
+        else:
+            vis = PageVisual("uncertain", None, None, f.geometry, note or "no back reference")
+        tm = best_template_match(f, templates)
+        if tm is not None:
+            # Feature matching against owner-confirmed backs is the stronger signal: it works for
+            # one-card batches and tolerates cropping and orientation differences.
+            if tm.verdict == "back":
+                vis = PageVisual("back", round(1 - (tm.ncc or 0), 4), tm.label, f.geometry,
+                                 f"matches a confirmed back ({tm.describe()})")
+            elif vis.cls == "back":
+                vis.note = f"batch back signature; no confirmed back template matches ({tm.describe()})"
+            elif tm.verdict == "not_back" and (vis.cls == "front" or vis.distance is None):
+                vis = PageVisual("front", vis.distance, tm.label, f.geometry,
+                                 f"not a known back design ({tm.describe()})")
+            else:
+                vis.note = (vis.note + "; " if vis.note else "") + f"template match unclear ({tm.describe()})"
+        out.append(vis)
     return out
 
 

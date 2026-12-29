@@ -1,0 +1,76 @@
+"""Physically verified regression fixtures: real fi-7160 scans with owner/Codex-confirmed
+truth. The scans and truth live outside Git (PHYSICAL_FIXTURES_DIR, default
+~/pcs-private/physical, see its README); these tests skip when the folder is absent.
+Identities come from truth.json, never from this file or the application code."""
+
+import hashlib
+import json
+import os
+import shutil
+from pathlib import Path
+
+import cv2
+import pytest
+
+FIX = Path(os.getenv("PHYSICAL_FIXTURES_DIR", str(Path.home() / "pcs-private" / "physical")))
+TEMPLATES = Path(os.getenv("PHYSICAL_BACK_TEMPLATES", str(FIX.parent / "back_templates")))
+pytestmark = pytest.mark.skipif(not (FIX / "truth.json").exists(), reason="private physical fixtures not present")
+
+
+def _truth():
+    return json.loads((FIX / "truth.json").read_text())["batches"]
+
+
+def _batches():
+    return list(_truth()) if (FIX / "truth.json").exists() else []
+
+
+@pytest.mark.parametrize("batch", _batches())
+def test_checksums_match_the_scanner_manifest(batch):
+    m = json.loads((FIX / batch / "manifest.json").read_text())
+    for p in m["pages"]:
+        assert hashlib.sha256((FIX / batch / p["file"]).read_bytes()).hexdigest() == p["sha256"]
+
+
+def _library_without(tmp_path, exclude_files):
+    """Back library from the confirmed back templates, leaving out the batch's own backs
+    when they are the template source (each back must be recognised by a different scan)."""
+    from app.services.card_visual import BackLibrary
+    d = tmp_path / "tmpl"
+    d.mkdir(parents=True)
+    excl = {hashlib.sha256(Path(f).read_bytes()).hexdigest() for f in exclude_files}
+    for t in TEMPLATES.glob("*.jp*g"):
+        if hashlib.sha256(t.read_bytes()).hexdigest() not in excl:
+            shutil.copy(t, d / t.name)
+    return BackLibrary(None, d), len(list(d.iterdir()))
+
+
+@pytest.mark.parametrize("batch", _batches())
+def test_front_back_pairing_matches_truth(batch, tmp_path):
+    from app.services.pairing import pair_folder
+    pages = _truth()[batch]["pages"]
+    backs = [FIX / batch / f for f, t in pages.items() if t["role"] == "back"]
+    for leave_out in backs:   # every back recognised from the other confirmed back(s) only
+        lib, n = _library_without(tmp_path / leave_out.stem, [leave_out])
+        if n == 0:
+            pytest.skip("need a back template other than the batch's own back")
+        res = pair_folder(FIX / batch, library=lib, learn=False)
+        assert not res.quarantined, [q.reason for q in res.quarantined]
+        got = {(p.front.name, p.back.name) for p in res.pairs}
+        want = {}
+        for f, t in pages.items():
+            want.setdefault(t["sheet"], {})[t["role"]] = f
+        assert got == {(v["front"], v["back"]) for v in want.values()}
+        assert all(p.status == "paired" for p in res.pairs)
+
+
+@pytest.mark.parametrize("batch", _batches())
+def test_no_page_is_cropped_to_an_inner_region(batch):
+    from app.services.card_visual import crop_card_checked
+    for f in _truth()[batch]["pages"]:
+        img = cv2.imread(str(FIX / batch / f))
+        card, how = crop_card_checked(img)
+        if not how.startswith("detected"):
+            assert card.shape[:2] in (img.shape[:2], img.shape[1::-1][::-1])
+        else:   # a detected outline must keep nearly the whole card
+            assert card.shape[0] * card.shape[1] >= 0.8 * img.shape[0] * img.shape[1], how
