@@ -31,7 +31,7 @@ load_dotenv()
 # Configuration
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "9000"))
-DATA_DIR = Path(__file__).parent.parent / "data"
+DATA_DIR = Path(os.getenv("APP_DATA_DIR", str(Path(__file__).parent.parent / "data")))   # preview: isolated folder
 CATALOG_DIR = DATA_DIR / "tcgcsv"
 GRADING_THRESHOLD = float(os.getenv("GRADING_VALUE_THRESHOLD", "25.0"))
 NAS_SCAN_PATH = Path(os.getenv("NAS_SCAN_PATH", "/mnt/192.168.1.186/card-scans"))
