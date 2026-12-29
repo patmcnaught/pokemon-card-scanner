@@ -112,3 +112,15 @@ Two automatic errors on test5 led to two narrow rules: no acceptance from a name
 ## 2026-12-29 (M4): Balanced stays the default mode
 On test5, Thorough's second pass was accepted on 21 of 157 unresolved cards, all correct (mostly vintage English numbers), for about 1.8x the mean time per card. It is offered as the targeted second pass from the review screen and as a mode for vintage batches rather than as the default.
 
+## 2026-12-29 (physical test 1): Back classification by feature matching against confirmed backs
+The first real fi-7160 batch showed that whole-image thumbnails of two identical backs differ by 0.42 (0.16 counts as a back) because the scanner crops every page differently, and that a 2-card batch never has the three repeated backs the batch-cluster rule needs. Owner-confirmed back scans are now templates compared by SIFT on the central artwork, a RANSAC similarity transform and the aligned correlation. Rejected: loosening the thumbnail thresholds (would let fronts with similar colours pass), requiring larger batches (one-card batches are a real workflow), trusting duplex order alone (a lost page would silently mispair). Calibration: 0 of 1,200 catalog fronts called a back, 120 of 120 augmented real backs recognised from the other back.
+
+## 2026-12-29 (physical test 1): Scanner side metadata and loading orientation are pairing evidence
+Codex verified on hardware that the fi-7160 delivers sequential pages, alternating top/bottom side metadata, and the front first with the current loading; the document number stays 1. Pairing now requires one top and one bottom page in sequence per sheet, defaults `DUPLEX_FIRST_SIDE` to front, and accepts a sheet with one unclassified page only when the confident page is on its expected side. Rejected: pairing by side metadata without any visual check (a reversed card would be paired wrong).
+
+## 2026-12-29 (physical test 1): Crop only when the outline is plausibly the card edge
+A dark-bordered, hardware-cropped back looked like it had a background and was cropped to a rotated piece of its artwork. A detected outline is now used only with a card aspect ratio, small skew, scanner background outside it and (with the DPI) a card's physical size; otherwise the original image is kept and listing photos are the original scan. Rejected: an outline-to-image area rule (it refused 280 of 400 simulated scans that legitimately have a margin).
+
+## 2026-12-29 (physical test 1): Printed set codes and symbol-tolerant names
+Modern cards print "<CODE> <LANG> <number>" and sometimes no total ("MEE EN 009"). Codes map to catalog sets through `app/resources/set_codes.json`, built from the catalog abbreviations and validated by OCR of benchmark images plus the physical fixtures. An unread glyph may only stand for the gender letter or energy type in the candidate's own name, so the collector number decides between Nidoran F and M. Rejected: translating "+" to the female sign globally (it is also how OCR renders energy icons and other marks), and hardcoding the two test cards.
+

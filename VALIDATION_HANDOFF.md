@@ -1,5 +1,61 @@
 # Validation Handoff
 
+# Physical test 1 (2026-12-29): first fi-7160 scans, pairing, cropping and set codes
+
+1. **Branch:** `dev/sol-phase0-1` (not merged).
+2. **Commits:** `d0eedfa` (back templates, page-side pairing, crop guard), `f65faa6` (printed set codes, numbers without totals, symbol-tolerant names), then the commit adding this section.
+3. **Phase:** physical validation. Scans acquired by Codex on the Windows PC (fi-7160, 600 DPI duplex, PaperStream, hardware auto-crop on); everything else on Sol. Batch `batch-20261229-104234`: 2 sheets, 4 pages, manifest v2 with driver page side (document number stays 1).
+4. **Ground truth (Codex):** page 1 Basic Grass Energy, MEE EN 009, 30th anniversary Pikachu stamp; page 3 Nidoran Female, 30C EN 087/128, same stamp; pages 2 and 4 standard English backs.
+5. **Blind result before any change (thresholds untouched):** checksums all correct; pairing quarantined both sheets (no back reference for a 2-card batch, and the two real backs measured 0.42 apart on the thumbnail distance where 0.16 counts as a back, because the scanner crops every page differently); identifying each page separately, Fast and Balanced matched neither front, Thorough matched Nidoran F only. Causes: "♀" and the Grass energy icon read as "+", "009" printed without a total, set codes read but unused, and `crop_card` cut page 4 (a dark-bordered back) to a rotated piece of its own artwork. Full report in the conversation of 2026-12-29 and `~/pcs-private/physical/results/2026-12-29-blind-initial/`.
+6. **Changes:**
+   - *Front/back:* owner-confirmed back scans form the initial back library (`data/back_templates/`, or `BACK_TEMPLATES_DIR`; gitignored). Each page is compared by SIFT features on the central artwork (edges ignored), a RANSAC similarity transform (scale, translation, rotation incl. 180 degrees) and the correlation of the aligned images. Thumbnail signatures and batch clusters still cover designs without a template. Thresholds were not loosened; this is a different, stronger signal (calibration in 9).
+   - *Scanner signals:* in duplex order, each sheet must be one top and one bottom page in consecutive order (driver page side); with the loading orientation (`DUPLEX_FIRST_SIDE`, default now `front`, Codex-verified) the confident page must be on its expected side. A sheet with one confident page and one unclassified page is accepted only when sequence, side and orientation agree; contradictions, two fronts, unknown back designs and non-alternating sides are quarantined as before.
+   - *Cropping:* `crop_card_checked` uses a detected outline only when it has a card aspect ratio, skew of 10 degrees or less, mostly scanner background outside it, and (when the DPI is passed) a card's physical size. Otherwise the original image is kept; listing photos then are a byte copy of the original scan, and the reason is stored in `details.derivatives.crop`.
+   - *Set codes:* "<CODE> <LANG> [number[/total]]" is parsed from the bottom of the card (the number may be a separate OCR line at the same height). `app/resources/set_codes.json` maps codes to catalog sets, built by `scripts/set_codes.py` from the catalog abbreviations and validated by OCR of benchmark images (24 verified, 1 conflict) and by the physical fixtures (MEE and 30C verified physically). Code + number finds products without a printed total; leading zeros are normalised; a matching code removes number status from same-number products of other sets. Language codes filter the sets.
+   - *Symbols:* an unread glyph ("+", "*", "#", ...) may stand only for the gender letter or energy type that the candidate's own name has at that place (Nidoran F and Nidoran M score the same; the number decides). Real gender signs are read as F/M; names differing only in the gender letter no longer count as a name match. "Basic Grass Energy" lines keep their type word.
+7. **Not done on purpose:** no identity is hardcoded anywhere in code; nothing is learned automatically from these predictions (the back library learns only from 10+ cleanly paired backs, and confirmed references only come from review actions); no thresholds were changed for identification.
+8. **Revalidation (same batch, production code, isolated DB per mode, originals untouched):**
+
+| | Fast | Balanced | Thorough |
+|---|---|---|---|
+| Front/back classification | 4 of 4 correct | 4 of 4 | 4 of 4 |
+| Physical pairing | 2 of 2 sheets paired, 0 quarantined | same | same |
+| Page 1 | matched 713248 Basic Grass Energy - 009 (30th Celebration), MEE | same | same |
+| Page 3 | matched 716483 Nidoran F, ME: 30th Celebration 087/128 | same | same |
+| Identification time per card | 0.20 to 0.32 s | 0.15 to 0.16 s | 0.14 to 0.16 s |
+| Model calls | 0 | 0 | 0 |
+
+   Pairing also succeeds when each back is recognised only from the other back (leave one out, `tests/test_physical_fixtures.py`); the production run includes both templates. Ingest (checksums, features, pairing) 0.26 s for 2 sheets.
+   - *OCR:* page 1 "Basic + Energy", "MEE EN", "009 Illus. YOSHIROTTEN"; page 3 "Nidoran +", "30C EN", "087/128". The symbols are still read as "+"; they are now resolved by candidate context, not translated.
+   - *Candidate retrieval:* page 1: the true product is found by set code + number (before: absent); page 3: the true product by number and by set code (before: dropped for a 0.5 name score).
+   - *Visual check:* page 1 feature print 0.61 / SIFT 202, page 3 0.45 / 368 (no contradiction).
+   - *Printing and finish:* "Holofoil" for both comes from the catalog, which lists only that printing for these products. It was not observed in the scan; static scans cannot confirm foil (IDENTIFICATION_ACCURACY.md M4.4).
+   - *Pricing (TCGplayer market reference, Near Mint, catalog of 2026-12-28):* 713248 $0.18, 716483 $0.24; suggested $0.99, expected net -$0.89 each: recommendation bulk, not individual listings.
+   - *Drafts:* built, not eligible: "condition not reviewed (no condition is assumed)" is now the only blocker (pairing and back photo resolved). Titles: "Pokemon Basic Grass Energy 009 MEE: Mega Evolution Energies Holo", "Pokemon Nidoran F 087/128 ME: 30th Celebration Holo". Nothing sent to eBay.
+   - *Listing photos:* all four are the original scans (hardware-cropped, no background); page 4's outline was rejected ("only 31% of the image outside the outline looks like scanner background").
+9. **Calibration and regression:**
+   - Back templates: 0 of 1,200 catalog fronts (600 cards, clean and simulated) called a back; 120 of 120 augmented real backs (up to 6% trimmed per side, 0.85 to 1.15 scale, up to 4 degrees and 180 degrees rotation, exposure, JPEG 50 to 90, added background) recognised from the other back: at least 302 consistent features and correlation 0.945 against limits of 40 and 0.5. Fronts: at most 33 features, all through implausible transforms.
+   - Crop guard on 600 benchmark cards: simulated scans with background are still cropped; 33 of 600 simulated scans now keep the whole image, all because the old crop had a non-card aspect (0.77 to 0.96: the artwork window).
+   - Calibration split A/B (409 cards, fast mode, simulated scans): before the changes 278 correct, 0 wrong; after the crop guard 281 correct, 0 wrong; after the set codes 281 correct, 0 wrong (one card gained through symbol matching, sv2-278; one stamped-variant card moved to review, xy9-110, on a decision path the change does not touch: reader nondeterminism). No new wrong match.
+   - Tests: 236 passed (new: 12 back-template, 13 set-code, 4 physical-fixture tests).
+10. **Remaining exceptions and limits:**
+   - Hardware auto-crop trims the card edge (pages 2.36 to 2.48 in wide vs 2.50): corners and edges are not fully visible, which matters for condition review. Codex is investigating the scanner setting; expect new scans with the edge preserved (the crop guard and back matcher already handle both).
+   - Two physical cards only: this proves the failure types are fixed, not an accuracy rate.
+   - Only English standard backs are in the template library; a Japanese or older back design in a small batch is quarantined until a confirmed template is added.
+   - Most older sets print no set code; set-code retrieval helps modern cards (Scarlet & Violet era onward).
+   - The decision text "number + total + name agree" is also used when no total is printed (cosmetic).
+11. **Security and data:** scans, truth and results stay in `~/pcs-private/` (read-only copies; never committed); back templates in gitignored `data/back_templates/`; isolated databases per run; production inventory and eBay untouched.
+12. **Validation instructions:**
+```bash
+git checkout dev/sol-phase0-1
+uv run -q --no-project --python 3.12 --with pytest pytest -q -p no:cacheprovider tests/   # physical fixture tests run only on Sol
+python scripts/set_codes.py                       # rebuilds app/resources/set_codes.json (needs local benchmark images)
+mkdir -p data/back_templates && cp ~/pcs-private/back_templates/*.jpg data/back_templates/   # initial back library
+```
+Review focus: (a) `classify_pages` + `_sheet_problems`: any path where a page that matches no confirmed back ends up paired as a back, or a sheet that contradicts the side metadata is paired; (b) `crop_card_checked`: a legitimate scan with background that is now refused, or an inner region still accepted; (c) `_set_code_candidates`: a misread code that removes the true product's number status (only happens when another set's product with the same number matches the misread code); (d) `symbol_name_match`: any name where a glyph can stand for something other than the candidate's own gender or energy type.
+
+---
+
 # Milestone 4 (2026-12-29): identification refinement, rapid review and inventory workflow
 
 1. **Branch:** `dev/sol-phase0-1` (not merged; merging needs Patrick's approval).

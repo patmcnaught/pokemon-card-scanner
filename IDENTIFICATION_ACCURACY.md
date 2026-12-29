@@ -128,3 +128,17 @@ Remaining reviews (test2, 308 cards): ties between products with the same name, 
 4. Basic energy: treat as a bulk category by design (identify the energy type and era, not the exact product) since liquidation value is near zero.
 5. Corrections: every manual correction becomes a regression case and a confirmed reference image for that product, which helps repeated cards in a collection.
 6. Optional, with approval: a full-catalog image index (about 59,000 images, a few GB) for retrieval when OCR fails completely; and an image-embedding model (DINOv2 or SigLIP) if the built-in engines prove insufficient on real scans.
+
+## Physically verified examples (fi-7160, 600 DPI duplex)
+
+Private regression fixtures (`~/pcs-private/physical/`, never committed; truth confirmed by Codex). They prove failure types are fixed; two cards are not an accuracy rate. Tests: `tests/test_physical_fixtures.py` (skipped where the folder is absent).
+
+| Page | Truth | Before fixes (blind, all modes) | After fixes (all modes) | What was wrong |
+|---|---|---|---|---|
+| 1 | Basic Grass Energy, MEE EN 009, 30th anniversary stamp (713248) | review: true product never a candidate | matched 713248 | energy icon read as "+", number printed without a total, set code unused |
+| 2 | Standard English back | unclassified, sheet quarantined | back (template features 556, correlation 0.99) | no back reference in a 2-card batch; scanner crop made the two backs look different |
+| 3 | Nidoran F, 30C EN 087/128, 30th anniversary stamp (716483) | review in Fast and Balanced, matched only in Thorough | matched 716483 | "♀" read as "+": name score 0.5 dropped the right product |
+| 4 | Standard English back | unclassified; crop cut it to a piece of artwork | back; crop rejected, original kept | dark border taken for scanner background |
+
+Observed on real scans and not in the simulated benchmarks: hardware auto-crop trims 0.5 to 3.5 mm of card edge and differs per page; symbols (gender, energy) come out of OCR as "+"; modern set codes and language codes are read reliably ("30C EN", "MEE EN"); small print (flavour text, illustrator) is read correctly at 600 DPI.
+

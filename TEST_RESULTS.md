@@ -1,5 +1,11 @@
 # Test Results
 
+## 2026-12-29 (physical test 1), branch dev/sol-phase0-1
+
+- **Hardware-tested** (first real scans): one fi-7160 batch, 2 cards, 600 DPI duplex, acquired by Codex. Checksums 4 of 4; front/back 4 of 4; pairing 2 of 2 sheets (also leave-one-out on the back templates); both fronts identified as the confirmed product in Fast, Balanced and Thorough, 0.14 to 0.32 s per card, no model calls. Drafts built and correctly blocked on condition review. Details: VALIDATION_HANDOFF.md "Physical test 1".
+- Before the fixes the same batch was quarantined (no back reference) and, identified page by page, only Thorough matched one card.
+- New tests: `tests/test_back_templates.py` (12, simulated), `tests/test_set_codes.py` (13, simulated), `tests/test_physical_fixtures.py` (4, hardware fixtures, private). Full suite: 236 passed. Calibration split A/B (409 cards, fast): 278 to 281 correct, 0 wrong before and after.
+
 ## 2026-12-29 (milestone 4), branch dev/sol-phase0-1
 
 - `pytest` (uv, Python 3.12): **207 passed**. New: `tests/test_collection_profile.py` (exclusion on, off, unknown back, filename pairing, ambiguous remaining candidates, artwork shared with excluded products; also processing modes and a second pass that keeps the record and never overwrites a confirmed identity), `tests/test_id_metrics.py` (every level, family never counted as resolved, the 13-card test3 correction), `tests/test_review.py` (queues, questions, priority, undo, invalidation, bulk confirmation, sessions, effort metrics, deferred finish, supplemental photos, access guard, storage moves and removal). Regression tests for both test5 wrong matches (high-value name-only, Classic Collection reprint) in `tests/test_recognizer.py`. All simulated.
@@ -13,7 +19,7 @@
 `.venv/bin/python -m pytest -q`: **163 passed** (new: tests/test_recognizer.py, tests/test_corrections.py; regression tests for every wrong automatic match found on dev, test, test2 and test3). Identification benchmarks (software-tested on Sol, simulated scans, no physical scans): see BENCHMARK_RESULTS.md. Headline held-out results: test2 (1,401 cards) 77.8% correct, 0.21% wrong; test3 (699 cards) 75.5% correct without escalation and 77.8% with escalation, 0.14% wrong.
 
 Labels used everywhere in this repo:
-- **hardware-tested**: run on the real fi-7160 or against real eBay. *Nothing is hardware-tested yet.*
+- **hardware-tested**: run on the real fi-7160 or against real eBay. *So far: one 2-card fi-7160 batch (physical test 1, 2026-12-29); nothing against eBay.*
 - **software-tested**: real code on Sol with real software (real OCR, real catalog, real local model, real HTTP services), with simulated inputs where hardware is missing.
 - **simulated**: unit/integration tests with synthetic images, fake drivers, mocked eBay/Ollama.
 - **unverified**: written, not exercised.

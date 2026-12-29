@@ -1,10 +1,10 @@
 # Project Status
 
-Last updated: 2026-12-29 (sol), milestone 4 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
+Last updated: 2026-12-29 (sol), milestone 4 plus physical test 1 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
-Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Nothing is hardware-tested yet.**
+Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Hardware-tested so far: one 2-card, 600 DPI duplex batch from the fi-7160 (acquisition and manifest by Codex on the Windows PC; checksums, pairing, cropping and identification on Sol).** See VALIDATION_HANDOFF.md "Physical test 1".
 
 ## Pipeline status
 
@@ -14,8 +14,8 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 | Driver page metadata (TWEI_PAGESIDE, TWEI_DOCUMENTNUMBER, image layout document number) | Read per page and stored raw in the manifest | simulated; whether PaperStream provides them is unknown until `diagnose.ps1 -FeedTest` |
 | Install / start / stop / diagnostics scripts | Implemented | simulate mode software-tested on Sol; PowerShell never run |
 | Transfer to Sol (sha256-verified, resumable, staged) | Implemented, auto-polling job | software-tested (real services, localhost) |
-| Front/back pairing | Manifest v2: driver sheet numbers when available, else duplex order with visual verification; first anomaly quarantines the rest of the batch | simulated (60 tests incl. drops before the manifest) |
-| Visual front/back classification | Local OpenCV features + learned back library; no LLM | simulated; thresholds need calibration on real scans |
+| Front/back pairing | Manifest v2: driver sheet numbers when available, else duplex order checked against driver page side (top/bottom), sequence and loading orientation (front first, Codex-verified) plus visual classification; first anomaly quarantines the rest of the batch | simulated (70+ tests) + hardware-tested on 1 batch (2 sheets paired correctly, also with each back recognised only from the other) |
+| Visual front/back classification | Owner-confirmed back templates matched by local features (SIFT on central artwork, RANSAC similarity, aligned correlation), plus thumbnail signatures and batch clusters for designs without a template; no LLM | hardware-tested on 2 real backs; calibrated on 1,200 catalog fronts (0 called a back) and 120 augmented real backs (all recognised) |
 | Inventory: permanent UUID, SKU, batch, scan order, box/row/divider/position, labels | Implemented; every physical sheet (incl. quarantined and skipped) keeps its slot | simulated + software-tested end to end |
 | Persistent job queue (transfer, ingest, identify, price, draft, backup) | Implemented; restart recovery, retries, pause/cancel, NAS retry | simulated + software-tested end to end |
 | Local identification (milestone 3 recognizer: region OCR, catalog, visual matching, qwen4 + qwen3-vl:32b escalation, calibrated gates) | Implemented; three decision levels (base identity, exact product, printing) | software-tested on independent held-out sets: test2 77.8% correct / 0.21% wrong (1,401 cards); test3 77.8% / 0.14% with escalation (699 cards), English 85.8%; test5 (795 cards, M4) balanced 82.1% / 2 wrong, thorough 82.8% / 1 wrong, both error types now blocked by gate rules |

@@ -14,7 +14,7 @@ Multi-stage recognizer (region OCR, catalog, feature print + SIFT, qwen4 with qw
 ## M4 (done on this branch): identification refinement, review and inventory workflow
 Collection profile (World Championship exclusion), back-design inference removed, shared metrics and the test3 reporting correction, processing modes with a thorough second pass, rapid review workspace (keyboard-first, zoom, magnifiers, candidate comparison, finish/edition/condition questions, catalog search, undo, grouped review, sessions), economic priority and deferred finish questions, effort metrics, dashboard, inventory browser and storage map, supplemental photos, LAN access guard, new held-out sets test4 and test5, model cleanup.
 
-## Next: physical acceptance test and calibration (needs Patrick, the gaming PC and Codex)
+## Now: physical validation (started 2026-12-29: first 2-card batch, pairing, cropping and set codes fixed)
 WINDOWS_HANDOFF.md: diagnostics, feed test, 25-card sticker test, restart and interruption tests at 300 and 600 DPI duplex. Then calibrate pairing (sheet source, DUPLEX_FIRST_SIDE, classifier thresholds, geometry) and rerun identification on real scans: English, Japanese, normal, holo, reverse holo, duplicates, vintage, promos, controlled missing images. Measure real review times.
 
 ## Then, in order of measured effort saved
