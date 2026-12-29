@@ -71,7 +71,8 @@ async def start_processing(local_vision):
         esc_model = os.getenv("ESCALATE_MODEL", "qwen3-vl:32b")
         if local_vision and esc_model:
             from app.services.local_vision import OllamaVisionIdentifier
-            candidate = OllamaVisionIdentifier(model=esc_model, timeout=600)
+            candidate = OllamaVisionIdentifier(model=esc_model, timeout=600,
+                                               concurrency=int(os.getenv("ESCALATE_CONCURRENCY", "2")))
             escalate = candidate if candidate.health().get("ok") else None
         pipe = Recognizer(catalog_idx, ocr=ocr.read_lines if ocr.available() else None,
                           visual=VisualMatcher(extra_refs=corrections.references), llm=local_vision,
@@ -94,7 +95,7 @@ async def start_processing(local_vision):
                       default_library())
     runner = Runner(queue, proc.handlers(), {
         "transfer": 1, "ingest": 1, "backup": 1, "price": 2, "draft": 2,
-        "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "2")),
+        "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "3")),   # overlaps OCR/visual (CPU) with model calls (GPU)
     })
     runner.start()
 

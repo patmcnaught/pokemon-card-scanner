@@ -70,13 +70,20 @@ class LocalVisionError(Exception):
     pass
 
 
-_sem: Optional[threading.Semaphore] = None
+_sem: Optional[threading.Semaphore] = None          # default cap for models without their own
 _sem_lock = threading.Lock()
+_model_sems: dict[str, threading.Semaphore] = {}
 
 
-def _semaphore() -> threading.Semaphore:
+def _semaphore(model: Optional[str] = None, concurrency: Optional[int] = None) -> threading.Semaphore:
+    """Per-model request cap. Measured on Sol: qwen3-vl:32b gains ~16% throughput at 2
+    concurrent requests and nothing more at 4 (compute-bound)."""
     global _sem
     with _sem_lock:
+        if model and concurrency:
+            if model not in _model_sems:
+                _model_sems[model] = threading.Semaphore(concurrency)
+            return _model_sems[model]
         if _sem is None:
             _sem = threading.Semaphore(int(os.getenv("OLLAMA_MAX_CONCURRENCY", "1")))
         return _sem
@@ -96,13 +103,14 @@ def _encode(image_path: Path, max_edge: int, rotate: int = 0) -> str:
 class OllamaVisionIdentifier:
     def __init__(self, base_url: Optional[str] = None, model: Optional[str] = None,
                  timeout: float = 180.0, retries: int = 2, max_edge: int = 1024,
-                 client: Optional[httpx.Client] = None):
+                 client: Optional[httpx.Client] = None, concurrency: Optional[int] = None):
         self.base_url = (base_url or os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")
         self.model = model or os.getenv("LOCAL_VISION_MODEL", "qwen4:35b-a3b-nvfp4")
         self.timeout = timeout
         self.retries = retries
         self.max_edge = max_edge
         self.client = client or httpx.Client(timeout=timeout)
+        self.concurrency = concurrency
 
     @property
     def source(self) -> str:
@@ -137,7 +145,7 @@ class OllamaVisionIdentifier:
         for attempt in range(self.retries + 1):
             t0 = time.monotonic()
             try:
-                with _semaphore():
+                with _semaphore(self.model, self.concurrency):
                     r = self.client.post(f"{self.base_url}/api/chat", json=body)
                 r.raise_for_status()
                 data = r.json()
@@ -188,7 +196,7 @@ class OllamaVisionIdentifier:
                 "options": {"temperature": 0, "num_ctx": int(os.getenv("OLLAMA_NUM_CTX", "8192"))},
                 "messages": [{"role": "user", "content": prompt,
                               "images": [_encode(Path(p), self.max_edge) for p in image_paths]}]}
-        with _semaphore():
+        with _semaphore(self.model, self.concurrency):
             r = self.client.post(f"{self.base_url}/api/chat", json=body)
             if r.status_code == 400 and "think" in r.text.lower():
                 body.pop("think", None)   # models without a thinking mode reject the field
