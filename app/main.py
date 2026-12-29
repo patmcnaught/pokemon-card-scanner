@@ -74,14 +74,17 @@ async def start_processing(local_vision):
             candidate = OllamaVisionIdentifier(model=esc_model, timeout=600,
                                                concurrency=int(os.getenv("ESCALATE_CONCURRENCY", "2")))
             escalate = candidate if candidate.health().get("ok") else None
+        from app.services import collection_profile
+        profile = collection_profile.load(db)   # owner-confirmed exclusions (COLLECTION_PROFILE.md)
         pipe = Recognizer(catalog_idx, ocr=ocr.read_lines if ocr.available() else None,
                           visual=VisualMatcher(extra_refs=corrections.references), llm=local_vision,
                           derivatives_dir=DATA_DIR / "derivatives", config=Config(thresholds=thresholds),
-                          escalate=escalate)
+                          escalate=escalate, profile=profile)
+        pipe.mode = db.get_setting("processing_mode", pipe.mode)
     except Exception as e:
         print(f"Identification pipeline unavailable ({e}); build it with: python -m app.services.catalog_index build")
 
-    pipeline_router.set_services(queue, scan_root, catalog_idx)
+    pipeline_router.set_services(queue, scan_root, catalog_idx, recognizer=pipe, db=db)
 
     transfer = None
     if os.getenv("SCANNER_TOKEN"):

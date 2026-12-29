@@ -119,11 +119,10 @@ class Processing:
             return {"skipped": "not identifiable"}
         if not self.pipeline:
             raise TransientError("identification pipeline not configured")
-        # A card paired by visual front/back classification has a recognized standard back.
-        back_standard = True if (card.pair_status == "paired" and card.back_path) else None
-        import inspect
-        kw = {"back_standard": back_standard} if "back_standard" in inspect.signature(self.pipeline.identify).parameters else {}
-        r = self.pipeline.identify(Path(card.path), key=card_id, **kw)
+        # Pairing associates a back image with this front; it says nothing about the back's
+        # design, so no back-based exclusion is passed (Codex M3 review). Owner-confirmed
+        # exclusions come from the collection profile inside the recognizer.
+        r = self.pipeline.identify(Path(card.path), key=card_id)
         d = dict(card.details or {})
         d.update({
             "id_status": r.status, "id_version": r.version, "id_readers": r.readers, "id_seconds": r.seconds,

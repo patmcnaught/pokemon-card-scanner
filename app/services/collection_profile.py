@@ -1,0 +1,79 @@
+"""
+Collection profile: owner-confirmed facts about the physical collection that
+narrow the identification candidate pool (COLLECTION_PROFILE.md).
+
+Only exclusions the owner has confirmed belong here. An exclusion removes
+products from the candidate pool; it never adds evidence for the products that
+remain (Recognizer.gate requires positive visual support when an exclusion is
+what made a candidate unique). Catalog records are never deleted.
+
+Current exclusions:
+- exclude_world_championship (owner-confirmed 2026-12-28: "I do not own any
+  Pokemon World Championship Deck cards"). Default from the environment variable
+  EXCLUDE_WORLD_CHAMPIONSHIP (default true); the persisted setting wins.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import asdict, dataclass, field
+from typing import Optional
+
+SETTINGS_KEY = "collection_profile"
+
+WORLD_CHAMPIONSHIP = re.compile(r"(?i)world championship")
+
+# name -> (pattern on "set name + product name", human label)
+EXCLUSIONS = {
+    "exclude_world_championship": (WORLD_CHAMPIONSHIP, "World Championship Deck"),
+}
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    v = os.getenv(name)
+    return default if v is None else v.strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass
+class CollectionProfile:
+    exclude_world_championship: bool = field(default_factory=lambda: _env_bool("EXCLUDE_WORLD_CHAMPIONSHIP", True))
+
+    def excluded_by(self, set_name: str, product_name: str = "") -> Optional[str]:
+        """Label of the exclusion that removes this product, or None."""
+        text = f"{set_name} {product_name}"
+        for key, (pattern, label) in EXCLUSIONS.items():
+            if getattr(self, key) and pattern.search(text):
+                return label
+        return None
+
+    def active(self) -> list[str]:
+        return [label for key, (_, label) in EXCLUSIONS.items() if getattr(self, key)]
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: Optional[dict]) -> "CollectionProfile":
+        p = cls()
+        for k, v in (d or {}).items():
+            if k in EXCLUSIONS:
+                setattr(p, k, bool(v))
+        return p
+
+    def update(self, d: dict) -> None:
+        """In place, so a recognizer holding this object sees the change immediately."""
+        unknown = set(d) - set(EXCLUSIONS)
+        if unknown:
+            raise ValueError(f"unknown collection profile settings: {sorted(unknown)}")
+        for k, v in d.items():
+            setattr(self, k, bool(v))
+
+
+def load(db) -> CollectionProfile:
+    """db: anything with get_setting(key, default)."""
+    return CollectionProfile.from_dict(db.get_setting(SETTINGS_KEY, None) if db else None)
+
+
+def save(db, profile: CollectionProfile) -> None:
+    db.set_setting(SETTINGS_KEY, profile.to_dict())

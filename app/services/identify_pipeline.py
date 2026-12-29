@@ -403,6 +403,9 @@ class IdentifyPipeline:
             res.needs = ["finish"]
             res.evidence.append(f"printing not determined from the image ({', '.join(f'{k} ${v:.2f}' for k, v in priced.items())}); "
                                 f"provisionally priced as {lo_k} (cheapest); confirm finish before listing")
+        else:   # several unpriced printings or none listed: finish not established
+            res.needs = ["finish"]
+            res.evidence.append("printing not determined; confirm finish before listing")
         res.status = "matched"
         res.confidence = round(min(1.0, 0.5 + 0.5 * best.name_score), 3)
         return True

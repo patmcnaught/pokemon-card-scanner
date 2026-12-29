@@ -16,12 +16,16 @@ router = APIRouter(prefix="/api", tags=["pipeline"])
 _queue = None
 _scan_root: Optional[Path] = None
 _catalog = None
+_recognizer = None
+_db = None
 
 
-def set_services(queue, scan_root: Optional[Path], catalog=None) -> None:
-    global _queue, _scan_root, _catalog
+def set_services(queue, scan_root: Optional[Path], catalog=None, recognizer=None, db=None) -> None:
+    global _queue, _scan_root, _catalog, _recognizer, _db
     _queue, _scan_root = queue, Path(scan_root) if scan_root else None
     _catalog = catalog or _catalog
+    _recognizer = recognizer or _recognizer
+    _db = db or _db
 
 
 def q():

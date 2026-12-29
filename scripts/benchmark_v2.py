@@ -26,7 +26,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 B = ROOT / "data" / "benchmark2"
-STANDARD_BACK = os.getenv("BENCH_STANDARD_BACK", "1") == "1"
+# Collection profile for the run: EXCLUDE_WORLD_CHAMPIONSHIP=0|1 (recorded in provenance).
+# Runs before 2026-12-28 M4 used BENCH_STANDARD_BACK=1 instead (same World Championship
+# exclusion, justified by a back-design assumption that has since been removed).
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -74,10 +76,7 @@ def run(configs, split, variant, limit, thresholds_file=None):
         cpu0 = time.process_time()
         rows = []
         for it in items:
-            # Benchmark cards come from regular sets: pairing would have recognized a standard back.
-            import inspect
-            kw = {"back_standard": STANDARD_BACK} if "back_standard" in inspect.signature(pipe.identify).parameters else {}
-            r = pipe.identify(B / it[variant], key=f"{variant}-{it['id']}", **kw)
+            r = pipe.identify(B / it[variant], key=f"{variant}-{it['id']}")
             truth = it["product_id"]
             got = r.product.product_id if r.product else None
             options = {o["product_id"] for o in (r.signals or {}).get("printing_options", [])}
@@ -111,6 +110,7 @@ def run(configs, split, variant, limit, thresholds_file=None):
             "dataset_file": ds_file.name, "dataset_sha256": hashlib.sha256(ds_file.read_bytes()).hexdigest()[:16],
             "thresholds": getattr(getattr(pipe, "cfg", None), "thresholds", None).__dict__ if hasattr(pipe, "cfg") else None,
             "escalate_model": getattr(getattr(pipe, "escalate", None), "model", None),
+            "collection_profile": pipe.profile.to_dict() if hasattr(pipe, "profile") else None,
             "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
         name = f"{config}_{split}_{variant}_{len(rows)}"
         dest = B / "results" / f"{name}.json"

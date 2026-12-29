@@ -35,6 +35,7 @@ import cv2
 import numpy as np
 
 from app.services.catalog_index import CatalogIndex, Product, split_number
+from app.services.collection_profile import CollectionProfile
 from app.services.identify_pipeline import (
     NAME_OK, NUM_RE, IdResult, Candidate, Reading, reading_from_ocr, reading_from_ocr_japanese,
     name_similarity, _one_off, LOW_VALUE_USD,
@@ -42,10 +43,9 @@ from app.services.identify_pipeline import (
 
 VERSION = "recognizer-v1"
 NOT_FEEDABLE = re.compile(os.getenv("REC_NOT_FEEDABLE", r"(?i)jumbo"))
-# Products printed with a non-standard card back (not tournament legal). A card whose
-# back was recognized as a standard Pokemon back during pairing cannot be one of these.
-# Assumption to verify with a physical card: World Championship Deck cards have a distinct back.
-NONSTANDARD_BACK = re.compile(os.getenv("REC_NONSTANDARD_BACK", r"(?i)world championship"))
+# Owner-confirmed collection exclusions (e.g. World Championship Deck) live in the
+# collection profile (app/services/collection_profile.py). Pairing a back image never
+# implies anything about the back's design.
 # Variants distinguished mainly by a small stamp: visual alone may not choose them.
 STAMPED = re.compile(r"(?i)league|championship|prize pack|battle academy|prerelease|staff|pokemon center|"
                      r"stamp|trick or trade|holiday calendar|\(pokemon together\)|deck exclusive|"
@@ -77,6 +77,15 @@ class Thresholds:
     strong_sift_ratio: float = float(os.getenv("REC_STRONG_SIFT_RATIO", "0"))
 
 
+MODES = ("fast", "balanced", "thorough")
+MODE_HELP = {
+    "fast": "OCR, catalog, visual matching and qwen4; no second-model escalation",
+    "balanced": "fast + selective qwen3-vl:32b escalation (recommended)",
+    "thorough": "balanced + a second pass on unresolved cards: every OCR region at higher "
+                "resolution, title band, Japanese pass, twice the visual candidates",
+}
+
+
 @dataclass
 class Config:
     region_ocr: bool = True
@@ -98,14 +107,19 @@ def confusion_numbers(text: str) -> list[str]:
 
 class Recognizer:
     def __init__(self, catalog: CatalogIndex, ocr=None, visual=None, llm=None,
-                 derivatives_dir: Optional[Path] = None, config: Optional[Config] = None, escalate=None):
+                 derivatives_dir: Optional[Path] = None, config: Optional[Config] = None, escalate=None,
+                 profile: Optional[CollectionProfile] = None):
         """llm: fast local model (reader + first chooser). escalate: optional slower, more
         reliable chooser asked only when the first chooser's answer is not accepted."""
         self.catalog, self.ocr, self.visual, self.llm = catalog, ocr, visual, llm
         self.escalate = escalate
         self.dir = Path(derivatives_dir) if derivatives_dir else Path(os.getenv("TMPDIR", "/tmp")) / "rec"
         self.cfg = config or Config()
-        self.stats = {"ocr_passes": 0, "visual_calls": 0, "llm_calls": 0}
+        # Shared object: a settings change applies to the next card without a restart.
+        self.profile = profile if profile is not None else CollectionProfile()
+        self.stats = {"ocr_passes": 0, "visual_calls": 0, "llm_calls": 0, "escalations": 0,
+                      "cards": 0, "seconds_total": 0.0, "second_passes": 0, "second_pass_resolved": 0}
+        self.mode = os.getenv("PROCESSING_MODE", "balanced")
 
     # ---------------------------------------------------------------- A
     def card_crop(self, path: Path, key: str) -> Path:
@@ -128,7 +142,7 @@ class Recognizer:
         cv2.imwrite(str(out), card, [cv2.IMWRITE_JPEG_QUALITY, 95])
         return out
 
-    def _region(self, card_path: Path, key: str, name: str, box, variant: str) -> Optional[Path]:
+    def _region(self, card_path: Path, key: str, name: str, box, variant: str, scale: float = 2.0) -> Optional[Path]:
         img = cv2.imread(str(card_path))
         if img is None:
             return None
@@ -137,7 +151,7 @@ class Recognizer:
         crop = img[int(h * y0):int(h * y1), int(w * x0):int(w * x1)]
         if crop.size == 0:
             return None
-        crop = cv2.resize(crop, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+        crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
         if variant == "clahe":
             g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
             crop = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(g)
@@ -146,6 +160,9 @@ class Recognizer:
             crop = cv2.addWeighted(crop, 1.8, blur, -0.8, 0)
         elif variant == "invert":   # light text on dark full-art borders
             crop = 255 - cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        elif variant == "otsu":
+            g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+            crop = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
         out = self.dir / key / f"{name}_{variant}.png"
         cv2.imwrite(str(out), crop)
         return out
@@ -217,14 +234,23 @@ class Recognizer:
         return rd
 
     # ---------------------------------------------------------------- C
-    def candidates(self, readings: list[Reading], back_standard: Optional[bool] = None) -> list[Candidate]:
+    def candidates(self, readings: list[Reading], excluded_out: Optional[list] = None) -> list[Candidate]:
+        """excluded_out: receives (product, label, kind, name_score) for every product the
+        collection profile removed, so the decision can tell when an exclusion is what
+        made a candidate unique."""
         by_id: dict[int, Candidate] = {}
 
         def excluded(p: Product) -> bool:
-            return bool(NOT_FEEDABLE.search(p.set_name) or (back_standard and NONSTANDARD_BACK.search(p.set_name)))
+            return bool(NOT_FEEDABLE.search(p.set_name))
+
+        def profile_excluded(p: Product, score: float, kind: str) -> bool:
+            label = self.profile.excluded_by(p.set_name, p.name)
+            if label and excluded_out is not None:
+                excluded_out.append((p, label, kind, score))
+            return bool(label)
 
         def add(p: Product, score: float, ev: str, kind: str):
-            if excluded(p):   # oversized cards; non-standard backs when the back is standard
+            if excluded(p) or profile_excluded(p, score, kind):   # oversized; owner-excluded products
                 return
             c = by_id.setdefault(p.product_id, Candidate(p, 0.0))
             c.name_score = max(c.name_score, score)
@@ -255,13 +281,18 @@ class Recognizer:
             if not rd.japanese:
                 # Latin-script reading: a Japanese printing would show Japanese text.
                 exact = [p for p in exact if p.language != "Japanese"]
+            kept = []
             for p in exact:
                 s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
                 if rd.japanese and p.language == "Japanese" and rd.source == "ocr":
                     s = max(s, 0.5)
+                if profile_excluded(p, s, "number"):
+                    continue
+                kept.append(p)
                 add(p, s, f"{rd.source}: number {rd.number} matches; name score {s:.2f}", "number")
                 if rd.japanese:
                     setattr(by_id[p.product_id], "japanese_read", True)
+            exact = kept
             if left and total and not any(by_id[p.product_id].name_score >= NAME_OK for p in exact):
                 for n in rd.names[:3]:
                     for p in self.catalog.by_name(n, lang):
@@ -311,15 +342,19 @@ class Recognizer:
         return chosen
 
     # ---------------------------------------------------------------- F
-    def identify(self, image_path: Path, key: str = "card", back_standard: Optional[bool] = None) -> IdResult:
-        """back_standard: True when pairing recognized the card's back as a standard back."""
+    def identify(self, image_path: Path, key: str = "card", mode: Optional[str] = None) -> IdResult:
+        """mode: fast | balanced | thorough (default: self.mode). The acceptance gate is the
+        same in every mode; modes only change how much evidence is gathered."""
+        mode = mode or self.mode
+        if mode not in MODES:
+            raise ValueError(f"unknown processing mode {mode!r}")
         t0 = time.monotonic()
         res = IdResult("unknown", version=VERSION)
         path = Path(image_path)
-        self._back_standard = back_standard
         readings = self.read(path, key, res) if self.ocr else []
-        cands = self.candidates(readings, back_standard)
-        decided = self._decide(path, key, cands, res)
+        excl: list = []
+        cands = self.candidates(readings, excl)
+        decided = self._decide(path, key, cands, res, excl, mode)
         if not decided and self.llm and self.cfg.llm_select and not (res.signals or {}).get("numbered") \
                 and not (res.signals or {}).get("named"):
             # Nothing usable from OCR: the local model reads name/number as another reader.
@@ -330,8 +365,9 @@ class Recognizer:
                              reply.language.value == "Japanese")
                 readings.append(rd)
                 res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several", "candidates"))]
-                cands = self.candidates(readings, back_standard)
-                decided = self._decide(path, key, cands, res)
+                excl = []
+                cands = self.candidates(readings, excl)
+                decided = self._decide(path, key, cands, res, excl, mode)
             except Exception as e:
                 res.evidence.append(f"model reader failed: {type(e).__name__}")
         if not decided and self.ocr:
@@ -339,11 +375,51 @@ class Recognizer:
             if jp:
                 readings.append(jp)
                 res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several"))]
-                cands = self.candidates(readings, back_standard)
-                self._decide(path, key, cands, res)
+                excl = []
+                cands = self.candidates(readings, excl)
+                decided = self._decide(path, key, cands, res, excl, mode)
+        if res.status != "matched" and mode == "thorough" and self.ocr:
+            self.stats["second_passes"] += 1
+            if self._second_pass(path, key, readings, res):
+                self.stats["second_pass_resolved"] += 1
+        res.signals = {**(res.signals or {}), "mode": mode}
+        self.stats["cards"] += 1
         res.readers = [r.source for r in readings] + (["visual"] if self.stats["visual_calls"] else [])
         res.seconds = round(time.monotonic() - t0, 3)
+        self.stats["seconds_total"] += res.seconds
         return res
+
+    def _second_pass(self, path: Path, key: str, readings: list[Reading], res: IdResult) -> bool:
+        """Thorough mode, unresolved cards only: more OCR evidence and a wider visual pool,
+        then the same gate. Returns True when the card is now matched."""
+        extra = Reading("ocr2")
+        card = self.card_crop(path, key)
+        regions = {"bottom": (0.84, 1.0, 0.0, 1.0), "bottom_right": (0.82, 1.0, 0.45, 1.0),
+                   "bottom_left": (0.82, 1.0, 0.0, 0.6), "lower_mid": (0.78, 0.92, 0.0, 1.0)}
+        nums: list[str] = []
+        for rname, box in regions.items():
+            for variant in ("clahe", "sharp", "invert", "otsu", "plain"):
+                rp = self._region(card, key, "x" + rname, box, variant, scale=3.0)
+                if rp:
+                    nums += self._numbers(rp)
+        nums = list(dict.fromkeys(n for n in nums))
+        rp = self._region(card, key, "xtitle", (0.0, 0.14, 0.0, 0.85), "clahe", scale=3.0)
+        if rp:
+            extra.names = reading_from_ocr(self._ocr(rp)).names
+        known = {r.number for r in readings} | {a for r in readings for a in getattr(r, "alt_numbers", [])}
+        new = [n for n in nums if n not in known]
+        if nums:
+            extra.number, extra.alt_numbers = nums[0], nums[1:]
+        if not extra.names:
+            extra.names = next((r.names for r in readings if r.names), [])
+        if not new and not extra.names:
+            return False
+        res.evidence.append(f"second pass: {len(new)} new number reading(s)"
+                            + (f" ({', '.join(new[:4])})" if new else "") + "")
+        excl: list = []
+        cands = self.candidates(readings + [extra], excl)
+        return self._decide(path, key, cands, res, excl, "thorough",
+                            max_vis=2 * self.cfg.max_visual_candidates) and res.status == "matched"
 
     @staticmethod
     def gate(sig: dict, t: Thresholds) -> tuple[Optional[int], str]:
@@ -395,6 +471,9 @@ class Recognizer:
             fp = sc.get(r, (None, None))[0]
             if fp is not None and fp > t.fp_contradict:
                 return None, f"visual check contradicts OCR match (distance {fp:.2f})"
+            if sig.get("profile_excluded") and not Recognizer._supports(r, sc, t):
+                # Removing owner-excluded products is not evidence for what remains.
+                return None, "unique only after collection-profile exclusion and visual does not support it"
             if any(m in stamped for m in members[r]) and llm_rep != r and not Recognizer._confirmed(r, sc, t):
                 # a lone stamped/promo candidate may only be there because the regular card is missing
                 return None, "only candidate is a stamped variant: needs model agreement or strong visual"
@@ -427,6 +506,12 @@ class Recognizer:
         return None, "candidates not separated"
 
     @staticmethod
+    def _supports(pid, scores: dict, t: Thresholds) -> bool:
+        """Positive visual support (not just absence of contradiction)."""
+        fp, sift = scores.get(pid, (None, None))
+        return fp is not None and fp <= t.fp_max and (sift or 0) >= t.sift_min
+
+    @staticmethod
     def _confirmed(pid, scores: dict, t: Thresholds) -> bool:
         fp, sift = scores.get(pid, (None, None))
         return fp is not None and fp <= t.confirm_fp_max and (sift or 0) >= t.confirm_sift_min
@@ -446,10 +531,13 @@ class Recognizer:
                 return None
         return best[0]
 
-    def _decide(self, path, key, cands: list[Candidate], res: IdResult) -> bool:
+    def _decide(self, path, key, cands: list[Candidate], res: IdResult, excluded: Optional[list] = None,
+                mode: str = "balanced", max_vis: Optional[int] = None) -> bool:
         t = self.cfg.thresholds
+        mv = max_vis or self.cfg.max_visual_candidates
         res.candidates = cands[:8]
         res.product = None
+        excluded = excluded or []
         if not cands:
             res.status, res.needs = "unknown", ["product"]
             res.evidence.append("no catalog candidate")
@@ -460,10 +548,10 @@ class Recognizer:
         named = [c for c in cands if "name" in kinds(c) and c.name_score >= NAME_OK]
         pool = numbered or corrected or named
         jp_pool = [] if pool else [c for c in cands if "number" in kinds(c) and c.product.language == "Japanese"
-                                   and getattr(c, "japanese_read", False)][: self.cfg.max_visual_candidates]
+                                   and getattr(c, "japanese_read", False)][: mv]
         by_id = {c.product.product_id: c for c in cands}
         sig = {"numbered": [c.product.product_id for c in numbered], "corrected": [c.product.product_id for c in corrected],
-               "named": [c.product.product_id for c in named][: self.cfg.max_visual_candidates], "scores": {}, "llm": None,
+               "named": [c.product.product_id for c in named][: mv], "scores": {}, "llm": None,
                "jp_numbered": [c.product.product_id for c in jp_pool]}
         if jp_pool and not pool:
             res.base_identity = {"name": None, "number": jp_pool[0].product.number}
@@ -479,16 +567,24 @@ class Recognizer:
             need_llm = len(pool) > 1 and (self.cfg.always_llm or stamped_pool or len(numbered) != 1 and
                                           (not numbered or self.visual_pick(sig["numbered"], sig["scores"], t) is None))
             if need_llm:
-                c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates])
+                c = self.llm_choice(path, key, pool[: mv])
                 sig["llm"] = c.product.product_id if c else None
         sig["families"] = self._families([c.product for c in (numbered or corrected or named)])
         sig["stamped"] = [c.product.product_id for c in cands if STAMPED.search(c.product.set_name + " " + c.product.name)]
+        pool_kind = "number" if numbered else "corrected" if corrected else "name"
+        sig["profile_excluded"] = sorted({p.product_id for p, _, kind, sc in excluded
+                                          if kind == pool_kind and sc >= NAME_OK})
+        if sig["profile_excluded"]:
+            labels = sorted({lab for p, lab, *_ in excluded if p.product_id in sig["profile_excluded"]})
+            res.evidence.append(f"collection profile excluded {len(sig['profile_excluded'])} matching "
+                                f"candidate(s): {', '.join(labels)}")
         res.signals = sig
         winner_id, how = self.gate(sig, t)
-        if winner_id is None and self.escalate and pool and len(pool) > 1:
+        if winner_id is None and self.escalate and mode != "fast" and pool and len(pool) > 1:
             # Second opinion from the slower, more reliable model; still needs visual agreement.
-            self.stats["escalations"] = self.stats.get("escalations", 0) + 1
-            c = self.llm_choice(path, key, pool[: self.cfg.max_visual_candidates], chooser=self.escalate)
+            self.stats["escalations"] += 1
+            sig["escalated"] = True
+            c = self.llm_choice(path, key, pool[: mv], chooser=self.escalate)
             first = sig.get("llm")
             sig["llm_votes"] = [first, c.product.product_id if c else None]
             if c is not None:
@@ -515,10 +611,14 @@ class Recognizer:
         priced = {k: v for k, v in prints.items() if v is not None}
         if len(prints) == 1:
             res.printing = res.price_printing = next(iter(prints))
-        elif priced:
-            res.price_printing = min(priced, key=priced.get)
+        else:
+            # Several printings, or none listed: the finish is not established. (Before
+            # 2026-12-28 an unpriced or printing-less product fell through with needs=[]
+            # and looked fully resolved: 13 such matches in test3.)
+            res.price_printing = min(priced, key=priced.get) if priced else None
             res.needs = ["finish"]
-            res.evidence.append("printing not determined from the image; confirm finish before listing")
+            res.evidence.append("printing not determined from the image; confirm finish before listing"
+                                if prints else "catalog lists no printing for this product; confirm finish")
         res.confidence = 1.0
         return True
 
