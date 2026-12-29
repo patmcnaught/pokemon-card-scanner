@@ -166,3 +166,26 @@ def test_unknown_code_changes_nothing(catalog, tmp_path):
     lines = [L("Basic + Energy", 0.05, 0.08), L("QQQ EN", 0.05, 0.93), L("009", 0.13, 0.932)]
     r = recognise(catalog, lines, tmp_path)
     assert r.status != "matched"
+
+
+# ---------------------------------------------------------------- joined codes ("30CEN")
+
+
+def test_joined_code_and_language_are_split_only_for_three_character_codes():
+    pc = parse_printed_code([L("J 30CEN 087/128 •", 0.05, 0.95)])
+    assert (pc.code, pc.lang, pc.number, pc.total, pc.joined) == ("30C", "EN", "087", "128", True)
+    for words in ("OPEN 10", "DEEN 5", "SVEN 12", "30CEN"):       # words, 2-character codes, no number
+        assert parse_printed_code([L(words, 0.05, 0.95)]) is None
+
+
+def test_joined_code_identifies_through_the_same_validation(catalog, tmp_path):
+    lines = [L("Nidoran +", 0.2, 0.04), L("J 30CEN 087/128 •", 0.05, 0.955)]
+    r = recognise(catalog, lines, tmp_path)
+    assert r.status == "matched" and r.product.product_id == 201
+    assert any("read as one word" in e for c in r.candidates for e in c.evidence)
+
+
+def test_joined_unknown_code_is_ignored(catalog, tmp_path):
+    lines = [L("Basic + Energy", 0.05, 0.08), L("QQQEN 009", 0.05, 0.93)]
+    r = recognise(catalog, lines, tmp_path)
+    assert r.status != "matched"
