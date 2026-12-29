@@ -241,3 +241,27 @@ def test_two_models_and_both_visual_engines_agree_rule():
     assert Recognizer.gate({**base, "llm": 1, "llm_votes": [1, 2]}, t)[0] is None   # models disagree
     split = {**base, "scores": {1: (0.50, 150), 2: (0.52, 190)}}   # visual engines disagree
     assert Recognizer.gate({**split, "llm": 1, "llm_votes": [1, 1]}, t)[0] is None
+
+
+# ---- regression tests for the test3 defect (Garchomp C)
+
+def test_lone_stamped_candidate_needs_support():
+    from app.services.recognizer import Recognizer, Thresholds
+    t = Thresholds(0.75, 0.03, 15, 2.0, 1.05)
+    sig = {"numbered": [2], "corrected": [], "named": [], "llm": None, "families": {}, "stamped": [2],
+           "scores": {2: (0.65, 60)}}
+    assert Recognizer.gate(sig, t)[0] is None
+    assert Recognizer.gate({**sig, "llm": 2}, t)[0] == 2
+
+
+def test_catalog_entry_without_total_is_a_candidate():
+    from types import SimpleNamespace
+    from app.services.identify_pipeline import Reading
+    reg = P(1, "Garchomp C", "Supreme Victors", "60", 10, "English")          # catalog lists "60" only
+    promo = P(2, "Garchomp C - 60/147 (League Promo)", "League & Championship Cards", "60/147", 11, "English")
+    def by_number(l, t, lang=None):
+        return [promo] if t else [reg, promo]
+    cat = SimpleNamespace(by_number=by_number, by_name=lambda *a, **k: [], close_names=lambda *a, **k: [],
+                          by_name_norm=lambda *a, **k: [])
+    ids = {c.product.product_id for c in Recognizer(cat).candidates([Reading("ocr", "60/147", ["Garchomp C"])])}
+    assert ids == {1, 2}

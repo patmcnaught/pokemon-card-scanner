@@ -244,6 +244,11 @@ class Recognizer:
             exact = self.catalog.by_number(left, total, lang) if left else []
             if not exact and left and total and lang:
                 exact = self.catalog.by_number(left, total)
+            if left and total:
+                # catalog entries listed without a printed total (e.g. "60" for 60/147) also match
+                seen = {p.product_id for p in exact}
+                exact += [p for p in self.catalog.by_number(left, None, lang)
+                          if p.number_total is None and p.product_id not in seen]
             exact = [p for p in exact if not excluded(p)]
             if not rd.japanese:
                 # Latin-script reading: a Japanese printing would show Japanese text.
@@ -388,6 +393,9 @@ class Recognizer:
             fp = sc.get(r, (None, None))[0]
             if fp is not None and fp > t.fp_contradict:
                 return None, f"visual check contradicts OCR match (distance {fp:.2f})"
+            if any(m in stamped for m in members[r]) and llm_rep != r and not Recognizer._confirmed(r, sc, t):
+                # a lone stamped/promo candidate may only be there because the regular card is missing
+                return None, "only candidate is a stamped variant: needs model agreement or strong visual"
             return r, tag(r) + "number + total + name agree; unique candidate"
         v = Recognizer.visual_pick(reps, sc, t)
         involves_stamp = any(m in stamped for r in reps for m in members[r])
