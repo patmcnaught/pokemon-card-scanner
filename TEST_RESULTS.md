@@ -1,5 +1,9 @@
 # Test Results
 
+## 2026-12-29 (physical test 3: 10-card blind batch)
+
+- Predictions frozen before any change (commit 325a5589), all modes; scoring waits for Codex's truth. pytest 269 passed (new `tests/test_physical_run.py`: score-only never reruns recognition or modifies results; dataset identity, missing, unexpected, duplicate and incomplete records).
+
 ## 2026-12-29 (physical test 2: overscan), branch dev/sol-phase0-1
 
 - **Hardware-tested:** overscan scan of the same card (1740 x 2310 PNG, 600 DPI, black background). Both physical datasets pass independently in all modes: test 1 2 of 2 paired and correct, test 2 1 of 1; overscan listing and condition images keep the whole card with 4.0 mm of background per side. UI on the real scans: 42 of 42 checks (`~/pcs-private/physical/results/2026-12-29-ui/`).

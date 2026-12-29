@@ -1,5 +1,36 @@
 # Validation Handoff
 
+# Physical test 3 (2026-12-29): 10-card blind batch, predictions frozen, awaiting Codex's truth
+
+1. **Frozen run:** `batch-20261229-113415` (10 sheets, 20 PNG pages, 600 DPI overscan with Codex's crop and 180 degree rotation). All checksums match the manifest (manifest sha256 `ffd27bc2...`). Run with `scripts/physical_run.py` at commit `325a5589` (clean tree) before any change, all three modes, isolated database per mode. Results are read-only in `~/pcs-private/physical/results/batch-20261229-113415-blind-325a558/` (`result.json` sha256 `235ae88c...`, `summary.md`, `provenance.json`: commit, Ollama 0.40.23, model digests qwen4:35b-a3b-nvfp4 `3586b16b...` and qwen3-vl:32b `ff2e4687...`, thresholds, set-code map, catalog (built 2026-12-28) and back-template checksums, per-file dataset checksums). No ground truth was read.
+2. **Predictions (identical in Fast, Balanced and Thorough; sheet order as scanned):**
+
+| Sheet | Pairing | Prediction | Product | Basis | Reference price | Review / draft |
+|---|---|---|---|---|---|---|
+| 1 | paired | Basic Grass Energy - 009 (30th Celebration), MEE 009 | 713248 | printed code MEE EN 009 + name (energy icon as "+"); visual 0.74 | $0.18 (bulk, net -$0.89) | condition only |
+| 2 | paired | Hydreigon, ME: 30th Celebration 099/128 | 716492 | number + name (code read as "I30C EN", not used); visual 0.48 | $0.18 (bulk) | condition only |
+| 3 | paired | review: Sneasel, Neo Genesis 025/111 or 30th Celebration Classic Collection 25/111 | - | number + name; Classic Collection rule blocks acceptance; visual favours Classic Collection (0.57 vs 0.74) | candidates $2.30 (CC) vs $7.66 to $25.86 (Neo Genesis) | identify, then condition |
+| 4 | paired | Yveltal, ME: 30th Celebration 100/128 | 716493 | code 30C EN + number + name; visual 0.49 | $0.22 (bulk) | condition only |
+| 5 | paired | Galarian Meowth, ME: 30th Celebration 101/128 | 716494 | code + number + name; visual 0.45 | $0.18 (bulk) | condition only |
+| 6 | paired | Solgaleo, ME: 30th Celebration 105/128 | 716498 | code + number + name; visual 0.45 | $0.20 (bulk) | condition only |
+| 7 | paired | review: Delcatty, EX Ruby and Sapphire 5/109 or Classic Collection 5/109 | - | number + name; Classic Collection rule; visual favours Classic Collection (0.51 vs 0.70); 3 World Championship candidates excluded | $2.11 (CC) vs $32.98 to $57.94 (EX R&S) | identify, then condition |
+| 8 | paired | Basic Fire Energy - 010 (30th Celebration), MEE 010 | 713249 | code MEE EN 010 + name; visual 0.62 | $0.15 (bulk) | condition only |
+| 9 | paired | Nidoran F, ME: 30th Celebration 087/128 | 716483 | code + number + name ("+" for the gender sign); visual 0.52 | $0.24 (bulk) | condition only |
+| 10 | paired | review: Crobat, name only (no number read); candidates Neo Revelation 04/64, Skyridge H05, 006/144, 147/144 | - | no candidate visually close (0.90 to 0.93); local model read the card (no accepted answer); 3 World Championship candidates excluded | candidates $50 to $470 | identify, then condition |
+
+   - Printing "Holofoil" on the 7 matches is a catalog assumption (only printing listed for those products), not seen in the scan. The 30th Celebration identity rests on the printed set code or number and name, plus visual matching; the anniversary stamp was not detected as such.
+   - Confidence: 1.0 (gate accepted) on the 7 matches, 0 on the 3 reviews. Pairing 10 of 10 (front first, page side, back templates).
+   - Local AI: none needed for the 7 matches. Fast made 4 model reader calls (sheet 10); Balanced 7 calls with 3 escalations to qwen3-vl:32b, Thorough 13 calls with 6 escalations and 3 second passes (none accepted), all on sheets 3, 7 and 10. The frozen run did not record the model votes (harness gap, fixed for future runs: `signals` and `confidence` are now saved).
+   - Time per card: 0.9 to 1.3 s for matches in every mode; reviews 1.9 to 6.3 s (Fast), 14.7 to 145 s (Balanced), 19 to 185 s (Thorough). Ingest 3.1 to 3.2 s for 10 sheets.
+   - Mode disagreements: none.
+   - Drafts: built for the 7 matches, blocked only on condition review; all recommend bulk (expected net -$0.89 each at $0.99). Nothing was sent to eBay.
+   - Catalog observation (not a judgement of the answer): the catalog has a 30th Celebration Classic Collection Crobat; it was not among sheet 10's candidates (name-only pool).
+3. **Image quality:** all 20 condition and listing images contain the whole card with 4.0 mm of background on every side (all four corners and edges). The back red streak is gone (0 above background on all 10 backs). A faint, intermittent 1 px blue line at column 1237 is on all 10 fronts (+5 to +44 above the black background, +7 to +28 inside the card); fainter lines at columns 988 (fronts 7 to 10) and 1168 (front 1). Effect: none on recognition (every number and name in its path was read); invisible inside the card at normal size and barely visible at 3x; visible on the black margin only when magnified. Left untouched in customer images (exact pixel crops, verified).
+4. **Benchmark integrity:** `physical_run.py --score RESULT --truth TRUTH` scores a frozen result without running recognition, never modifies it (scores go to new `scores-*.json` files), checks batch identity and the manifest checksum (from the result or a `provenance.json` beside it), and reports missing, unexpected, duplicate and incomplete records (`tests/test_physical_run.py`, 6 tests). Verified on tests 1 and 2: same scores as their runs. On this batch it refuses until the truth exists.
+5. **Next (after Codex's truth):** score the frozen result with `--score`; then investigate reprint and special-collection identification (anniversary stamps and logos, borders, retained numbers and set symbols, copyright dates, candidate generation for name-only pools, conflicting visual and OCR evidence, local vision models), measured on this batch and the earlier fixtures, without card-specific rules.
+
+---
+
 # Physical test 2 (2026-12-29): overscan scan, DPI, whole-card derivatives
 
 1. **Branch:** `dev/sol-phase0-1` (not merged). **Commits:** `0eceb0d` (DPI, crop guard, derivatives, joined codes, fixtures), `d4e06e3` (joined-code tests), then the commit adding this section.
