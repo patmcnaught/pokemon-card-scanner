@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-28 (sol), milestone 3 (identification accuracy). Branch `dev/sol-phase0-1` (not merged).
+Last updated: 2026-12-28 (sol), milestone 4 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
@@ -19,15 +19,24 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 | Inventory: permanent UUID, SKU, batch, scan order, box/row/divider/position, labels | Implemented; every physical sheet (incl. quarantined and skipped) keeps its slot | simulated + software-tested end to end |
 | Persistent job queue (transfer, ingest, identify, price, draft, backup) | Implemented; restart recovery, retries, pause/cancel, NAS retry | simulated + software-tested end to end |
 | Local identification (milestone 3 recognizer: region OCR, catalog, visual matching, qwen4 + qwen3-vl:32b escalation, calibrated gates) | Implemented; three decision levels (base identity, exact product, printing) | software-tested on independent held-out sets: test2 77.8% correct / 0.21% wrong (1,401 cards); test3 77.8% / 0.14% with escalation (699 cards), English 85.8% |
-| Manual corrections and confirmed-reference library | Implemented (API) | simulated |
+| Manual corrections and confirmed-reference library | Implemented (API and review UI) | simulated |
+| Collection profile (World Championship Deck excluded, owner-confirmed) | Implemented, reversible setting | simulated + software-tested on test4/test5 |
+| Processing modes (Fast, Balanced, Thorough) and second pass on existing records | Implemented | software-tested on test4/test5 |
+| Rapid review workspace (keyboard-first, zoom, magnifiers, candidate comparison, finish/edition/condition, search, undo, grouped review, sessions) | Implemented | simulated (API tests) + browser-tested on the synthetic demo inventory (24 checks) |
+| Review queues, economic priority, deferred finish questions | Implemented | simulated; deferral replayed on held-out outputs |
+| Human effort metrics (active time, per-session summary) | Implemented | simulated; no real review sessions measured yet |
+| Dashboard (pipeline, value, processing, AI, effort, queues) | Implemented | browser-tested on demo data |
+| Inventory browser, batch storage map, move, remove, search | Implemented | simulated + browser-tested |
+| Supplemental photos for finish evidence | Implemented (upload and view) | simulated |
+| LAN access guard (loopback and private networks; optional APP_TOKEN) | Implemented | simulated |
 | TCGCSV catalog (English + Japanese) | Downloaded and indexed on Sol (59,564 cards) | software-tested |
 | Pricing (eBay price from TCGplayer reference, fees, shipping, supplies, individual/lot/bulk) | Implemented; all costs are settings | simulated; fee defaults unverified |
 | Local eBay listing drafts | Implemented; never claims unknown finish or unreviewed condition | simulated + software-tested |
 | Publishing safeguards (selection, approval, confirmation, environment, audit, idempotency) | Implemented (first milestone) | simulated |
 | Condition assessment | Not built; condition must be set by the reviewer (no Near Mint by default for publishing) | missing |
-| Review UI for queue, inventory, drafts, quarantine | API only | missing (UI) |
+| Review UI for quarantine resolution and draft preview/approval | Not built (review covers identification, finish and condition) | missing |
 | Orders / sold sync, repricing schedules | Not built | missing |
-| Auth on the main app | Not built | missing |
+| User accounts on the main app | Not built (LAN guard and optional token only) | missing |
 
 ## eBay documentation check (official Inventory and Media API contracts, 2026-12-28)
 
@@ -47,8 +56,11 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 2. **25 expendable cards with numbered back stickers** for the acceptance test.
 3. **eBay sandbox account and API keys** in Sol's `.env` (never in git) to validate the eBay calls; production stays disabled.
 4. **Public repository:** still public; consider making it private (BRIEF.md contains a Tailscale IP and host names).
+6. **Full catalog image library (optional):** about 3.9 GB for 59,564 reference images; would give candidates when nothing is read (the main source of catalog searches). Image permissions are unclear (IDENTIFICATION_ACCURACY.md M4.5). Not downloaded.
 5. **Local worker question (open since milestone 1):** may sandboxed local workers run their generated tests for this repo? Until answered, the lead writes the code.
 
 ## Next
 
-ROADMAP.md: physical acceptance test and calibration (pairing thresholds, geometry convention, sheet source), review UI for queue/quarantine/drafts with condition entry, eBay sandbox validation, then condition assessment.
+ROADMAP.md: physical acceptance test and calibration (300/600 DPI duplex; `scripts/physical_dataset.py` turns real scans plus a truth CSV into a benchmark), first measured review sessions, then retrieval when the number is not read, stamp and edition evidence from real scans, eBay sandbox validation, condition assessment.
+
+Run the workspace on demo data: `python scripts/demo_fixtures.py`, then `SCANNER_DB_PATH=data/demo/scanner.db CATALOG_IMAGES_DIR=data/demo/catalog_images CATALOG_IMAGES_OFFLINE=1 PROCESSING_ENABLED=false LOCAL_VISION_ENABLED=false .venv/bin/python -m uvicorn app.main:app --port 9010` and open http://127.0.0.1:9010 (build the frontend first: `cd web && npm run build`).
