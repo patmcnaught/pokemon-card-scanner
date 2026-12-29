@@ -1,5 +1,10 @@
 # Test Results
 
+## 2026-12-29 (physical test 3 scored; anniversary reprints)
+
+- Frozen blind result scored without rerunning recognition: 7 correct, 0 wrong, 3 review per mode (as expected by Codex). Regression after the reprint work (labelled regression): 10 of 10 in every mode, 0 model calls, 1.0 to 1.4 s per card; tests 1 and 2 unchanged.
+- pytest 284 passed (new tests/test_reprints.py: gate rules for reprint pairs and safeguards, synthetic logo detector, stylised suffixes and misread levels). Negative control 14 originals: none called reprints. Calibration split 284 correct, 0 wrong. One flaky full-suite failure seen once and not reproduced in three reruns.
+
 ## 2026-12-29 (physical test 3: 10-card blind batch)
 
 - Predictions frozen before any change (commit 325a5589), all modes; scoring waits for Codex's truth. pytest 269 passed (new `tests/test_physical_run.py`: score-only never reruns recognition or modifies results; dataset identity, missing, unexpected, duplicate and incomplete records).

@@ -6,7 +6,9 @@
 |---|---|---|---|
 | batch-20261229-104234 (test 1, hardware crop) | 2 | scored (truth by Codex) | 2 of 2 paired and correct in all modes (after the test 1 fixes; blind: 0 to 1 of 2) |
 | batch-20261229-112351 (test 2, overscan) | 1 | scored | 1 of 1 in all modes (after the DPI fix; blind: quarantined) |
-| batch-20261229-113415 (test 3, blind) | 10 | predictions frozen at 325a5589, awaiting truth | 10 of 10 paired; 7 accepted, 3 sent to review; identical in all modes (VALIDATION_HANDOFF.md "Physical test 3") |
+| batch-20261229-113415 (test 3, blind) | 10 | scored (truth by Codex) | blind at 325a5589: 7 correct, 0 wrong, 3 review in every mode, top-3 recall 9/10; regression after the reprint work (ef5035f, informed by this batch): 10 correct, 0 wrong, top-3 10/10, 1.0 to 1.4 s per card |
+
+Negative control (simulated, 14 originals with Classic Collection twins): 0 classified as reprints, all left for review. Calibration split after the reprint work: 284 correct, 0 wrong.
 
 Physical results are private (`~/pcs-private/physical/results/`); scoring uses `scripts/physical_run.py --score` on the frozen result.
 

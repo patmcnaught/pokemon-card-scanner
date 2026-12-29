@@ -142,3 +142,16 @@ Private regression fixtures (`~/pcs-private/physical/`, never committed; truth c
 
 Observed on real scans and not in the simulated benchmarks: hardware auto-crop trims 0.5 to 3.5 mm of card edge and differs per page; symbols (gender, energy) come out of OCR as "+"; modern set codes and language codes are read reliably ("30C EN", "MEE EN"); small print (flavour text, illustrator) is read correctly at 600 DPI.
 
+## Anniversary reprints (physical test 3)
+
+| Evidence | What it separates | Measured | Used as |
+|---|---|---|---|
+| Anniversary logo (edge-shape template match, any position and orientation) | reprint vs original with the same artwork and number | stamped physical fronts 0.685 to 0.934 (13/13, leave-one-template-out); backs <= 0.40; originals <= 0.45; 0 of 1,000 non-anniversary images >= 0.65 | decision evidence (present only) and safeguard |
+| Printed set code ("30C EN", "MEE EN") | modern anniversary sets vs others | read on all modern 30th Celebration fronts | candidate retrieval |
+| Original collector number and set symbol | nothing: reprints keep them | Sneasel 25/111, Delcatty 5/109, Crobat G 47/127 all shared with the originals | candidates only |
+| Gold textured border | Classic Collection vs modern cards on physical scans | gold share 0.77 to 0.90 and texture 13.5 to 17.5 vs <= 0.14 and <= 8.3 | observation only (vintage originals have yellow borders; untested physically) |
+| Copyright line | era, not printing | reprints keep the original line (e.g. "1995-2000", "2009") | not used |
+| Local vision models | not needed | gate cannot accept same-artwork pairs on agreement; calls skipped | not used for these pairs |
+
+Candidate generation: misread level text ("1V.44") and stylised suffix glyphs ("&" for G) are handled in names; with the name matched, the number 47/127 brings in both the Platinum original and the Classic Collection reprint, and the logo decides. Top-3 recall on test 3 went from 9/10 to 10/10 (regression).
+
