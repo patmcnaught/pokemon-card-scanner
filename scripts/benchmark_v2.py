@@ -64,7 +64,7 @@ def run(configs, split, variant, limit, thresholds_file=None, mode=None):
     from app.services import ocr
     from app.services.catalog_index import CatalogIndex
     from app.services.recognizer import Thresholds
-    data = json.loads((B / (f"dataset_{split}.json" if split.startswith("test") and split != "test" else "dataset.json")).read_text())
+    data = json.loads((B / (f"dataset_{split}.json" if split not in ("dev", "calib", "test", "all") and (B / f"dataset_{split}.json").exists() else "dataset.json")).read_text())
     items = [d for d in data if split == "all" or d["split"] == split][: limit or None]
     cat = CatalogIndex(ROOT / "data" / "catalog.db")
     th = Thresholds(**json.loads(Path(thresholds_file).read_text())) if thresholds_file else None
@@ -113,7 +113,7 @@ def run(configs, split, variant, limit, thresholds_file=None, mode=None):
                         "references_downloaded": refs_after - refs_before,
                         "pipeline_stats": getattr(pipe, "stats", {})})
         import hashlib, subprocess
-        ds_file = B / (f"dataset_{split}.json" if split.startswith("test") and split != "test" else "dataset.json")
+        ds_file = B / (f"dataset_{split}.json" if split not in ("dev", "calib", "test", "all") and (B / f"dataset_{split}.json").exists() else "dataset.json")
         summary["provenance"] = {
             "git_commit": started_commit + ("-dirty" if dirty else ""),
             "git_commit_at_end": subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
