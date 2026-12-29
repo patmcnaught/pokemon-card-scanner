@@ -213,6 +213,23 @@ class Processing:
             return {"skipped": "condition reviewed by a person meanwhile"}
         return {"suggested": res.get("suggested"), "confidence": res.get("confidence")}
 
+    def after_job(self, job) -> None:
+        """Runner hook, called after a job's outcome is recorded. The in-handler completion check
+        runs while the job itself is still 'running'; when the last two jobs of a batch finished
+        together each saw the other running and no notice was sent (third intermittent test, M7).
+        Checking again here, with nothing of this job left running, closes that gap; the notifier
+        and the batch_notified setting keep it to one notice."""
+        if not self.notifier:
+            return
+        if job.kind in ("identify", "reidentify", "price", "draft", "condition"):
+            card = self.db.get_card(job.target)
+            session_id = card.batch_id if card else None
+        elif job.kind == "ingest":
+            session_id = Path(job.target).name
+        else:
+            return
+        self._maybe_complete(session_id)
+
     def _maybe_complete(self, session_id: Optional[str], card_id: Optional[str] = None) -> None:
         if self.notifier and session_id:
             try:

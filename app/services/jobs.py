@@ -205,9 +205,11 @@ class Runner:
     """Runs handlers (blocking functions) in threads, with per-kind concurrency."""
 
     def __init__(self, queue: JobQueue, handlers: dict[str, Handler], concurrency: dict[str, int],
-                 poll: float = 1.0, on_error: Optional[Callable[[Job, BaseException], None]] = None):
+                 poll: float = 1.0, on_error: Optional[Callable[[Job, BaseException], None]] = None,
+                 after: Optional[Callable[[Job], None]] = None):
         self.q, self.handlers, self.concurrency, self.poll = queue, handlers, concurrency, poll
         self.on_error = on_error
+        self.after = after          # called once the job's outcome is recorded (never while it is running)
         self._tasks: list[asyncio.Task] = []
         self._stop = asyncio.Event()
 
@@ -229,6 +231,11 @@ class Runner:
                 await asyncio.to_thread(self.q.fail, job, "".join(traceback.format_exception_only(type(e), e)).strip())
                 if self.on_error:
                     self.on_error(job, e)
+            if self.after:
+                try:
+                    await asyncio.to_thread(self.after, job)
+                except Exception:
+                    pass
 
     def start(self) -> None:
         self.q.recover()

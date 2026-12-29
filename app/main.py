@@ -114,7 +114,7 @@ async def start_processing(local_vision):
         # one notice per job kind while unread (count grows), never one per card
         notifier.notify("app_error", f"{job.kind} jobs failing", f"latest: {job.target}: {type(exc).__name__}: {exc}"[:500],
                         key=f"jobfail:{job.kind}")
-    runner = Runner(queue, proc.handlers(), on_error=on_error, concurrency={
+    runner = Runner(queue, proc.handlers(), on_error=on_error, after=proc.after_job, concurrency={
         "transfer": 1, "ingest": 1, "backup": 1, "price": 2, "draft": 2,
         "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "3")),   # overlaps OCR/visual (CPU) with model calls (GPU)
         "reidentify": 1,                                           # thorough second passes, one at a time

@@ -256,3 +256,31 @@ def test_digit_correction_not_auto_for_valuable_cards(catalog, tmp_path):
     # Charizard 4/102 is $300: a read of 3/102 must not be "corrected" automatically
     r = pipe(catalog, [L("Charizard", 0.05), L("3/102", 0.95)]).identify(tmp_path / "x.jpg")
     assert r.status == "review" and "corrected" in " ".join(r.evidence)
+
+
+def test_runner_after_hook_sees_the_job_finished(tmp_path):
+    """The after hook runs once the job's outcome is recorded: two jobs finishing together both
+    see each other done (the missed batch-completion notice, M7)."""
+    import asyncio
+    import threading
+    from app.services.jobs import JobQueue, Runner
+    q = JobQueue(tmp_path / "q.db", base_backoff=0.0)
+    for t in ("a", "b"):
+        q.enqueue("draft", t)
+    gate = threading.Barrier(2)
+    seen = []
+
+    def handler(target):
+        gate.wait(timeout=5)                     # both finish at the same moment
+        return target
+
+    def after(job):
+        seen.append(q.count("draft"))            # queued + running drafts left, job itself excluded
+
+    async def main():
+        r = Runner(q, {"draft": handler}, {"draft": 2}, poll=0.01, after=after)
+        r.start()
+        await r.drain(5)
+        await r.stop()
+    asyncio.run(main())
+    assert len(seen) == 2 and min(seen) == 0     # the later hook sees nothing running

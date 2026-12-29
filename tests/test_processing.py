@@ -66,7 +66,7 @@ def env(tmp_path, monkeypatch):
 def run(q, proc, seconds=20, stop_after=None):
     async def main():
         r = Runner(q, proc.handlers(), {"identify": 3, "price": 2, "draft": 2, "ingest": 1, "backup": 1,
-                                        "transfer": 1}, poll=0.01)
+                                        "transfer": 1}, poll=0.01, after=proc.after_job)   # as wired in app.main
         r.start()
         if stop_after:
             await asyncio.sleep(stop_after)
