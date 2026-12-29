@@ -100,3 +100,57 @@ qwen3-vl:32b makes a quarter of qwen4's wrong choices but is about 28 times slow
 - Known flaw: the original dev, calibration and test splits share 4 to 7 base names each, because the name normalizer was fixed after those splits were drawn (the split is a hash of the normalized name). test2 and test3 share no base names or products with any other set.
 - The benchmark passes "standard back" to the recognizer because its cards come from regular sets; in production this comes from duplex pairing.
 
+
+## Fresh held-out test3 (699 cards): with and without escalation
+
+Base names used in no earlier set (verified). Built and run once after the test2 fixes; same code, same thresholds, same cards for both runs. Skews modern (the older series' names were largely used by earlier sets): Sword & Shield 155, Scarlet & Violet 129, Sun & Moon 102, Japanese 141, vintage under 60.
+
+| Run | Split / variant | n | Correct auto | Wrong auto | Review | Precision (95% CI) | Wrong rate (95% CI) | Top-3 recall | Printing determined | Mean / P95 s | CPU s | Peak RSS MB | Refs fetched |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| r-vis-llm | test3 / sim | 699 | 528 (75.5%) | 1 | 170 (24.3%) | 99.81% [98.9, 100.0] | 0.14% [0.0, 0.8] | 89.6% | 256 of 528 | 0.749 / 2.274 | 381.9 | 2438.7 | 1337 |
+| r-vis-llm-esc | test3 / sim | 699 | 544 (77.8%) | 1 | 154 (22.0%) | 99.82% [99.0, 100.0] | 0.14% [0.0, 0.8] | 89.7% | 264 of 544 | 2.306 / 11.727 | 347.5 | 1564.1 | 2 |
+
+| | Without escalation | With escalation (qwen4 then qwen3-vl:32b) |
+|---|---|---|
+| Correct automatic | 528 of 699 (75.5%) | **544 (77.8%)** |
+| Wrong automatic | 1 (0.14%, 95% CI 0.03 to 0.81) | 1 (same card) |
+| Review | 170 (24.3%) | 154 (22.0%) |
+| English independent (558) | 464 (83.2%) | **479 (85.8%)** |
+| Japanese same-source (141) | 64 (45%) | 65 (46%) |
+| Exact product with printing known | 269 | 277 |
+| Exact product, finish to confirm | 258 | 266 |
+| Family match, edition to confirm | 1 | 1 |
+| Base identity (name + number) correct | 627 | 628 |
+| Top-3 recall | 89.6% | 89.7% |
+| Escalation rate | none | 81 cards (11.6%) |
+| Time per card: mean / median / P95 | 0.75 / 0.27 / 2.27 s | 2.31 / 0.15 / 11.7 s |
+| Accepted via the two-model + two-visual-engine rule | none | 14 |
+
+Escalation added 16 correct matches and no wrong ones on unseen data, at about 1.5 s extra mean time per card.
+
+The one wrong match (both runs): Garchomp C (Supreme Victors) matched as its League promo. TCGplayer lists the regular card as number "60" without a printed total, so it never became a candidate and the stamped promo looked unique. Fixed afterwards: entries without a total are candidates, and a lone stamped candidate needs model agreement or strong visual confirmation (regression tests).
+
+Japanese coverage fell from 88% (test2) to 46% (test3). Cause: the single-candidate visual confirmation thresholds added after test2 (feature print <= 0.55, SIFT >= 80) were set by hand from one example, not calibrated; correct Japanese matches scored 0.55 to 0.61. Recalibrated on the calibration split to feature print <= 0.70, SIFT >= 150 (306 correct, 0 wrong; the recorded test2 Xatu error, 0.733 / 42, stays rejected). **Post-hoc estimate** (replaying test3's recorded signals with the corrected thresholds; test3 informed this change, so this is not a held-out result): 575 correct (82.3%) without escalation, 592 (84.7%) with escalation, 1 wrong.
+
+## Escalation experiments (calibration split, replay unless noted)
+
+| Experiment | Result | Kept? |
+|---|---|---|
+| Escalate to qwen3-vl:32b, accept only if it agrees with a clear visual winner | +2 correct of 67 escalated, 0 wrong | yes, but little effect alone |
+| Accept when qwen4 and qwen3-vl pick the same candidate (rule A) | +30 correct, +2 wrong | rejected |
+| Accept when both models pick it and both visual engines rank it first, no margin (rule B) | +21 correct, 0 wrong; test3: 14 accepted, 0 wrong | yes |
+| qwen3-vl:32b with 768 px images instead of 1024 | right 92 / wrong 8 / cannot tell 47 (vs 96 / 9 / 42); 20.6 s vs 16.0 s per call | no (not faster, slightly worse) |
+| qwen4 repeated on the same pools | right 80 / wrong 35 vs 83 / 32 first time | finding: not fully deterministic at temperature 0 |
+
+## Throughput (Sol M5 Ultra, nothing else loaded)
+
+qwen3-vl:32b escalation requests: 17.3 s each sequentially; 14.6 s effective at 2 concurrent requests (+16%); no further gain at 4 (compute-bound). The app now gives each model its own request cap (escalation 2) and runs identification jobs 3 at a time so OCR and visual work (CPU, Neural Engine) overlap model calls (GPU). End-to-end batch throughput with this setting has not been measured yet. At the test3 escalation rate (11.6%) sequential processing averages about 2.3 s per card (about 26 cards per minute, roughly 40 minutes for 1,000 cards).
+
+## Remaining limitations
+
+- No physical fi-7160 scans: all accuracy figures are on catalog-quality images and simulated scans.
+- Japanese results use same-source images (optimistic for visual matching).
+- Cards whose true product was ambiguous inside its set (pattern variants) were excluded when building the datasets (about 800 per build), so those cases are under-represented.
+- Coverage is below the 90% target: the review pile is dominated by reprints with identical artwork that differ only by a small stamp or holo pattern, by unreadable vintage numbers, and by basic energy with hundreds of near-identical printings.
+- The World Championship Deck exclusion assumes those cards have a distinct back; verify with a physical card.
+- The sub-0.5% wrong-match target is met on every held-out point estimate (0.14% to 0.26%) but the 95% intervals reach 0.6% to 0.8%; proving it needs about 600+ held-out cards with zero errors.
