@@ -206,6 +206,19 @@ def question(card, catalog) -> dict:
                 "Which edition is this copy?", "options": opts,
                 "note": "Static scans do not reliably show holofoil; check the physical card if unsure."}
     r = d.get("route") or {}
+    if r.get("route") == "hold_variant" and not d.get("identity_confirmed") and catalog and card.catalog_entry:
+        from app.services.variants import premium_siblings
+        p0 = catalog.get(card.catalog_entry.product_id)
+        prods = [p0] + [catalog.get(x["product_id"]) for x in premium_siblings(catalog, p0)]
+        opts = []
+        for i, p in enumerate([p for p in prods if p][:5]):
+            pr = _prices(p)
+            opts.append({"key": str(i + 1), "product_id": p.product_id, "label": p.name, "set": p.set_name,
+                         "number": p.number, "language": p.language, "rarity": p.rarity,
+                         "price_min": min(pr) if pr else None, "price_max": max(pr) if pr else None,
+                         "printings": list(p.printings), "visual_distance": None,
+                         "differences": ["collectible variant"] if i else ["as identified"]})
+        return {"kind": "candidates", "prompt": f"Which card is this? {r.get('reason', '')}", "options": opts}
     if r.get("route") == "detailed_review" and not d.get("identity_confirmed"):
         return {"kind": "confirm", "prompt": f"High value ({r.get('reason')}): confirm the identity and printing",
                 "options": [{"key": "1", "action": "accept", "label": "Identity and printing are correct"}]}
@@ -310,8 +323,9 @@ def item(card, catalog, econ: Economics, dups: Optional[dict] = None) -> dict:
         flags.append("japanese")
     if val["max"] is not None and val["max"] >= econ.high_value_usd:
         flags.append("high_value")
-    if val["known"] and val["max"] < econ.bulk_max_usd:
-        flags.append("bulk")                       # only with a known (low) value: never from low confidence
+    rt = (d.get("route") or {}).get("route")
+    if rt in ("bulk", "lot") or (rt is None and val["known"] and val["max"] < econ.bulk_max_usd):
+        flags.append("bulk")                       # the route decides; never for held or listing routes
     if d.get("bulk_manual"):
         flags.append("bulk")
     if val["max"] is not None and val["max"] >= econ.grading_usd:
@@ -432,7 +446,7 @@ def restore(card, snap: dict):
 def invalidate_listing(card, reason: str) -> list[str]:
     """Identity, printing or condition changed: stale price, draft and approval go."""
     d = dict(card.details or {})
-    gone = [k for k in ("pricing", "listing_draft") if d.pop(k, None) is not None]
+    gone = [k for k in ("pricing", "listing_draft", "route", "bulk_route") if d.pop(k, None) is not None]
     if card.approved:
         gone.append("publishing approval")
     card.approved = False

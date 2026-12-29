@@ -55,7 +55,7 @@ def batch_cards(session_id: str):
                     "set": c.catalog_entry.set_name if c.catalog_entry else None,
                     "number": c.catalog_entry.number if c.catalog_entry else None,
                     "draft_ready": bool((d.get("listing_draft") or {}).get("ready")), "approved": bool(c.approved),
-                    "bulk": bool(d.get("bulk_route")) or (d.get("pricing") or {}).get("recommendation") == "bulk",
+                    "bulk": bool(d.get("bulk_route")),
                     "price_cents": c.price_cents, "blockers": ops.card_blockers(c, jobs.get(c.id))})
     return out
 
@@ -170,7 +170,7 @@ def drafts(state: str = "all", session_id: Optional[str] = None):
     for c in cards:
         d = c.details or {}
         draft = d.get("listing_draft")
-        bulk = bool(d.get("bulk_route")) or (d.get("pricing") or {}).get("recommendation") == "bulk"
+        bulk = bool(d.get("bulk_route"))
         st = "approved" if c.approved else "ready" if (draft or {}).get("ready") else "bulk" if bulk else "blocked"
         if state != "all" and st != state:
             continue

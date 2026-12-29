@@ -175,3 +175,28 @@ def test_tiny_first_batch_without_library_is_quarantined_not_guessed(env):
     d = batch(tmp / "scans", 2)
     Processing(db, q, FakePipeline(), FakeCatalog(), None, tmp, None, BackLibrary()).ingest(str(d))
     assert {c.status for c in db.get_session(d.name).cards} == {CardStatus.QUARANTINED}
+
+
+def test_concurrent_detail_writes_are_not_lost(env):
+    """Regression for the intermittent test_ingest_to_draft_preserves_order_and_slots failure:
+    the condition job saved a stale copy of the card and erased the draft written meanwhile.
+    Background jobs now change only their own keys, atomically."""
+    import threading
+    db, q, tmp = env
+    d = batch(tmp / "scans", 4)
+    proc = Processing(db, q, FakePipeline(), FakeCatalog(), None, tmp, None, BackLibrary())
+    proc.ingest(str(d))
+    cid = sorted(db.get_session(d.name).cards, key=lambda c: c.scan_seq)[0].id
+
+    def writer(k):
+        for i in range(40):
+            db.merge_details(cid, {f"k{k}": i})
+    ts = [threading.Thread(target=writer, args=(k,)) for k in range(6)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    det = db.get_card(cid).details
+    assert all(det.get(f"k{k}") == 39 for k in range(6))
+    # guard: a condition set by a person meanwhile is not overwritten by a suggestion
+    db.merge_details(cid, {"condition_reviewed": True})
+    assert db.merge_details(cid, {"condition_assessment": {}}, guard=lambda cur: not cur.get("condition_reviewed")) is None
+    assert "condition_assessment" not in db.get_card(cid).details

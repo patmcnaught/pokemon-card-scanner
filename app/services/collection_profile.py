@@ -77,11 +77,16 @@ class CollectionProfile:
 ROUTING = {"route_reverse_holo_to_bulk": "Reverse holos go to bulk (not listed individually)"}
 
 
-def bulk_routing(profile: CollectionProfile, printing: Optional[str]) -> Optional[str]:
-    """Owner routing rule for a confirmed printing, or None."""
-    if profile.route_reverse_holo_to_bulk and printing and "reverse holo" in printing.lower():
-        return "routed to bulk: reverse holos are not listed individually (collection profile setting)"
-    return None
+def bulk_routing(profile: CollectionProfile, printing: Optional[str], product=None) -> Optional[str]:
+    """Owner routing rule, or None. Only an ordinary reverse holo qualifies: the printing must be
+    exactly "Reverse Holofoil" and the product must carry no collectible-variant marker in a
+    regular set (app/services/variants.py). Without the product nothing qualifies. Prefer
+    routing.route(), which also checks same-number variants and prices."""
+    if not profile.route_reverse_holo_to_bulk or product is None:
+        return None
+    from app.services.variants import ordinary_reverse
+    ok, _ = ordinary_reverse(product, printing)
+    return "routed to bulk: reverse holos are not listed individually (collection profile setting)" if ok else None
 
 
 def load(db) -> CollectionProfile:

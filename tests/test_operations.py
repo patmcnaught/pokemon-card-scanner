@@ -157,11 +157,19 @@ class OnePipeline:
                         confidence=0.95, needs=[] if self.printing else ["finish"], readers=["ocr"])
 
 
+class OrdinaryCatalog(FakeCatalog):
+    """The identified product is an ordinary card with no same-number variants."""
+    def get(self, pid):
+        return product(pid)
+    def by_number(self, left, total=None, language=None):
+        return []
+
+
 def test_confirmed_reverse_holo_goes_to_bulk_and_uncertain_finish_is_not_assumed(env):
     db, q, tmp = env
     d = batch(tmp / "scans", 4)
     for printing, routed in (("Reverse Holofoil", True), (None, False)):
-        proc = Processing(db, q, OnePipeline(printing), FakeCatalog(), None, tmp, None, BackLibrary())
+        proc = Processing(db, q, OnePipeline(printing), OrdinaryCatalog(), None, tmp, None, BackLibrary())
         if not db.get_session(d.name):
             proc.ingest(str(d))
         cid = sorted(db.get_session(d.name).cards, key=lambda c: c.scan_seq)[0].id

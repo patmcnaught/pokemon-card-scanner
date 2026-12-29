@@ -32,6 +32,7 @@ ROUTES = {
     "detailed_review": "Detailed review (high value)",
     "hold_identification": "Identification needed",
     "hold_finish": "Finish or edition needed (could be a valuable variant)",
+    "hold_variant": "Confirm the variant (a same-number collectible variant is worth more)",
     "hold_price": "No reliable price",
     "hold_image": "Scan or pairing problem",
     "removed": "Removed from storage",
@@ -72,18 +73,38 @@ def _markets(product, printing: Optional[str]) -> list[float]:
     return [v.get("market") for k, v in items if v.get("market") is not None and (printing is None or k == printing)]
 
 
-def route(card, product, rules: RoutingRules, profile=None) -> dict:
-    """Route for one card. product: the catalog product of its identification (or None)."""
+def route(card, product, rules: RoutingRules, profile=None, catalog=None) -> dict:
+    """Route for one card. product: the catalog product of its identification (or None).
+    catalog: used to find same-number collectible variants (premium safeguard); without it the
+    safeguard cannot run and bulk or lot routes are held unless a person confirmed the identity."""
     from app.services.pricing import suggest
+    from app.services.variants import ORDINARY_REVERSE, ordinary_reverse, premium_siblings
     d = card.details or {}
     needs = set(d.get("needs") or [])
+    confirmed = bool(d.get("identity_confirmed"))
     out = {"route": None, "reason": "", "value": None, "value_max": None, "expected_net": None,
-           "condition_required": False}
+           "condition_required": False, "safeguards": []}
 
     def done(r: str, reason: str, value=None, value_max=None, net=None):
         out.update(route=r, label=ROUTES[r], reason=reason, value=value, value_max=value_max, expected_net=net,
                    condition_required=r in LISTING_ROUTES or r == "hold_price" or bool(d.get("condition_requested")))
         return out
+
+    def variant_conflict(ceiling: float) -> Optional[str]:
+        """A same-number collectible variant worth at least `ceiling` (or unpriced) makes a bulk or
+        lot route unsafe until a person has confirmed which product this is."""
+        if confirmed:
+            return None
+        if catalog is None:
+            return "same-number variants could not be checked (no catalog)"
+        sibs = premium_siblings(catalog, product)
+        unpriced = [x for x in sibs if x["max_price"] is None and x["marker"]]
+        if unpriced:
+            return f"a same-number variant ({unpriced[0]['name']}) has no price"
+        top = max((x for x in sibs if x["max_price"] is not None), key=lambda x: x["max_price"], default=None)
+        if top and top["max_price"] >= ceiling:
+            return f"a same-number variant ({top['name']}) is worth up to ${top['max_price']:.2f}"
+        return None
 
     if d.get("removed"):
         return done("removed", "removed from storage")
@@ -92,14 +113,23 @@ def route(card, product, rules: RoutingRules, profile=None) -> dict:
     if card.status != CardStatus.MATCHED or {"product", "printing"} & needs:
         return done("hold_identification", "identity not resolved: never routed to bulk automatically")
     printing = d.get("printing")
-    if profile is not None:
-        from app.services.collection_profile import bulk_routing
-        owner = bulk_routing(profile, printing)
-        if owner:
-            vals = _markets(product, printing)
-            return done("bulk", owner, vals[0] if vals else None)
     if not product:
         return done("hold_price", "catalog product unavailable: no reference price")
+    # owner rule: confirmed ORDINARY reverse holos go to bulk. Premium parallels (patterns, stamps,
+    # promos, special sets) are excluded; a same-number variant worth more holds the card instead.
+    if profile is not None and getattr(profile, "route_reverse_holo_to_bulk", False) and printing \
+            and ORDINARY_REVERSE.match(printing):
+        eligible, why = ordinary_reverse(product, printing)
+        if eligible:
+            vals = _markets(product, printing)
+            if not vals:
+                return done("hold_price", f"no market price for the {printing} printing (not bulked without a price)")
+            conflict = variant_conflict(rules.bulk_below_usd)
+            if conflict:
+                return done("hold_variant", f"reverse holo, but {conflict}: confirm which card this is", vals[0], vals[0])
+            return done("bulk", "routed to bulk: ordinary reverse holos are not listed individually "
+                                "(collection profile setting)", vals[0], vals[0])
+        out["safeguards"].append(f"reverse-holo bulk rule not applied: {why}")
     if printing:
         vals = _markets(product, printing)
         if not vals:
@@ -115,14 +145,23 @@ def route(card, product, rules: RoutingRules, profile=None) -> dict:
             return done("hold_finish", f"finish unknown: printings worth ${v:.2f} to ${vmax:.2f}", v, vmax)
     net = suggest(v, printing, bool(printing)).get("expected_net")
     if vmax < rules.bulk_below_usd:
+        conflict = variant_conflict(rules.bulk_below_usd)
+        if conflict:
+            return done("hold_variant", f"worth ${vmax:.2f}, but {conflict}: confirm which card this is", v, vmax, net)
         return done("bulk", f"worth ${vmax:.2f} (under ${rules.bulk_below_usd:g})", v, vmax, net)
+    lot_reason = None
     if v < rules.lot_below_usd:
-        return done("lot", f"worth ${v:.2f} (${rules.bulk_below_usd:g} to ${rules.lot_below_usd:g}): lot", v, vmax, net)
+        lot_reason = f"worth ${v:.2f} (${rules.bulk_below_usd:g} to ${rules.lot_below_usd:g}): lot"
+    elif v < rules.individual_below_usd and not (net is not None and net >= rules.min_individual_net_usd):
+        lot_reason = (f"worth ${v:.2f} but expected net ${net if net is not None else 0:.2f} is under "
+                      f"${rules.min_individual_net_usd:g}: lot")
+    if lot_reason:
+        conflict = variant_conflict(max(rules.lot_below_usd, v))
+        if conflict:
+            return done("hold_variant", f"worth ${v:.2f}, but {conflict}: confirm which card this is", v, vmax, net)
+        return done("lot", lot_reason, v, vmax, net)
     if v < rules.individual_below_usd:
-        if net is not None and net >= rules.min_individual_net_usd:
-            return done("individual", f"worth ${v:.2f}, expected net ${net:.2f}", v, vmax, net)
-        return done("lot", f"worth ${v:.2f} but expected net ${net if net is not None else 0:.2f} is under "
-                           f"${rules.min_individual_net_usd:g}: lot", v, vmax, net)
+        return done("individual", f"worth ${v:.2f}, expected net ${net:.2f}", v, vmax, net)
     if v < rules.detailed_review_from_usd:
         return done("priority", f"worth ${v:.2f}: priority listing", v, vmax, net)
     return done("detailed_review", f"worth ${v:.2f}: detailed review required (identity, printing, condition)", v, vmax, net)

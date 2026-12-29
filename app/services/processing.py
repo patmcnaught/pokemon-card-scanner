@@ -206,11 +206,11 @@ class Processing:
         except Exception as e:
             raise TransientError(f"condition assessment failed: {type(e).__name__}")
         res["at"] = __import__("time").time()
-        card = self.db.get_card(card_id)          # re-read: a person may have acted meanwhile
-        d = dict(card.details or {})
-        d["condition_assessment"] = res
-        card.details = d
-        self.db.update_card(card)
+        # atomic: only this key changes, so a draft, price or review written meanwhile is kept;
+        # a condition a person set meanwhile wins (the suggestion is then not stored)
+        if self.db.merge_details(card_id, {"condition_assessment": res},
+                                 guard=lambda cur: not cur.get("condition_reviewed")) is None:
+            return {"skipped": "condition reviewed by a person meanwhile"}
         return {"suggested": res.get("suggested"), "confidence": res.get("confidence")}
 
     def _maybe_complete(self, session_id: Optional[str], card_id: Optional[str] = None) -> None:
@@ -326,14 +326,17 @@ class Processing:
         from app.services import routing
         profile = getattr(self.pipeline, "profile", None) or cp.load(self.db)
         product = self.catalog.get(card.catalog_entry.product_id) if (self.catalog and card.catalog_entry) else None
-        r = routing.route(card, product, routing.RoutingRules.load(self.db), profile)
+        r = routing.route(card, product, routing.RoutingRules.load(self.db), profile, self.catalog)
         d["route"] = r
-        if r.get("condition_required") and not d.get("condition_reviewed") and not d.get("condition_assessment"):
-            self.q.enqueue("condition", card_id, priority=-1, max_attempts=3)   # suggestion for the reviewer
+        want_condition = bool(r.get("condition_required") and not d.get("condition_reviewed")
+                              and not d.get("condition_assessment"))
+        # the route is the only recommendation: the price model's own low-value "bulk" label is
+        # kept as price_recommendation and never classifies a held or listing card as bulk
+        rec = {**rec, "price_recommendation": rec.get("recommendation"), "recommendation": r["route"],
+               "route_reason": r["reason"]}
         if r["route"] in routing.FINAL_LOW_ROUTES:
             # bulk or lot: kept in inventory with its photos; not listed individually, so no
             # individual condition assessment unless the owner asks for one
-            rec = {**rec, "recommendation": r["route"], "route_reason": r["reason"]}
             d["bulk_route"] = f"{r['label']}: {r['reason']}"
         else:
             d.pop("bulk_route", None)
@@ -349,6 +352,8 @@ class Processing:
             "suggested_cents": card.price_cents, "expected_net_cents":
                 int(round(rec["expected_net"] * 100)) if rec.get("expected_net") is not None else None,
             "strategy": rec.get("strategy"), "retrieved_at": rec.get("retrieved_at")})
+        if want_condition:      # after the write above, so the suggestion cannot be overwritten by it
+            self.q.enqueue("condition", card_id, priority=-1, max_attempts=3)
         self.q.enqueue("draft", card_id, force=True)
         return {"price": card.price_cents, "recommendation": rec.get("recommendation")}
 
@@ -360,14 +365,15 @@ class Processing:
             return {"skipped": "missing"}
         product = self.catalog.get(card.catalog_entry.product_id) if (self.catalog and card.catalog_entry) else None
         d = dict(card.details or {})
-        d["listing_draft"] = build_draft(card, product, card.sku or card.id, os.getenv("EBAY_ENV", "sandbox"))
+        draft = build_draft(card, product, card.sku or card.id, os.getenv("EBAY_ENV", "sandbox"))
         if d.get("bulk_route"):
-            d["listing_draft"]["ready"] = False
-            d["listing_draft"]["problems"] = list(d["listing_draft"].get("problems") or []) + [d["bulk_route"]]
-        card.details = d
-        self.db.update_card(card)
+            draft["ready"] = False
+            draft["problems"] = list(draft.get("problems") or []) + [d["bulk_route"]]
+        # atomic: only the draft key changes (a whole-card write here could drop a condition
+        # assessment or review stored by another job meanwhile)
+        self.db.merge_details(card_id, {"listing_draft": draft})
         self._maybe_complete(card.batch_id, card_id)
-        return {"ready": d["listing_draft"]["ready"], "problems": d["listing_draft"]["problems"]}
+        return {"ready": draft["ready"], "problems": draft["problems"]}
 
     # ------------------------------------------------------------ backup
     def backup(self, batch_dir: str):

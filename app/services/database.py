@@ -396,6 +396,39 @@ class DatabaseService:
 
             return self._row_to_card(row)
 
+    def merge_details(self, card_id: str, set_keys: Optional[dict] = None, pop_keys=(), guard=None) -> Optional[dict]:
+        """Atomically change only the named keys of a card's details (read and write in one
+        IMMEDIATE transaction). Background jobs use this so that two jobs on the same card cannot
+        overwrite each other's fields with a stale copy (a draft lost to a concurrent condition job
+        was the intermittent test failure). guard(details) -> False skips the write.
+        Returns the new details, or None when the card is missing or the guard refused."""
+        conn = sqlite3.connect(str(self.db_path), timeout=30, isolation_level=None)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT details FROM cards WHERE id = ?", (card_id,)).fetchone()
+            if row is None:
+                conn.execute("ROLLBACK")
+                return None
+            d = json.loads(row[0] or "{}")
+            if guard is not None and not guard(d):
+                conn.execute("ROLLBACK")
+                return None
+            d.update(set_keys or {})
+            for k in pop_keys:
+                d.pop(k, None)
+            conn.execute("UPDATE cards SET details = ?, updated_at = ? WHERE id = ?",
+                         (json.dumps(d, default=str), datetime.now().isoformat(), card_id))
+            conn.execute("COMMIT")
+            return d
+        except BaseException:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+        finally:
+            conn.close()
+
     def update_card(self, card: Card) -> Card:
         """Update an existing card."""
         with self._get_conn() as conn:

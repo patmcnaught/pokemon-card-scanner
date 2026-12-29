@@ -129,7 +129,7 @@ def batch_progress(db, session_id: Optional[str] = None, ignore_running: Optiona
             ready = bool((d.get("listing_draft") or {}).get("ready"))
             n["draft_ready"] += ready
             n["approved"] += bool(c.approved)
-            bulk = bool(bulk_route(c)) or (d.get("pricing") or {}).get("recommendation") == "bulk"
+            bulk = bool(bulk_route(c))
             n["bulk"] += bulk
             n["blocked"] += not ready and not c.approved
         open_cards = n["blocked"] - n["bulk"]
@@ -351,7 +351,7 @@ def operational_metrics(db, catalog=None) -> dict:
         needs_cond = (d.get("route") or {}).get("condition_required", True)
         cond += (needs_cond and not d.get("condition_reviewed")) or "condition" in acted
         draft += bool((d.get("listing_draft") or {}).get("ready"))
-        bulk += bool(bulk_route(c)) or (d.get("pricing") or {}).get("recommendation") == "bulk"
+        bulk += bool(bulk_route(c))
         if orig.get("status") == "matched" and d.get("review_selection") and \
                 d["review_selection"].get("product_id") != orig.get("product_id"):
             wrong_auto += 1
@@ -411,7 +411,7 @@ def valuation(db, catalog=None) -> dict:
     for c in cards:
         d = c.details or {}
         product = catalog.get(c.catalog_entry.product_id) if (catalog and c.catalog_entry) else None
-        r = d.get("route") or routing.route(c, product, rules, profile)
+        r = d.get("route") or routing.route(c, product, rules, profile, catalog)
         v = r.get("value")
         if any(j["kind"] in CARD_JOBS and j["status"] in ACTIVE for j in jobs.get(c.id, [])) or \
                 c.status in (CardStatus.PENDING, CardStatus.IDENTIFYING):
