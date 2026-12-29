@@ -140,6 +140,12 @@ export interface Valuation {
   bulk: { cards: number; reference_value: number; realizable: number };
   lot: { cards: number; reference_value: number; realizable: number };
   held: { cards: number; by_reason: Record<string, number> };
+  confirmed_listing_value_usd: number;
+  held_minimum_usd: number;
+  held_minimum_cards: number;
+  unpriced_cards: number;
+  review_speculative: { cards: number; min_usd: number; max_usd: number; note: string };
+  by_batch: { batch: string | null; cards: number; reference_value: number; realizable_net: number; held: number }[];
   cards_requiring_attention: number;
   processing_complete_pct: number | null;
   estimated_remaining_human_minutes: number;

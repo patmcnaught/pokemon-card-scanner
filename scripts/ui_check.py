@@ -65,8 +65,11 @@ def main():
         page.goto(base + "/#/dashboard")
         page.wait_for_selector(".stat-n")
         check("dashboard renders counts", page.locator(".stat").count() >= 10)
-        check("dashboard separates estimated, confirmed and actual values",
-              page.get_by_text("Estimated net liquidation proceeds").count() == 1 and page.get_by_text("Actual sales").count() == 1)
+        vbox = page.locator(".box", has_text="Reference market value (resolved cards)").first.inner_text()
+        check("dashboard separates resolved reference, estimate, confirmed, held and eBay values",
+              all(t in vbox for t in ("Estimated realizable net", "Confirmed listing value",
+                                      "Held cards, minimum (not in the total)", "eBay valuation")))
+        check("dashboard owned value shows no candidate range", "Estimated market value" not in vbox)
         check("cloud spend shown as zero", page.get_by_text("$0.00 spent").count() >= 1)
         shot("01-dashboard")
         page.locator(".box", has_text="Processing and local AI").first.screenshot(path=str(shots / "02-processing.png"))

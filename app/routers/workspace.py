@@ -222,12 +222,8 @@ def dashboard():
     active = [i for i in its if not i.get("removed")]
     lv = lambda k: sum(bool(i["levels"].get(k)) for i in active)
     q = lambda kind: sum(i["question"] == kind for i in active)
-    resolved_value = sum(i["value"]["min"] or 0 for i in active if i["levels"]["exact_printing_known"])
-    est_min = sum(i["value"]["min"] or 0 for i in active)
-    est_max = sum(i["value"]["max"] or 0 for i in active)
-    net = sum(i["expected_net"] or 0 for i in active if (i["expected_net"] or 0) > 0)
-    confirmed = sum((c.price_cents or 0) / 100 for c in cards
-                    if (c.details or {}).get("identity_confirmed") and (c.details or {}).get("condition_reviewed"))
+    from app.services import operations as opsvc
+    v = opsvc.valuation(db, P._catalog)       # the one valuation service; no candidate sums here
     sessions = db.list_sessions(1, 0)
     latest = sessions[0] if sessions else None
     st = lambda s: sum(c.status == s for c in cards)
@@ -253,14 +249,13 @@ def dashboard():
                         for c in cards),
         },
         "value": {
-            "estimated_market_min": round(est_min, 2), "estimated_market_max": round(est_max, 2),
-            "resolved_market": round(resolved_value, 2),
-            "estimated_net_proceeds": round(net, 2),
-            "confirmed_listing_value": round(confirmed, 2),
-            "actual_sales": None,
-            "notes": {"estimated": "TCGplayer market reference, Near Mint, minimum plausible printing; not eBay comparables",
-                      "confirmed": "prices of cards with confirmed identity and reviewed condition",
-                      "actual_sales": "sales sync is not built yet"},
+            "reference_value": v["reference_value_usd"], "reference_value_cards": v["reference_value_cards"],
+            "estimated_realizable_net": v["estimated_realizable_net_usd"],
+            "confirmed_listing_value": v["confirmed_listing_value_usd"],
+            "held_minimum": v["held_minimum_usd"], "held_minimum_cards": v["held_minimum_cards"],
+            "review_speculative": v["review_speculative"],
+            "ebay_valuation": None, "actual_sales": None,
+            "notes": v["notes"],
         },
         "ai": ai_status(),
         "review_queues": {k: sum(1 for i in its if in_queue(i, k))

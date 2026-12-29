@@ -391,87 +391,38 @@ def operational_metrics(db, catalog=None) -> dict:
 
 
 def valuation(db, catalog=None) -> dict:
-    """Inventory value by route. Reference values are TCGplayer market prices (catalog
-    snapshot); realizable net is an estimate from those prices, fees and the routing
-    assumptions. No eBay valuation (sold comparables) or realized proceeds exist yet."""
+    """Inventory value under the shared definitions (app/services/valuation.py) plus workload:
+    cards requiring attention, processing completion and estimated remaining human time."""
     from app.services import collection_profile as cp
     from app.services import routing
-    from app.services.review import question
+    from app.services import valuation as val
+    from app.services.review import Economics, question
     rules = routing.RoutingRules.load(db)
-    profile = cp.load(db)
     cards = [c for s in full_sessions(db) for c in s.cards if not (c.details or {}).get("removed")]
+    summ = val.summarize(cards, catalog, rules, cp.load(db), Economics.load(db))
+    summ.pop("_per_card")
     jobs = _jobs_by_target(db.db_path, [c.id for c in cards])
-    tot = {"cards": len(cards), "reference_value": 0.0, "reference_value_cards": 0, "realizable_net": 0.0,
-           "listing": {"cards": 0, "reference_value": 0.0, "expected_net": 0.0},
-           "bulk": {"cards": 0, "reference_value": 0.0, "realizable": 0.0},
-           "lot": {"cards": 0, "reference_value": 0.0, "realizable": 0.0},
-           "hold": {"cards": 0, "by_reason": {}}, "attention": 0, "processing": 0, "est_seconds": 0.0}
-    by_set: dict[str, dict] = {}
-    bands = {"under $1": 0, "$1 to $3": 0, "$3 to $10": 0, "$10 to $50": 0, "$50 and more": 0, "unknown": 0}
+    processing = attention = 0
+    est_seconds = 0.0
     for c in cards:
-        d = c.details or {}
-        product = catalog.get(c.catalog_entry.product_id) if (catalog and c.catalog_entry) else None
-        r = d.get("route") or routing.route(c, product, rules, profile, catalog)
-        v = r.get("value")
         if any(j["kind"] in CARD_JOBS and j["status"] in ACTIVE for j in jobs.get(c.id, [])) or \
                 c.status in (CardStatus.PENDING, CardStatus.IDENTIFYING):
-            tot["processing"] += 1
-        if v is not None:
-            tot["reference_value"] += v
-            tot["reference_value_cards"] += 1
-            key = c.catalog_entry.set_name if c.catalog_entry else "unidentified"
-            s = by_set.setdefault(key, {"set": key, "cards": 0, "reference_value": 0.0})
-            s["cards"] += 1
-            s["reference_value"] += v
-            band = ("under $1" if v < 1 else "$1 to $3" if v < 3 else "$3 to $10" if v < 10 else
-                    "$10 to $50" if v < 50 else "$50 and more")
-            bands[band] += 1
-        else:
-            bands["unknown"] += 1
-        est = routing.realizable(r, rules)
-        if est is not None:
-            tot["realizable_net"] += est
-        rt = r.get("route")
-        if rt in routing.LISTING_ROUTES:
-            tot["listing"]["cards"] += 1
-            tot["listing"]["reference_value"] += v or 0
-            tot["listing"]["expected_net"] += r.get("expected_net") or 0
-        elif rt in ("bulk", "lot"):
-            tot[rt]["cards"] += 1
-            tot[rt]["reference_value"] += v or 0
-            tot[rt]["realizable"] += est or 0
-        elif rt:
-            tot["hold"]["cards"] += 1
-            tot["hold"]["by_reason"][r.get("label", rt)] = tot["hold"]["by_reason"].get(r.get("label", rt), 0) + 1
+            processing += 1
         try:
             q = question(c, catalog)["kind"]
         except Exception:
             q = "done"
         if q != "done":
-            tot["attention"] += 1
-            tot["est_seconds"] += {"candidates": 2, "edition": 2, "finish": 2, "confirm": 3, "condition": 4,
-                                   "search": 30, "image": 20}.get(q, 0)
-    r2 = lambda x: round(x, 2)
-    out = {
-        "cards": tot["cards"],
-        "reference_value_usd": r2(tot["reference_value"]), "reference_value_cards": tot["reference_value_cards"],
-        "estimated_realizable_net_usd": r2(tot["realizable_net"]),
-        "individual_listing": {k: r2(v) if isinstance(v, float) else v for k, v in tot["listing"].items()},
-        "bulk": {k: r2(v) if isinstance(v, float) else v for k, v in tot["bulk"].items()},
-        "lot": {k: r2(v) if isinstance(v, float) else v for k, v in tot["lot"].items()},
-        "held": tot["hold"],
-        "cards_requiring_attention": tot["attention"],
-        "processing_complete_pct": round(100 * (tot["cards"] - tot["processing"]) / tot["cards"], 1) if tot["cards"] else None,
-        "estimated_remaining_human_minutes": round(tot["est_seconds"] / 60, 1),
+            attention += 1
+            est_seconds += {"candidates": 2, "edition": 2, "finish": 2, "confirm": 3, "condition": 4,
+                            "search": 30, "image": 20}.get(q, 0)
+    return {
+        "cards": len(cards), **summ,
+        "by_set": summ["by_set"][:12],
+        "cards_requiring_attention": attention,
+        "processing_complete_pct": round(100 * (len(cards) - processing) / len(cards), 1) if cards else None,
+        "estimated_remaining_human_minutes": round(est_seconds / 60, 1),
         "estimate_basis": "2 s per one-click question, 3 s per identity confirmation, 4 s per condition, 20 s per image "
                           "exception, 30 s per catalog search (assumptions, not measurements)",
-        "by_set": sorted((dict(x, reference_value=r2(x["reference_value"])) for x in by_set.values()),
-                         key=lambda x: -x["reference_value"])[:12],
-        "value_bands": bands,
-        "ebay_valuation_usd": None, "realized_proceeds_usd": None,
-        "notes": {"reference": "TCGplayer market prices from the catalog snapshot (not eBay sold prices)",
-                  "realizable": "estimate: listing routes use expected net after fees and shipping; lots at "
-                                f"{rules.lot_realization:.0%} of reference; bulk at ${rules.bulk_value_per_card_usd:.2f} per card",
-                  "ebay": "no eBay valuation or sales yet"},
+        "notes": val.definitions(rules),
     }
-    return out

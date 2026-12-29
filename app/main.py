@@ -361,7 +361,9 @@ async def get_config():
 
 # Serve frontend static files in production
 # The frontend build goes into web/dist/
-frontend_dist = Path(__file__).parent.parent / "web" / "dist"
+# FRONTEND_DIST serves another build (development servers), so building the frontend for tests
+# never changes what a running instance that serves web/dist shows.
+frontend_dist = Path(os.getenv("FRONTEND_DIST") or (Path(__file__).parent.parent / "web" / "dist"))
 if frontend_dist.exists():
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
 

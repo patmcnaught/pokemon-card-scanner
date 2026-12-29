@@ -274,11 +274,14 @@ export interface Dashboard {
   current_batch: { id: string; cards: number } | null;
   counts: Record<string, number>;
   value: {
-    estimated_market_min: number;
-    estimated_market_max: number;
-    resolved_market: number;
-    estimated_net_proceeds: number;
+    reference_value: number;
+    reference_value_cards: number;
+    estimated_realizable_net: number;
     confirmed_listing_value: number;
+    held_minimum: number;
+    held_minimum_cards: number;
+    review_speculative: { cards: number; min_usd: number; max_usd: number; note: string };
+    ebay_valuation: number | null;
     actual_sales: number | null;
     notes: Record<string, string>;
   };

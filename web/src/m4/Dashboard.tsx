@@ -55,32 +55,36 @@ export function DashboardView({ onQueue }: { onQueue: (queue: string) => void })
           <table className="kvt">
             <tbody>
               <tr>
-                <td>Estimated market value</td>
-                <td className="num">
-                  {money(d.value.estimated_market_min)} <span className="dim">to {money(d.value.estimated_market_max)}</span>
-                </td>
+                <td>Reference market value (resolved cards)</td>
+                <td className="num">{money(d.value.reference_value)} <span className="dim">{d.value.reference_value_cards} cards</span></td>
               </tr>
               <tr>
-                <td>Fully resolved cards (market)</td>
-                <td className="num">{money(d.value.resolved_market)}</td>
-              </tr>
-              <tr>
-                <td>Estimated net liquidation proceeds</td>
-                <td className="num accent">{money(d.value.estimated_net_proceeds)}</td>
+                <td>Estimated realizable net</td>
+                <td className="num accent">{money(d.value.estimated_realizable_net)}</td>
               </tr>
               <tr>
                 <td>Confirmed listing value</td>
                 <td className="num">{money(d.value.confirmed_listing_value)}</td>
               </tr>
               <tr>
-                <td>Actual sales</td>
-                <td className="num dim">{d.value.actual_sales == null ? "not tracked yet" : money(d.value.actual_sales)}</td>
+                <td>Held cards, minimum (not in the total)</td>
+                <td className="num dim">{money(d.value.held_minimum)} <span className="dim">{d.value.held_minimum_cards} cards</span></td>
+              </tr>
+              <tr>
+                <td>eBay valuation · actual sales</td>
+                <td className="num dim">{d.value.ebay_valuation == null ? "none yet" : money(d.value.ebay_valuation)} · {d.value.actual_sales == null ? "none yet" : money(d.value.actual_sales)}</td>
               </tr>
             </tbody>
           </table>
           <p className="dim small">
-            Estimates: {d.value.notes.estimated}. Net uses the minimum plausible value, not the maximum. Confirmed: {d.value.notes.confirmed}.
+            {d.value.notes.reference}. {d.value.notes.realizable}.
           </p>
+          {d.value.review_speculative.cards > 0 && (
+            <p className="dim small">
+              Review information, not owned value: {d.value.review_speculative.cards} unresolved cards could be worth
+              {" "}{money(d.value.review_speculative.min_usd)} to {money(d.value.review_speculative.max_usd)} depending on what they turn out to be.
+            </p>
+          )}
         </section>
 
         <section className="box">
@@ -198,6 +202,8 @@ function ValuePanel() {
               <tr><td>Individual listings</td><td>{x.individual_listing.cards} cards · {money(x.individual_listing.reference_value)} reference · {money(x.individual_listing.expected_net)} est. net</td></tr>
               <tr><td>Lots</td><td>{x.lot.cards} cards · {money(x.lot.reference_value)} reference · {money(x.lot.realizable)} est.</td></tr>
               <tr><td>Bulk</td><td>{x.bulk.cards} cards · {money(x.bulk.reference_value)} reference · {money(x.bulk.realizable)} est.</td></tr>
+              <tr><td>Confirmed listing value</td><td>{money(x.confirmed_listing_value_usd)} <span className="dim">identity and condition confirmed</span></td></tr>
+              <tr><td>Held, minimum (not in the total)</td><td>{money(x.held_minimum_usd)} <span className="dim">{x.held_minimum_cards} cards waiting on finish or variant; {x.unpriced_cards} unpriced</span></td></tr>
               <tr><td>Held (needs a decision)</td><td>{x.held.cards} {Object.keys(x.held.by_reason).length ? <span className="dim">({Object.entries(x.held.by_reason).map(([k, n]) => `${k}: ${n}`).join(", ")})</span> : null}</td></tr>
               <tr><td>Cards requiring attention</td><td>{x.cards_requiring_attention}</td></tr>
               <tr><td>Processing complete</td><td>{x.processing_complete_pct ?? "-"}%</td></tr>
@@ -218,6 +224,17 @@ function ValuePanel() {
                 {x.by_set.slice(0, 6).map((s) => <tr key={s.set}><td>{s.set}</td><td>{s.cards} · {money(s.reference_value)}</td></tr>)}
               </tbody>
             </table>
+            <div className="dim small" style={{ marginTop: 8 }}>By batch (reference value)</div>
+            <table className="kvt small">
+              <tbody>
+                {x.by_batch.slice(-6).map((b) => <tr key={String(b.batch)}><td>{b.batch ?? "none"}</td><td>{b.cards} · {money(b.reference_value)}{b.held ? <span className="dim"> · {b.held} held</span> : null}</td></tr>)}
+              </tbody>
+            </table>
+            {x.review_speculative.cards > 0 && (
+              <div className="dim small" style={{ marginTop: 8 }} title={x.review_speculative.note}>
+                Review only: {x.review_speculative.cards} unresolved cards, {money(x.review_speculative.min_usd)} to {money(x.review_speculative.max_usd)} if confirmed
+              </div>
+            )}
           </div>
         </div>
       )}
