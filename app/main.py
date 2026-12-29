@@ -46,6 +46,12 @@ async def start_processing(local_vision):
     from app.services.processing import Processing
 
     if os.getenv("PROCESSING_ENABLED", "true").lower() != "true":
+        # Review, inventory and dashboard still work (e.g. the synthetic demo inventory).
+        try:
+            from app.services.catalog_index import CatalogIndex
+            pipeline_router.set_services(None, None, CatalogIndex(DATA_DIR / "catalog.db"), db=get_database())
+        except Exception as e:
+            print(f"Catalog index unavailable ({e})")
         return None, None
     db = get_database()
     queue = JobQueue(db.db_path)
@@ -99,6 +105,7 @@ async def start_processing(local_vision):
     runner = Runner(queue, proc.handlers(), {
         "transfer": 1, "ingest": 1, "backup": 1, "price": 2, "draft": 2,
         "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "3")),   # overlaps OCR/visual (CPU) with model calls (GPU)
+        "reidentify": 1,                                           # thorough second passes, one at a time
     })
     runner.start()
 
@@ -267,7 +274,47 @@ app.include_router(images.router)
 app.include_router(collection.router)
 app.include_router(ebay.router)
 from app.routers import pipeline as _pipeline_router  # noqa: E402
+from app.routers import review as _review_router  # noqa: E402
+from app.routers import workspace as _workspace_router  # noqa: E402
 app.include_router(_pipeline_router.router)
+app.include_router(_review_router.router)
+app.include_router(_workspace_router.router)
+
+
+# LAN access guard: the app has no user accounts, so only loopback and private networks
+# (LAN, Tailscale) may connect, and APP_TOKEN (when set) is required from anything but
+# loopback. Not a firewall change; never expose this port publicly.
+import ipaddress  # noqa: E402
+from fastapi import Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+
+_ALLOWED = [ipaddress.ip_network(n.strip()) for n in os.getenv(
+    "ALLOWED_NETWORKS", "127.0.0.0/8,::1/128,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,100.64.0.0/10,fd00::/8"
+).split(",") if n.strip()]
+
+
+@app.middleware("http")
+async def access_guard(request: Request, call_next):
+    host = request.client.host if request.client else "127.0.0.1"
+    if host == "testclient":          # Starlette's in-process test client
+        host = "127.0.0.1"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is None or not any(ip in n for n in _ALLOWED):
+        return JSONResponse({"detail": "client network not allowed"}, status_code=403)
+    token = os.getenv("APP_TOKEN")
+    if token and not ip.is_loopback:
+        supplied = (request.headers.get("x-app-token") or request.cookies.get("app_token")
+                    or request.query_params.get("token"))
+        if supplied != token:
+            return JSONResponse({"detail": "app token required"}, status_code=401)
+        response = await call_next(request)
+        if request.query_params.get("token") == token:
+            response.set_cookie("app_token", token, httponly=True, samesite="strict")
+        return response
+    return await call_next(request)
 
 
 @app.get("/api/health")

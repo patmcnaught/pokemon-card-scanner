@@ -204,6 +204,33 @@ class CatalogIndex:
             args.append(language)
         return [self._product(r) for r in self.con.execute(q + f" LIMIT {int(limit)}", args)]
 
+    def search(self, query: str, limit: int = 30, language: Optional[str] = None) -> list[Product]:
+        """Manual catalog search: words match name or set (all must match); a token like
+        "58/102" or "58" also filters by collector number."""
+        words, num_left, num_total = [], None, None
+        for tok in query.split():
+            m = re.fullmatch(r"#?([A-Za-z]*\d+[A-Za-z]?)(?:/(\w+))?", tok)
+            if m and any(ch.isdigit() for ch in tok):
+                num_left, num_total = split_number(tok.lstrip("#")) if "/" in tok else (str(int(re.sub(r"\D", "", m.group(1)) or 0)) if m.group(1).isdigit() else m.group(1).upper(), None)
+            else:
+                words.append(tok.lower())
+        q, args = "SELECT * FROM products WHERE 1=1", []
+        for w in words:
+            q += " AND (lower(name) LIKE ? OR lower(set_name) LIKE ?)"
+            args += [f"%{w}%", f"%{w}%"]
+        if num_left:
+            q += " AND number_left=?"
+            args.append(num_left)
+        if num_total:
+            q += " AND number_total=?"
+            args.append(num_total)
+        if language:
+            q += " AND language=?"
+            args.append(language)
+        if not words and not num_left:
+            return []
+        return [self._product(r) for r in self.con.execute(q + f" ORDER BY language, set_name LIMIT {int(limit)}", args)]
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["build"]:

@@ -28,7 +28,7 @@ import httpx
 import numpy as np
 
 DATA = Path(os.getenv("DATA_DIR", str(Path(__file__).resolve().parents[2] / "data")))
-REF_DIR = DATA / "catalog_images"
+REF_DIR = Path(os.getenv("CATALOG_IMAGES_DIR", str(DATA / "catalog_images")))
 NORM_W, NORM_H = 420, 588
 UA = {"User-Agent": "pokemon-card-scanner/0.3 (personal inventory tool)"}
 _vision_lock = threading.Lock()

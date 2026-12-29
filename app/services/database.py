@@ -5,6 +5,7 @@ SQLite-based persistence for sessions and cards.
 """
 
 import json
+import os
 import shutil
 import sqlite3
 from contextlib import contextmanager
@@ -859,5 +860,6 @@ def get_database() -> DatabaseService:
     """Get or create the database service singleton."""
     global _db_service
     if _db_service is None:
-        _db_service = DatabaseService()
+        env = os.getenv("SCANNER_DB_PATH")   # e.g. the synthetic demo inventory (scripts/demo_fixtures.py)
+        _db_service = DatabaseService(Path(env) if env else None)
     return _db_service

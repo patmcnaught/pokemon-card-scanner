@@ -74,6 +74,10 @@ def main():
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--holdout-name", default="test2")
     ap.add_argument("--force", action="store_true", help="allow overwriting an existing dataset file")
+    ap.add_argument("--any-bucket", action="store_true",
+                    help="fresh holdout from base names never used in ANY dataset, whatever their hash bucket "
+                         "(the test bucket's English names are exhausted after test3); still unseen data: "
+                         "calibration used only the calibration split's cards")
     a = ap.parse_args()
     target = B / (f"dataset_{a.holdout_name}.json" if a.fresh_holdout else "dataset.json")
     if target.exists() and not a.force:
@@ -123,7 +127,7 @@ def main():
                 stats["cards excluded: ambiguous or missing truth"] += 1
                 continue
             r = hits[0]
-            if a.fresh_holdout and (split_of(r["name"]) != "test" or norm_name(r["name"]) in used_names):
+            if a.fresh_holdout and ((split_of(r["name"]) != "test" and not a.any_bucket) or norm_name(r["name"]) in used_names):
                 continue
             pool[s["series"]].append({
                 "id": c["id"], "source": "pokemontcg", "independent": True, "product_id": r["product_id"],
@@ -153,7 +157,7 @@ def main():
     jp = [dict(r) for r in con.execute("SELECT * FROM products WHERE category=85 AND image_url != '' AND number_total IS NOT NULL")]
     rnd.shuffle(jp)
     if a.fresh_holdout:
-        jp = [r for r in jp if split_of(r["name"]) == "test" and norm_name(r["name"]) not in used_names]
+        jp = [r for r in jp if (split_of(r["name"]) == "test" or a.any_bucket) and norm_name(r["name"]) not in used_names]
     for r in jp[: a.japanese]:
         chosen.append({"id": f"tcg-{r['product_id']}", "source": "tcgplayer", "independent": False,
                        "product_id": r["product_id"], "name": r["name"], "set": r["set_name"], "number": r["number"],

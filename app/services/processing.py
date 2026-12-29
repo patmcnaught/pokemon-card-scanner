@@ -42,6 +42,7 @@ class Processing:
 
     def handlers(self) -> dict:
         return {"transfer": self.transfer, "ingest": self.ingest, "identify": self.identify,
+                "reidentify": self.reidentify,
                 "price": self.price, "draft": self.draft, "backup": self.backup}
 
     # ------------------------------------------------------------ transfer
@@ -113,17 +114,45 @@ class Processing:
         cv2.imwrite(str(out), crop_card(img), [cv2.IMWRITE_JPEG_QUALITY, 92])
         return str(out)
 
-    def identify(self, card_id: str):
+    def reidentify(self, card_id: str):
+        """Second pass on an unresolved card (thorough mode) on the same inventory record:
+        no rescan, no new slot. Human-confirmed identities are never overwritten."""
+        return self.identify(card_id, mode="thorough", second_pass=True)
+
+    def identify(self, card_id: str, mode: Optional[str] = None, second_pass: bool = False):
         card = self.db.get_card(card_id)
         if not card or card.status in (CardStatus.QUARANTINED, CardStatus.MISSING_SCAN):
             return {"skipped": "not identifiable"}
+        if (card.details or {}).get("identity_confirmed") or (card.identification and card.identification.source == "manual"):
+            return {"skipped": "identity confirmed by a person"}
+        if second_pass and card.status == CardStatus.MATCHED and not (card.details or {}).get("needs"):
+            return {"skipped": "already resolved"}
         if not self.pipeline:
             raise TransientError("identification pipeline not configured")
         # Pairing associates a back image with this front; it says nothing about the back's
         # design, so no back-based exclusion is passed (Codex M3 review). Owner-confirmed
         # exclusions come from the collection profile inside the recognizer.
-        r = self.pipeline.identify(Path(card.path), key=card_id)
+        r = self.pipeline.identify(Path(card.path), key=card_id, **({"mode": mode} if mode else {}))
+        prev_product = card.catalog_entry.product_id if card.catalog_entry else None
         d = dict(card.details or {})
+        if second_pass:
+            d.setdefault("passes", []).append({"mode": mode, "status": r.status, "at": __import__("time").time()})
+        if (r.product.product_id if r.product else None) != prev_product or r.printing != d.get("printing"):
+            from app.services.review import invalidate_listing
+            card.details = d
+            invalidate_listing(card, "identification changed")
+            d = dict(card.details)
+            if not r.product:
+                card.catalog_entry = card.identification = None
+        try:
+            if not d.get("phash"):   # duplicate / rescan detection (review queue), never merged automatically
+                from app.services.card_visual import crop_card
+                from app.services.visual_match import phash
+                img = cv2.imread(card.path)
+                if img is not None:
+                    d["phash"] = format(phash(crop_card(img)), "016x")
+        except Exception:
+            pass
         d.update({
             "id_status": r.status, "id_version": r.version, "id_readers": r.readers, "id_seconds": r.seconds,
             "id_confidence": r.confidence, "id_evidence": r.evidence[-8:],
