@@ -12,15 +12,28 @@ export const REGIONS: { id: string; label: string; box: [number, number, number,
   { id: "c_br", label: "Corner BR", box: [0.86, 0.9, 1.0, 1.0] },
 ];
 
-export function regionStyle(src: string, box: [number, number, number, number]) {
-  const [x0, y0, x1, y1] = box;
+export type Box = [number, number, number, number];
+
+/** A region given as fractions of the card, mapped into an image where the card occupies
+ * cardBox (the customer images keep a background margin around the card). */
+export function inImage(box: Box, cardBox: Box = [0, 0, 1, 1]): Box {
+  const [cx0, cy0, cx1, cy1] = cardBox;
+  const cw = cx1 - cx0;
+  const ch = cy1 - cy0;
+  return [cx0 + box[0] * cw, cy0 + box[1] * ch, cx0 + box[2] * cw, cy0 + box[3] * ch];
+}
+
+export function regionStyle(src: string, cardRegion: Box, cardBox: Box = [0, 0, 1, 1]) {
+  const [x0, y0, x1, y1] = inImage(cardRegion, cardBox);
   const w = x1 - x0;
   const h = y1 - y0;
+  const aw = cardRegion[2] - cardRegion[0];
+  const ah = cardRegion[3] - cardRegion[1];
   return {
     backgroundImage: `url("${src}")`,
     backgroundSize: `${100 / w}% ${100 / h}%`,
     backgroundPosition: `${w >= 1 ? 0 : (x0 / (1 - w)) * 100}% ${h >= 1 ? 0 : (y0 / (1 - h)) * 100}%`,
-    aspectRatio: `${(w * 63) / (h * 88)}`,
+    aspectRatio: `${(aw * 63) / (ah * 88)}`,
   };
 }
 

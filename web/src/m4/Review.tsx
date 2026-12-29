@@ -5,7 +5,8 @@ import type { CardDetail, CatalogHit, Option, ReviewItem, ReviewSession } from "
 import { ACTION_LABELS, OPTION_ACTION, isTyping, keyLabel, loadKeys, resolve } from "./keys";
 import type { ActionName } from "./keys";
 import { Loupe, Viewer } from "./Viewer";
-import { REGIONS, regionStyle, useViewer } from "./regions";
+import { REGIONS, inImage, regionStyle, useViewer } from "./regions";
+import type { Box } from "./regions";
 
 const QUESTION_LABEL: Record<string, string> = {
   candidates: "Choose product",
@@ -272,8 +273,12 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
     });
 
   const counts = q.data?.counts ?? {};
-  const src = cur ? imageUrl(cur, side, fullRes) : "";
-  const front = cur ? imageUrl(cur, "front") : "";
+  // Condition questions show the lossless whole-card derivative; otherwise the listing view.
+  const variant = d?.question_detail.kind === "condition" ? "condition" : "listing";
+  const src = cur ? imageUrl(cur, side, fullRes, variant) : "";
+  const front = cur ? imageUrl(cur, "front", false, variant) : "";
+  // where the card sits inside the shown image (customer images keep a background margin)
+  const cardBox: Box = fullRes ? [0, 0, 1, 1] : (d?.card_box?.[side] ?? [0, 0, 1, 1]);
 
   return (
     <div className="review">
@@ -378,11 +383,12 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
               alt={`${side} of ${cur}`}
               view={viewer.view}
               setView={viewer.setView}
-              badge={`${side.toUpperCase()}${fullRes ? " · original" : ""}`}
+              badge={`${side.toUpperCase()}${fullRes ? " · original scan" : variant === "condition" ? " · condition view" : ""}`}
             />
             <div className="loupes">
               {REGIONS.map((r) => (
-                <Loupe key={r.id} src={side === "front" ? front : src} box={r.box} label={r.label} onClick={() => viewer.focus(r.box)} />
+                <Loupe key={r.id} src={side === "front" ? front : src} box={r.box} cardBox={cardBox} label={r.label}
+                  onClick={() => viewer.focus(inImage(r.box, cardBox))} />
               ))}
             </div>
           </>
@@ -569,7 +575,7 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
               </button>
             ))}
             {qd.options[highlight]?.product_id && (
-              <Compare scan={frontSrc} refSrc={productImageUrl(qd.options[highlight].product_id as number)} label={qd.options[highlight].set ?? ""} />
+              <Compare scan={frontSrc} scanBox={d.card_box?.front} refSrc={productImageUrl(qd.options[highlight].product_id as number)} label={qd.options[highlight].set ?? ""} />
             )}
           </div>
         )}
@@ -685,7 +691,7 @@ function Fact({ k, v, hint }: { k: string; v: React.ReactNode; hint?: string }) 
   );
 }
 
-function Compare({ scan, refSrc, label }: { scan: string; refSrc: string; label: string }) {
+function Compare({ scan, refSrc, label, scanBox }: { scan: string; refSrc: string; label: string; scanBox?: Box }) {
   const regions = REGIONS.filter((r) => ["stamp", "num_l", "num_r", "symbol"].includes(r.id));
   return (
     <div className="compare">
@@ -695,7 +701,7 @@ function Compare({ scan, refSrc, label }: { scan: string; refSrc: string; label:
       </div>
       {regions.map((r) => (
         <div key={r.id} className="cmp-row">
-          <div className="cmp-img" style={regionStyle(scan, r.box)} title={r.label} />
+          <div className="cmp-img" style={regionStyle(scan, r.box, scanBox)} title={r.label} />
           <div className="cmp-img" style={regionStyle(refSrc, r.box)} title={r.label} />
         </div>
       ))}

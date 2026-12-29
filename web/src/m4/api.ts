@@ -144,6 +144,7 @@ export interface CardDetail extends ReviewItem {
   pair_status: string;
   pair_method: string | null;
   has_back: boolean;
+  card_box?: { front: [number, number, number, number]; back: [number, number, number, number] };
   identity_confirmed: boolean;
   prediction_original: Record<string, unknown> | null;
   invalidations: { at: number; reason: string; cleared: string[] }[];
@@ -241,8 +242,11 @@ export async function uploadPhoto(id: string, kind: string, file: File) {
 }
 export const photoUrl = (id: string, n: number) => `/api/cards/${encodeURIComponent(id)}/photos/${n}`;
 
-export const imageUrl = (id: string, side: "front" | "back", raw = false) =>
-  `/api/cards/${encodeURIComponent(id)}/image/${side}${raw ? "?raw=true" : ""}`;
+export type ImageVariant = "listing" | "condition" | "thumb" | "recognition";
+// listing: whole card with background margin (default); condition: lossless whole card;
+// thumb: small; raw: the immutable original scan.
+export const imageUrl = (id: string, side: "front" | "back", raw = false, variant: ImageVariant = "listing") =>
+  `/api/cards/${encodeURIComponent(id)}/image/${side}${raw ? "?raw=true" : variant !== "listing" ? `?variant=${variant}` : ""}`;
 export const productImageUrl = (pid: number) => `/api/catalog/products/${pid}/image`;
 
 export interface AiStatus {

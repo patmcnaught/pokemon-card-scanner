@@ -126,70 +126,194 @@ def _card_shaped(w: float, h: float) -> bool:
     return min(w, h) > 0 and abs(min(w, h) / max(w, h) - CARD_ASPECT) <= ASPECT_TOL
 
 
-def _outside_background_share(g: np.ndarray, pts) -> Optional[float]:
-    """Share of pixels outside the detected outline whose grey level is close to the image
-    border (the scanner background). Card art outside the outline means the outline is an
-    inner region, not the card edge. Simulated scans: min 0.55 (600 sampled); the physical
-    card back that was once cropped to its own artwork: 0.31."""
-    H, W = g.shape
-    m = np.zeros_like(g)
+MIN_DPI, MAX_DPI = 150, 1200
+SIZE_TOL = 0.05                    # physical size check: real cards measured within 2%; a card's inner
+                                   # frame is 7 to 10% smaller and must not pass
+MARGIN_MM = 4.0                    # customer-facing images: background margin around the card (3 to 5 mm)
+
+
+def _ring(img: np.ndarray) -> np.ndarray:
+    """Pixels of the outer image border (the scanner background when there is one)."""
+    H, W = img.shape[:2]
+    b = max(3, min(H, W) // 100)
+    return np.concatenate([img[:b].reshape(-1, img.shape[2]), img[-b:].reshape(-1, img.shape[2]),
+                           img[:, :b].reshape(-1, img.shape[2]), img[:, -b:].reshape(-1, img.shape[2])])
+
+
+def valid_dpi(dpi, shape=None) -> tuple[Optional[float], str]:
+    """The scan DPI when it is usable, else (None, reason). A DPI is usable when it is a number
+    between 150 and 1200 and, given the image size, the image is at least about card-sized at
+    that DPI (a smaller image means the recorded DPI is wrong)."""
+    if dpi in (None, "", 0):
+        return None, "no scan DPI recorded"
+    try:
+        d = float(dpi)
+    except (TypeError, ValueError):
+        return None, f"scan DPI {dpi!r} is not a number"
+    if not (MIN_DPI <= d <= MAX_DPI):
+        return None, f"scan DPI {d:g} outside {MIN_DPI} to {MAX_DPI}"
+    if shape is not None and max(shape[:2]) < 0.85 * CARD_INCHES[1] * d:
+        return None, f"image {max(shape[:2])} px is smaller than a card at {d:g} DPI"
+    return d, ""
+
+
+def _outside_background_share(img: np.ndarray, pts) -> Optional[float]:
+    """Share of pixels outside the detected outline whose colour is close to the image border
+    (the scanner background). Card art outside the outline means the outline is an inner
+    region, not the card edge. Colour, not grey level: a dark navy card border is close to a
+    black scanner background in grey (physical overscan test, 2026-12-29) but not in colour.
+    Simulated scans: min 0.55 (600 sampled); physical backs cropped to their artwork: 0.31."""
+    H, W = img.shape[:2]
+    m = np.zeros((H, W), np.uint8)
     cv2.fillConvexPoly(m, np.asarray(pts, np.int32).reshape(-1, 2), 255)
     k = max(3, int(min(H, W) * 0.015))
     m = cv2.dilate(m, np.ones((k, k), np.uint8))
-    out = g[m == 0]
+    out = img[m == 0]
     if len(out) < 100:
         return None
-    b = max(3, min(H, W) // 100)
-    ring = np.concatenate([g[:b].ravel(), g[-b:].ravel(), g[:, :b].ravel(), g[:, -b:].ravel()])
-    return float((np.abs(out.astype(np.int32) - int(np.median(ring))) <= 30).mean())
+    bg = np.median(_ring(img), axis=0)
+    return float((np.abs(out.astype(np.int32) - bg.astype(np.int32)).max(axis=1) <= 30).mean())
 
 
-def crop_card_checked(img: np.ndarray, dpi: Optional[float] = None) -> tuple[np.ndarray, str]:
-    """
-    Card image plus how it was obtained: "detected outline", "whole image (...)" or
-    "rejected: ...". A detected outline is used only when its geometry is plausible for a
-    card: card aspect ratio, small skew, scanner background (not card art) outside it, and
-    with the scan DPI also the physical size. Otherwise the original image is returned untouched, never an inner
-    region (a dark-bordered card back once produced a crop of its own artwork).
-    """
-    if not has_background(img):  # already a card-only image (catalog photo, hardware crop)
-        return _portrait(img), "whole image (no background around the card)"
-    _, pts = measure_geometry(img)
-    if pts is None or len(pts) != 4:
-        return _portrait(img), "rejected: no four-cornered card outline; original kept"
+def _background_region(img: np.ndarray) -> Optional[np.ndarray]:
+    """Card outline from colour distance to the scanner background (works for black and light
+    backgrounds and dark card borders). The mask is opened with a 9 px kernel so thin scanner
+    streaks cannot join the card; the image itself is never changed."""
+    bg = np.median(_ring(img), axis=0).astype(np.int32)
+    d = np.abs(img.astype(np.int32) - bg).max(axis=2)
+    m = cv2.morphologyEx((d > 40).astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cs:
+        return None
+    c = max(cs, key=cv2.contourArea)
+    if cv2.contourArea(c) < 0.05 * img.shape[0] * img.shape[1]:
+        return None
+    return c
+
+
+def _card_sized(shape, dpi: float) -> bool:
+    h, w = sorted(shape[:2], reverse=True)
+    return abs(h / dpi / CARD_INCHES[1] - 1) <= SIZE_TOL and abs(w / dpi / CARD_INCHES[0] - 1) <= SIZE_TOL
+
+
+def _check_outline(img: np.ndarray, pts, dpi: Optional[float]) -> Optional[str]:
+    """Why this outline is not plausibly the card edge, or None."""
     H, W = img.shape[:2]
     (_, _), (rw, rh), angle = cv2.minAreaRect(np.asarray(pts, dtype=np.float32).reshape(-1, 2))
     skew = abs(((angle + 45) % 90) - 45)
-    why = None
     if not _card_shaped(rw, rh):
-        why = f"outline aspect {min(rw, rh) / max(rw, rh, 1):.3f} is not a card ({CARD_ASPECT:.3f})"
-    elif skew > MAX_CROP_SKEW:
-        why = f"outline skew {skew:.1f} degrees"
-    elif (share := _outside_background_share(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), pts)) is not None \
-            and share < MIN_OUTSIDE_BACKGROUND:
-        why = (f"only {share:.0%} of the image outside the outline looks like scanner background "
-               "(the outline is inner artwork or a border, not the card edge)")
-    elif dpi:
+        return f"outline aspect {min(rw, rh) / max(rw, rh, 1):.3f} is not a card ({CARD_ASPECT:.3f})"
+    if skew > MAX_CROP_SKEW:
+        return f"outline skew {skew:.1f} degrees"
+    # minAreaRect sides are unordered: orientation from the axis-aligned extent
+    bx, by, bw, bh = cv2.boundingRect(np.asarray(pts, dtype=np.float32).reshape(-1, 1, 2))
+    if min(W, H) / max(W, H) < 0.9 and (bw > bh) != (W > H):
+        return (f"{'landscape' if bw > bh else 'portrait'} outline in a {'landscape' if W > H else 'portrait'} "
+                "scan (cards are fed in the scan's orientation)")
+    share = _outside_background_share(img, pts)
+    if share is not None and share < MIN_OUTSIDE_BACKGROUND:
+        return (f"only {share:.0%} of the image outside the outline looks like scanner background "
+                "(the outline is inner artwork or a border, not the card edge)")
+    if dpi:
         exp_long, exp_short = CARD_INCHES[1] * dpi, CARD_INCHES[0] * dpi
-        if not (0.9 * exp_long <= max(rw, rh) <= 1.1 * exp_long and 0.9 * exp_short <= min(rw, rh) <= 1.1 * exp_short):
-            why = f"outline {max(rw, rh) / dpi:.2f} in long side at {dpi:.0f} DPI (card is {CARD_INCHES[1]} in)"
-    if why:
-        return _portrait(img), f"rejected: {why}; original kept"
-    card = _portrait(four_point_transform(img, pts))
-    # Drop a thin border so a few pixels of scanner background do not dominate.
+        lo, hi = 1 - SIZE_TOL, 1 + SIZE_TOL
+        if not (lo * exp_long <= max(rw, rh) <= hi * exp_long and lo * exp_short <= min(rw, rh) <= hi * exp_short):
+            return f"outline {max(rw, rh) / dpi:.2f} in long side at {dpi:.0f} DPI (card is {CARD_INCHES[1]} in)"
+    return None
+
+
+def detect_card(img: np.ndarray, dpi=None) -> tuple[Optional[np.ndarray], str]:
+    """Validated card outline (contour points) and how it was decided. Two detectors: the
+    light-background contour finder, then colour distance to the background; the first
+    outline that passes every plausibility check is used. None: keep the original image."""
+    d, dpi_note = valid_dpi(dpi, img.shape)
+    note = f" (scan DPI ignored: {dpi_note})" if dpi not in (None, "", 0) and d is None else ""
+    if not has_background(img):  # already a card-only image (catalog photo, hardware crop)
+        return None, "whole image (no background around the card)" + note
+    if d and _card_sized(img.shape, d):
+        return None, f"whole image (already card-sized at {d:g} DPI)"
+    reasons = []
+    _, pts = measure_geometry(img)
+    if pts is not None and len(pts) == 4:
+        why = _check_outline(img, pts, d)
+        if not why:
+            return np.asarray(pts, dtype=np.float32).reshape(-1, 2), "detected outline" + note
+        reasons.append(why)
+    else:
+        reasons.append("no four-cornered card outline")
+    # The colour detector needs the scan DPI: without the physical size check, the inside of a
+    # hardware-cropped card with a uniform dark border looks like a card on a background.
+    c = _background_region(img) if d else None
+    if c is not None:
+        why = _check_outline(img, c.reshape(-1, 2), d)
+        if not why:
+            return c.reshape(-1, 2).astype(np.float32), "detected outline (background colour)" + note
+        reasons.append(why)
+    return None, f"rejected: {reasons[0]}; original kept" + note
+
+
+def crop_card_checked(img: np.ndarray, dpi=None, trim: float = 0.03) -> tuple[np.ndarray, str]:
+    """
+    Recognition crop: the card perspective-corrected from a validated outline, minus a thin
+    border (trim) so scanner background does not dominate matching. Otherwise the original
+    image (never an inner region: a dark-bordered back was once cropped to its own artwork).
+    Customer-facing images use customer_crop(), which never trims or warps.
+    """
+    pts, how = detect_card(img, dpi)
+    if pts is None:
+        return _portrait(img), how
+    quad = cv2.boxPoints(cv2.minAreaRect(pts)) if len(pts) != 4 else pts
+    card = _portrait(four_point_transform(img, quad))
     h, w = card.shape[:2]
-    m = int(min(h, w) * 0.03)
-    return (card[m:h - m, m:w - m] if h > 4 * m and w > 4 * m else card), "detected outline"
+    m = int(min(h, w) * trim)
+    return (card[m:h - m, m:w - m] if m and h > 4 * m and w > 4 * m else card), how
 
 
-def crop_card(img: np.ndarray, dpi: Optional[float] = None) -> np.ndarray:
+def crop_card(img: np.ndarray, dpi=None) -> np.ndarray:
     return crop_card_checked(img, dpi)[0]
 
 
-def features(path: Path) -> PageFeatures:
+def customer_crop(img: np.ndarray, dpi=None, margin_mm: float = MARGIN_MM) -> tuple[np.ndarray, dict]:
+    """
+    Condition and listing images: an axis-aligned crop of the original pixels containing the
+    whole card (edges and corners) plus up to margin_mm of real scanner background on each
+    side, clamped to the scan. No warp, rotation, trim, padding or retouching: nothing is
+    reconstructed and no defect (or scanner streak) is hidden. When the card edge cannot be
+    located reliably, the original image is returned unchanged.
+    """
+    pts, how = detect_card(img, dpi)
+    H, W = img.shape[:2]
+    info = {"how": how, "cropped": False, "margins_mm": None, "card_px": None, "card_box": [0, 0, 1, 1]}
+    if pts is None:
+        return img, info
+    if valid_dpi(dpi, img.shape)[0] is None:
+        # Without the physical size check an inner frame can pass for the card edge: customer
+        # images stay the original scan.
+        info["how"] = how + "; no valid scan DPI, so customer images are not cropped"
+        return img, info
+    d = valid_dpi(dpi, img.shape)[0]
+    c = _background_region(img) if d else None     # full card extent incl. rounded corners
+    use = c if c is not None and _check_outline(img, c.reshape(-1, 2), d) is None else pts.reshape(-1, 1, 2)
+    x, y, w, h = cv2.boundingRect(use.astype(np.int32))
+    d = d or max(w, h) / CARD_INCHES[1]            # px per inch from the card itself
+    m = int(round(margin_mm / 25.4 * d))
+    x0, y0, x1, y1 = max(0, x - m), max(0, y - m), min(W, x + w + m), min(H, y + h + m)
+    per_mm = d / 25.4
+    cw, ch = x1 - x0, y1 - y0
+    info.update(cropped=True, card_px=[int(w), int(h)],
+                card_box=[round((x - x0) / cw, 4), round((y - y0) / ch, 4),
+                          round((x + w - x0) / cw, 4), round((y + h - y0) / ch, 4)],
+                margins_mm={"left": round((x - x0) / per_mm, 1), "right": round((x1 - x - w) / per_mm, 1),
+                            "top": round((y - y0) / per_mm, 1), "bottom": round((y1 - y - h) / per_mm, 1)})
+    if min(info["margins_mm"].values()) < 3.0:
+        info["how"] += f"; margin limited by the scan (target {margin_mm:g} mm)"
+    return img[y0:y1, x0:x1], info
+
+
+def features(path: Path, dpi=None) -> PageFeatures:
     img = _load_bgr(path)
     geo, _ = measure_geometry(img)
-    card = crop_card(img)
+    card = crop_card(img, dpi)
     small = cv2.resize(card, (THUMB_W, THUMB_H), interpolation=cv2.INTER_AREA)
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32)
     gray = (gray - gray.mean()) / (gray.std() + 1e-6)  # robust to exposure differences

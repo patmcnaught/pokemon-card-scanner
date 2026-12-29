@@ -158,20 +158,26 @@ def catalog_search(q: str, limit: int = 30, language: Optional[str] = None):
 
 # ------------------------------------------------------------------ images
 
-SIDES = {"front": ("listing_front", "path"), "back": ("listing_back", "back_path")}
+SIDES = {"front": "path", "back": "back_path"}
+VARIANTS = ("listing", "condition", "thumb", "recognition", "original")
 
 
 @router.get("/cards/{card_id}/image/{side}")
-def card_image(card_id: str, side: str, raw: bool = False):
-    """Card scan for review: the cropped derivative, or the original (raw=true, full resolution)."""
+def card_image(card_id: str, side: str, raw: bool = False, variant: str = "listing"):
+    """Card scan derivatives: listing (default; whole card with background margin), condition
+    (lossless whole card), thumb (small), recognition (the recognizer's crop, front only) or
+    original (the immutable scan; raw=true is the same). A missing derivative falls back to
+    the original scan, never to another crop."""
     if side not in SIDES:
         raise HTTPException(400, "side must be front or back")
+    if variant not in VARIANTS:
+        raise HTTPException(400, f"variant must be one of {', '.join(VARIANTS)}")
     card = get_database().get_card(card_id)
     if not card:
         raise HTTPException(404, "card not found")
-    der, attr = SIDES[side]
-    path = None if raw else ((card.details or {}).get("derivatives") or {}).get(der)
-    path = path or getattr(card, attr)
+    der = (card.details or {}).get("derivatives") or {}
+    path = None if (raw or variant == "original") else der.get(f"{variant}_{side}")
+    path = path or getattr(card, SIDES[side])
     if not path or not Path(path).exists():
         raise HTTPException(404, f"no {side} image")
     return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})

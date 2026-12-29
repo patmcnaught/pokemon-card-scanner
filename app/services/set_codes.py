@@ -26,6 +26,12 @@ LANG_CODES = {"EN": "English", "JP": "Japanese", "JA": "Japanese", "DE": "German
 # collector number with or without a printed total. "MEE EN 009", "30C EN", "PAL EN 012/193".
 SETCODE_RE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[A-Za-z])([A-Za-z0-9]{2,4})\s+(" + "|".join(LANG_CODES) +
                         r")(?![A-Za-z])(?:\s+(\d{1,3}[a-z]?)(?:\s*/\s*(\d{2,3}))?(?![0-9]))?")
+# Set and language code printed (or read) without a space: "30CEN 087/128". Only accepted
+# with a collector number right after it, and only when the code part is a known code for
+# that language, exactly 3 characters like every modern printed code (so words such as
+# "OPEN 10" are never split), and not itself a code (ambiguous tokens are ignored).
+JOINED_RE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*(?:" + "|".join(LANG_CODES) + r")\b)"
+                       r"([A-Za-z0-9]{3})(" + "|".join(LANG_CODES) + r")\s+(\d{1,3}[a-z]?)(?:\s*/\s*(\d{2,3}))?(?![0-9])")
 LEADING_NUMBER = re.compile(r"^\s*(\d{1,3}[a-z]?)(?:\s*/\s*(\d{2,3}))?(?![0-9/])")
 
 
@@ -35,6 +41,7 @@ class PrintedCode:
     lang: str                  # EN, JP, ...
     number: Optional[str]      # as printed, leading zeros kept: "009", "087"
     total: Optional[str]       # printed total if any: "128"
+    joined: bool = False       # read without a space between set and language code ("30CEN")
 
     @property
     def language(self) -> Optional[str]:
@@ -42,7 +49,7 @@ class PrintedCode:
 
     def describe(self) -> str:
         n = f" {self.number}" + (f"/{self.total}" if self.total else "") if self.number else ""
-        return f"{self.code} {self.lang}{n}"
+        return f"{self.code} {self.lang}{n}" + (" (read as one word)" if self.joined else "")
 
 
 def parse_printed_code(lines) -> Optional[PrintedCode]:
@@ -64,6 +71,10 @@ def parse_printed_code(lines) -> Optional[PrintedCode]:
                     pc.number, pc.total = n.group(1), n.group(2)
                     break
         return pc
+    for l in bottom:
+        m = JOINED_RE.search(l.text)
+        if m and any(c.isalpha() for c in m.group(1)):
+            return PrintedCode(m.group(1), m.group(2), m.group(3), m.group(4), joined=True)
     return None
 
 

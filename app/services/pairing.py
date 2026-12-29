@@ -207,7 +207,7 @@ def _pair_manifest(folder: Path, library, geometry_mode, after_anomaly, learn, f
     feats = []
     for page in pages:
         try:
-            feats.append(None if page["problem"] else cv.features(page["path"]))
+            feats.append(None if page["problem"] else cv.features(page["path"], manifest.get("dpi")))
         except Exception:
             page["problem"] = "card could not be analysed"
             feats.append(None)

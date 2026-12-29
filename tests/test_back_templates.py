@@ -178,8 +178,8 @@ def test_crop_with_wrong_aspect_or_physical_size_is_rejected():
     canvas = np.full((900, 900, 3), 244, np.uint8)
     canvas[200:700, 200:700] = _front(1)[:500, :500]                    # square: not a card
     assert crop_card_checked(canvas)[1].startswith("rejected")
-    canvas = np.full((CH + 200, CW + 160, 3), 244, np.uint8)
-    canvas[100:100 + CH, 80:80 + CW] = _front(2)
-    # a 500 x 700 px card at 600 DPI would be 0.83 x 1.17 in: not a real card
+    canvas = np.full((2600, 2000, 3), 244, np.uint8)
+    canvas[900:900 + CH, 700:700 + CW] = _front(2)
+    # a 500 x 700 px outline on a page scanned at 600 DPI is 0.83 x 1.17 in: not a real card
     assert crop_card_checked(canvas, dpi=600)[1].startswith("rejected")
-    assert crop_card_checked(canvas, dpi=200)[1] == "detected outline"
+    assert crop_card_checked(canvas, dpi=200)[1].startswith("detected outline")   # 2.5 x 3.5 in at 200 DPI

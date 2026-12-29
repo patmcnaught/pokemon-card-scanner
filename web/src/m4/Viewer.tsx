@@ -1,18 +1,19 @@
 import { useRef, useState } from "react";
 import { regionStyle } from "./regions";
-import type { View } from "./regions";
+import type { Box, View } from "./regions";
 import type { MouseEvent as RMouseEvent, WheelEvent as RWheelEvent } from "react";
 
-export function Loupe({ src, box, label, onClick, active }: {
+export function Loupe({ src, box, cardBox, label, onClick, active }: {
   src: string;
-  box: [number, number, number, number];
+  box: Box;
+  cardBox?: Box;
   label: string;
   onClick?: () => void;
   active?: boolean;
 }) {
   return (
     <button className={`loupe ${active ? "on" : ""}`} onClick={onClick} title={`Zoom to ${label}`} type="button">
-      <div className="loupe-img" style={regionStyle(src, box)} />
+      <div className="loupe-img" style={regionStyle(src, box, cardBox)} />
       <span>{label}</span>
     </button>
   );

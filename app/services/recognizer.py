@@ -134,7 +134,9 @@ class Recognizer:
         self.set_codes = SetCodes(catalog)
 
     # ---------------------------------------------------------------- A
-    def card_crop(self, path: Path, key: str) -> Path:
+    def card_crop(self, path: Path, key: str, dpi=None) -> Path:
+        """Recognition derivative (may be aggressive: perspective-corrected, thin border trimmed).
+        Cached per key; identify() creates it first with the scan DPI when one is known."""
         from app.services.card_visual import crop_card
         out = self.dir / key / "rec_card.jpg"
         if out.exists():
@@ -146,7 +148,7 @@ class Recognizer:
         ys, xs = np.where(g < 236)
         if len(xs) > 100 and (ys.min() > 2 or xs.min() > 2) and float(np.mean(g[:5])) > 230:
             img = img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-        card = crop_card(img)
+        card = crop_card(img, dpi)
         scale = 1400 / max(1, card.shape[0])
         if scale > 1.05:
             card = cv2.resize(card, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
@@ -336,6 +338,11 @@ class Recognizer:
             if not pc:
                 continue
             entries = self.set_codes.lookup(pc.code, pc.language)
+            if pc.joined:
+                # "30CEN": only a code that is known exactly (case-sensitive) for this language
+                entries = [e for e in self.set_codes.codes.get(pc.code, []) if e.get("language") == pc.language]
+                if self.set_codes.codes.get(pc.code + pc.lang):
+                    entries = []      # the whole token is itself a code: ambiguous, not used
             sets = [e["set"] for e in entries]
             if not sets:
                 continue
@@ -389,19 +396,22 @@ class Recognizer:
         return chosen
 
     # ---------------------------------------------------------------- F
-    def identify(self, image_path: Path, key: str = "card", mode: Optional[str] = None) -> IdResult:
+    def identify(self, image_path: Path, key: str = "card", mode: Optional[str] = None, dpi=None) -> IdResult:
         """mode: fast | balanced | thorough (default: self.mode). The acceptance gate is the
-        same in every mode; modes only change how much evidence is gathered."""
+        same in every mode; modes only change how much evidence is gathered. dpi: scan DPI from
+        the manifest; with it the recognition crop is validated by physical card size and the
+        visual matching uses that crop."""
         mode = mode or self.mode
         if mode not in MODES:
             raise ValueError(f"unknown processing mode {mode!r}")
         t0 = time.monotonic()
         res = IdResult("unknown", version=VERSION)
         path = Path(image_path)
+        vpath = self.card_crop(path, key, dpi) if dpi else path
         readings = self.read(path, key, res) if self.ocr else []
         excl: list = []
         cands = self.candidates(readings, excl)
-        decided = self._decide(path, key, cands, res, excl, mode)
+        decided = self._decide(vpath, key, cands, res, excl, mode)
         if not decided and self.llm and self.cfg.llm_select and not (res.signals or {}).get("numbered") \
                 and not (res.signals or {}).get("named"):
             # Nothing usable from OCR: the local model reads name/number as another reader.
@@ -414,7 +424,7 @@ class Recognizer:
                 res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several", "candidates"))]
                 excl = []
                 cands = self.candidates(readings, excl)
-                decided = self._decide(path, key, cands, res, excl, mode)
+                decided = self._decide(vpath, key, cands, res, excl, mode)
             except Exception as e:
                 res.evidence.append(f"model reader failed: {type(e).__name__}")
         if not decided and self.ocr:
@@ -424,14 +434,14 @@ class Recognizer:
                 res.evidence = [e for e in res.evidence if not e.startswith(("no ", "several"))]
                 excl = []
                 cands = self.candidates(readings, excl)
-                decided = self._decide(path, key, cands, res, excl, mode)
+                decided = self._decide(vpath, key, cands, res, excl, mode)
         if res.status != "matched" and mode == "thorough" and self.ocr:
             # The second pass only replaces the result when it is accepted; otherwise the
             # first pass's candidates and evidence (usually the better suggestions) are kept.
             import copy
             first = copy.deepcopy(res)
             self.stats["second_passes"] += 1
-            if self._second_pass(path, key, readings, res):
+            if self._second_pass(vpath, key, readings, res):
                 self.stats["second_pass_resolved"] += 1
             else:
                 res = first

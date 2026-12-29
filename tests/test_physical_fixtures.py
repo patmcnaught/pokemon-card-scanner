@@ -65,15 +65,26 @@ def test_front_back_pairing_matches_truth(batch, tmp_path):
 
 
 @pytest.mark.parametrize("batch", _batches())
-def test_no_page_is_cropped_to_an_inner_region(batch):
-    from app.services.card_visual import crop_card_checked
-    for f in _truth()[batch]["pages"]:
+def test_crops_keep_the_whole_card(batch):
+    """With the manifest DPI: customer images (condition, listing) contain the whole card plus
+    at least 3 mm of real background where the scan shows the edge (overscan), and are the
+    untouched original where it does not (hardware crop); the recognition crop is never an
+    inner region."""
+    import numpy as np
+    from app.services.card_visual import CARD_INCHES, crop_card_checked, customer_crop
+    dpi = json.loads((FIX / batch / "manifest.json").read_text()).get("dpi")
+    for f, t in _truth()[batch]["pages"].items():
         img = cv2.imread(str(FIX / batch / f))
-        card, how = crop_card_checked(img)
-        if not how.startswith("detected"):
-            assert card.shape[:2] in (img.shape[:2], img.shape[1::-1][::-1])
-        else:   # a detected outline must keep nearly the whole card
-            assert card.shape[0] * card.shape[1] >= 0.8 * img.shape[0] * img.shape[1], how
+        view, info = customer_crop(img, dpi)
+        if t.get("full_edge"):
+            assert info["cropped"], (f, info["how"])
+            assert all(v >= 3.0 for v in info["margins_mm"].values()), (f, info)
+            assert view.shape[0] <= img.shape[0] and view.shape[1] <= img.shape[1]
+        else:
+            assert not info["cropped"] and np.array_equal(view, img), (f, info["how"])
+        rec, how = crop_card_checked(img, dpi)
+        card_area = (CARD_INCHES[0] * dpi) * (CARD_INCHES[1] * dpi)
+        assert rec.shape[0] > rec.shape[1] and rec.shape[0] * rec.shape[1] >= 0.8 * card_area, (f, how, rec.shape)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -94,6 +105,7 @@ def test_fronts_identified_as_the_confirmed_product(batch, tmp_path):
     for f, t in _truth()[batch]["pages"].items():
         if t["role"] != "front" or not t.get("product_id"):
             continue
-        r = rec.identify(FIX / batch / f, key=Path(f).stem, mode="fast")
+        dpi = json.loads((FIX / batch / "manifest.json").read_text()).get("dpi")
+        r = rec.identify(FIX / batch / f, key=Path(f).stem, mode="fast", dpi=dpi)
         assert r.product is not None and r.product.product_id == t["product_id"], (f, r.status, r.evidence)
         assert r.status == "matched", (f, r.evidence)

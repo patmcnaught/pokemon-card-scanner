@@ -17,6 +17,8 @@ the jobs finish in.
 from __future__ import annotations
 
 import hashlib
+import inspect
+import json
 import os
 import shutil
 from pathlib import Path
@@ -29,6 +31,14 @@ from app.models.catalog import CatalogEntry
 from app.models.card import Confidence, Identification, Language, Variant
 from app.services import inventory
 from app.services.jobs import JobQueue, TransientError
+
+
+def _manifest_dpi(folder: Path):
+    """Scan DPI recorded by the scanner service, validated later against each image."""
+    try:
+        return json.loads((Path(folder) / "manifest.json").read_text()).get("dpi")
+    except Exception:
+        return None
 
 
 class Processing:
@@ -68,6 +78,7 @@ class Processing:
         if self.db.get_session(session_id):
             return {"skipped": "already ingested", "session": session_id}
         res = pair_folder(folder, library=self.library, learn=True)
+        scan_dpi = _manifest_dpi(folder)
         pairs = {p.key: p for p in res.pairs}
         quarantined = {q.key: q for q in res.quarantined if q.order is not None}
         slots = inventory.allocate(self.db.db_path, len(res.sheets)) if res.sheets else []
@@ -81,13 +92,15 @@ class Processing:
                 p = pairs[sheet.key]
                 cards.append(Card(**base, filename=p.front.name, path=str(p.front), back_filename=p.back.name,
                                   back_path=str(p.back), pair_status=p.status, pair_method=p.method,
-                                  status=CardStatus.PENDING, details={"pairing_warnings": p.warnings}))
+                                  status=CardStatus.PENDING,
+                                  details={"pairing_warnings": p.warnings, "scan_dpi": scan_dpi}))
             elif sheet.status == "quarantined":
                 q = quarantined.get(sheet.key)
                 files = [str(f) for f in q.files] if q else []
                 cards.append(Card(**base, filename=Path(files[0]).name if files else "", path=files[0] if files else "",
                                   pair_status="quarantined", status=CardStatus.QUARANTINED,
-                                  error=q.reason if q else "quarantined", details={"quarantine_files": files}))
+                                  error=q.reason if q else "quarantined",
+                                  details={"quarantine_files": files, "scan_dpi": scan_dpi}))
             else:  # missing: the driver skipped this sheet number
                 cards.append(Card(**base, filename="", path="", pair_status="missing", status=CardStatus.MISSING_SCAN,
                                   error="scanner skipped this sheet: card is in the stack but has no images"))
@@ -104,26 +117,40 @@ class Processing:
                 "quarantined": len(res.quarantined), "warnings": res.warnings}
 
     # ------------------------------------------------------------ identify
-    def _listing_photo(self, src: str, card_id: str, name: str, notes: Optional[dict] = None) -> Optional[str]:
-        """Cropped listing photo; when the crop is not trustworthy the original scan is copied
-        byte for byte instead (never a misleading partial image). notes[name] records how."""
-        from app.services.card_visual import crop_card_checked
+    def _derivatives(self, src: str, card_id: str, side: str, dpi=None) -> dict:
+        """Customer-facing derivatives of one side, all from the immutable original scan:
+        condition_<side> (lossless PNG) and listing_<side> (JPEG) show the whole card, edges
+        and corners, plus about 4 mm of real scanner background (an axis-aligned crop of the
+        original pixels: no warp, trim, padding or retouching); thumb_<side> is a small JPEG of
+        the same view for the UI. When the card edge cannot be located reliably, the original
+        image is used unchanged. The recognition crop is the recognizer's own derivative."""
+        import shutil
+        from app.services.card_visual import customer_crop
         img = cv2.imread(src)
         if img is None:
-            return None
-        out = self.data_dir / "derivatives" / card_id / name
-        out.parent.mkdir(parents=True, exist_ok=True)
-        card, how = crop_card_checked(img)
-        if how.startswith("detected"):
-            cv2.imwrite(str(out), card, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            return {}
+        d = self.data_dir / "derivatives" / card_id
+        d.mkdir(parents=True, exist_ok=True)
+        view, info = customer_crop(img, dpi)
+        out = {f"original_{side}": src}
+        cond = d / f"condition_{side}.png"
+        cv2.imwrite(str(cond), view, [cv2.IMWRITE_PNG_COMPRESSION, 3])
+        out[f"condition_{side}"] = str(cond)
+        if not info["cropped"] and Path(src).suffix.lower() in (".jpg", ".jpeg"):
+            listing = d / f"listing_{side}.jpg"
+            shutil.copyfile(src, listing)                 # the original JPEG, byte for byte
         else:
-            import shutil
-            out = out.with_suffix(Path(src).suffix.lower() or ".jpg")
-            shutil.copyfile(src, out)
-            how += " (listing photo is the original scan)"
-        if notes is not None:
-            notes[name] = how
-        return str(out)
+            listing = d / f"listing_{side}.jpg"
+            cv2.imwrite(str(listing), view, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        out[f"listing_{side}"] = str(listing)
+        h, w = view.shape[:2]
+        s = 480 / max(h, w)
+        thumb = d / f"thumb_{side}.jpg"
+        cv2.imwrite(str(thumb), cv2.resize(view, (max(1, round(w * s)), max(1, round(h * s))),
+                                           interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 85])
+        out[f"thumb_{side}"] = str(thumb)
+        out["_info"] = {**info, "dpi": dpi}
+        return out
 
     def reidentify(self, card_id: str):
         """Second pass on an unresolved card (thorough mode) on the same inventory record:
@@ -143,7 +170,11 @@ class Processing:
         # Pairing associates a back image with this front; it says nothing about the back's
         # design, so no back-based exclusion is passed (Codex M3 review). Owner-confirmed
         # exclusions come from the collection profile inside the recognizer.
-        r = self.pipeline.identify(Path(card.path), key=card_id, **({"mode": mode} if mode else {}))
+        dpi = (card.details or {}).get("scan_dpi")
+        kw = {"mode": mode} if mode else {}
+        if dpi and "dpi" in inspect.signature(self.pipeline.identify).parameters:
+            kw["dpi"] = dpi
+        r = self.pipeline.identify(Path(card.path), key=card_id, **kw)
         prev_product = card.catalog_entry.product_id if card.catalog_entry else None
         d = dict(card.details or {})
         if second_pass:
@@ -161,7 +192,7 @@ class Processing:
                 from app.services.visual_match import phash
                 img = cv2.imread(card.path)
                 if img is not None:
-                    d["phash"] = format(phash(crop_card(img)), "016x")
+                    d["phash"] = format(phash(crop_card(img, dpi)), "016x")
         except Exception:
             pass
         d.update({
@@ -173,9 +204,14 @@ class Processing:
         })
         der = d.setdefault("derivatives", {})
         crop_notes = der.setdefault("crop", {})
-        der["listing_front"] = self._listing_photo(card.path, card_id, "listing_front.jpg", crop_notes)
-        if card.back_path:
-            der["listing_back"] = self._listing_photo(card.back_path, card_id, "listing_back.jpg", crop_notes)
+        for side, src in (("front", card.path), ("back", card.back_path)):
+            if src:
+                made = self._derivatives(src, card_id, side, dpi)
+                crop_notes[side] = made.pop("_info", None)
+                der.update(made)
+        rec_crop = Path(getattr(self.pipeline, "dir", "") or "") / card_id / "rec_card.jpg"
+        if rec_crop.exists():
+            der["recognition_front"] = str(rec_crop)
         card.details = d
         card.approved = False
         if r.product:

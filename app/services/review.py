@@ -472,6 +472,9 @@ class ReviewService:
                             "number": product.number, "rarity": product.rarity, "language": product.language,
                             "printings": product.printings} if product else None,
                 "pair_status": card.pair_status, "pair_method": card.pair_method, "has_back": bool(card.back_path),
+                "card_box": {s: ((((d.get("derivatives") or {}).get("crop") or {}).get(s) or {}).get("card_box")
+                                 if isinstance(((d.get("derivatives") or {}).get("crop") or {}).get(s), dict) else None)
+                             or [0, 0, 1, 1] for s in ("front", "back")},
                 "identity_confirmed": bool(d.get("identity_confirmed")), "prediction_original": d.get("prediction_original"),
                 "invalidations": d.get("invalidations", [])[-5:], "history": hist,
                 "photos": [{"n": i, "kind": ph.get("kind")} for i, ph in enumerate(d.get("supplemental_photos") or [])],
