@@ -209,11 +209,12 @@ class OllamaVisionIdentifier:
 
 
 def ask_json(client: "OllamaVisionIdentifier", image_paths: list, prompt: str, schema: dict,
-             max_edge: Optional[int] = None) -> dict:
+             max_edge: Optional[int] = None, num_ctx: Optional[int] = None, num_predict: int = 600) -> dict:
     """One structured question about images to a local vision model (JSON schema in Ollama's
     `format`, temperature 0). Used for condition observations; never an answer on its own."""
     body = {"model": client.model, "stream": False, "think": False, "format": schema,
-            "options": {"temperature": 0, "num_ctx": int(os.getenv("OLLAMA_NUM_CTX", "8192"))},
+            "options": {"temperature": 0, "num_ctx": num_ctx or int(os.getenv("OLLAMA_NUM_CTX", "8192")),
+                        "num_predict": num_predict},
             "messages": [{"role": "user", "content": prompt,
                           "images": [_encode(Path(p), max_edge or client.max_edge) for p in image_paths]}]}
     with _semaphore(client.model, client.concurrency):

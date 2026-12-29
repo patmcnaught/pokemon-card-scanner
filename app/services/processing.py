@@ -53,7 +53,7 @@ class Processing:
 
     def handlers(self) -> dict:
         return {"transfer": self.transfer, "ingest": self.ingest, "identify": self.identify,
-                "reidentify": self.reidentify,
+                "reidentify": self.reidentify, "condition": self.condition,
                 "price": self.price, "draft": self.draft, "backup": self.backup}
 
     # ------------------------------------------------------------ transfer
@@ -189,6 +189,30 @@ class Processing:
             raise TransientError("waiting for first passes to finish")
         return self.identify(card_id, mode="thorough", second_pass=True)
 
+    def condition(self, card_id: str):
+        """Condition suggestion (measurements + local vision model) for a person to confirm.
+        Never sets the condition itself."""
+        from app.services import condition as cond
+        card = self.db.get_card(card_id)
+        if not card or not card.path:
+            return {"skipped": "no image"}
+        d = dict(card.details or {})
+        if d.get("condition_reviewed"):
+            return {"skipped": "condition already reviewed by a person"}
+        if not hasattr(self, "_cond_model"):
+            self._cond_model = cond.condition_model()
+        try:
+            res = cond.assess(card.path, card.back_path, d.get("scan_dpi"), self._cond_model)
+        except Exception as e:
+            raise TransientError(f"condition assessment failed: {type(e).__name__}")
+        res["at"] = __import__("time").time()
+        card = self.db.get_card(card_id)          # re-read: a person may have acted meanwhile
+        d = dict(card.details or {})
+        d["condition_assessment"] = res
+        card.details = d
+        self.db.update_card(card)
+        return {"suggested": res.get("suggested"), "confidence": res.get("confidence")}
+
     def _maybe_complete(self, session_id: Optional[str], card_id: Optional[str] = None) -> None:
         if self.notifier and session_id:
             try:
@@ -249,6 +273,16 @@ class Processing:
                 made = self._derivatives(src, card_id, side, dpi)
                 crop_notes[side] = made.pop("_info", None)
                 der.update(made)
+        # inspection regions as fractions of the card: OCR boxes are in original-image fractions
+        # (converted with the card's position in the scan); the stamp box is already card-relative
+        reg = (r.signals or {}).get("regions") or {}
+        cb = ((crop_notes.get("front") or {}).get("card_box_in_original")) or [0, 0, 1, 1]
+        tocard = lambda b: [round((b[0] - cb[0]) / (cb[2] - cb[0]), 4), round((b[1] - cb[1]) / (cb[3] - cb[1]), 4),
+                            round((b[2] - cb[0]) / (cb[2] - cb[0]), 4), round((b[3] - cb[1]) / (cb[3] - cb[1]), 4)]
+        regions = {k: tocard(v) for k, v in reg.items() if k in ("number", "set_code") and v}
+        if reg.get("stamp"):
+            regions["stamp"] = reg["stamp"]
+        d["regions"] = regions
         rec_crop = Path(getattr(self.pipeline, "dir", "") or "") / card_id / "rec_card.jpg"
         if rec_crop.exists():
             der["recognition_front"] = str(rec_crop)
@@ -294,6 +328,8 @@ class Processing:
         product = self.catalog.get(card.catalog_entry.product_id) if (self.catalog and card.catalog_entry) else None
         r = routing.route(card, product, routing.RoutingRules.load(self.db), profile)
         d["route"] = r
+        if r.get("condition_required") and not d.get("condition_reviewed") and not d.get("condition_assessment"):
+            self.q.enqueue("condition", card_id, priority=-1, max_attempts=3)   # suggestion for the reviewer
         if r["route"] in routing.FINAL_LOW_ROUTES:
             # bulk or lot: kept in inventory with its photos; not listed individually, so no
             # individual condition assessment unless the owner asks for one

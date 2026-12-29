@@ -300,6 +300,7 @@ def customer_crop(img: np.ndarray, dpi=None, margin_mm: float = MARGIN_MM) -> tu
     x0, y0, x1, y1 = max(0, x - m), max(0, y - m), min(W, x + w + m), min(H, y + h + m)
     per_mm = d / 25.4
     cw, ch = x1 - x0, y1 - y0
+    info["card_box_in_original"] = [round(x / W, 4), round(y / H, 4), round((x + w) / W, 4), round((y + h) / H, 4)]
     info.update(cropped=True, card_px=[int(w), int(h)],
                 card_box=[round((x - x0) / cw, 4), round((y - y0) / ch, 4),
                           round((x + w - x0) / cw, 4), round((y + h - y0) / ch, 4)],

@@ -42,6 +42,7 @@ class PrintedCode:
     number: Optional[str]      # as printed, leading zeros kept: "009", "087"
     total: Optional[str]       # printed total if any: "128"
     joined: bool = False       # read without a space between set and language code ("30CEN")
+    box: Optional[list] = None  # OCR line box [x0, y0, x1, y1] as fractions of the image
 
     @property
     def language(self) -> Optional[str]:
@@ -52,6 +53,13 @@ class PrintedCode:
         return f"{self.code} {self.lang}{n}" + (" (read as one word)" if self.joined else "")
 
 
+def _box(l) -> Optional[list]:
+    try:
+        return [round(l.x, 4), round(l.y, 4), round(l.x + l.w, 4), round(l.y + l.h, 4)]
+    except (AttributeError, TypeError):
+        return None
+
+
 def parse_printed_code(lines) -> Optional[PrintedCode]:
     """lines: OcrLine-like (text, x, y, h). The code is in the bottom part of the card; the
     number may be on the same OCR line or a separate line at the same height to its right."""
@@ -60,7 +68,7 @@ def parse_printed_code(lines) -> Optional[PrintedCode]:
         m = SETCODE_RE.search(l.text)
         if not m:
             continue
-        pc = PrintedCode(m.group(1), m.group(2), m.group(3), m.group(4))
+        pc = PrintedCode(m.group(1), m.group(2), m.group(3), m.group(4), box=_box(l))
         if pc.number is None:
             tol = max(0.02, 1.5 * getattr(l, "h", 0.0))
             near = sorted((o for o in lines if o is not l and abs(o.y - l.y) <= tol and o.x >= l.x),
@@ -74,7 +82,7 @@ def parse_printed_code(lines) -> Optional[PrintedCode]:
     for l in bottom:
         m = JOINED_RE.search(l.text)
         if m and any(c.isalpha() for c in m.group(1)):
-            return PrintedCode(m.group(1), m.group(2), m.group(3), m.group(4), joined=True)
+            return PrintedCode(m.group(1), m.group(2), m.group(3), m.group(4), joined=True, box=_box(l))
     return None
 
 

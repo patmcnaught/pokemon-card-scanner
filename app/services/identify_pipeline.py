@@ -70,6 +70,7 @@ class Reading:
     seconds: float = 0.0
     alt_numbers: list = field(default_factory=list)
     printed: Optional["PrintedCode"] = None   # printed set code + language (+ number), e.g. "MEE EN 009"
+    number_box: Optional[list] = None         # OCR line box of the collector number (image fractions)
 
 
 @dataclass
@@ -137,6 +138,10 @@ def reading_from_ocr(lines) -> Reading:
         m = NUM_RE.search(l.text.upper().replace("O/", "0/"))
         if m:
             r.number = f"{m.group(1)}/{m.group(2)}"
+            try:
+                r.number_box = [round(l.x, 4), round(l.y, 4), round(l.x + l.w, 4), round(l.y + l.h, 4)]
+            except (AttributeError, TypeError):
+                pass
             break
     if not r.number:
         for l in lines:

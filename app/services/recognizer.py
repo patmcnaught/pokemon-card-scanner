@@ -472,7 +472,11 @@ class Recognizer:
             else:
                 res = first
                 res.evidence.append("thorough second pass: no additional evidence accepted")
-        res.signals = {**(res.signals or {}), "mode": requested}
+        first = readings[0] if readings else None
+        regions = {"number": getattr(first, "number_box", None),
+                   "set_code": getattr(getattr(first, "printed", None), "box", None),
+                   "stamp": getattr(getattr(res, "stamp", None), "box", None)}
+        res.signals = {**(res.signals or {}), "mode": requested, "regions": {k: v for k, v in regions.items() if v}}
         self.stats["cards"] += 1
         res.readers = [r.source for r in readings] + (["visual"] if self.stats["visual_calls"] else [])
         res.seconds = round(time.monotonic() - t0, 3)

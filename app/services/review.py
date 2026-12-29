@@ -503,6 +503,8 @@ class ReviewService:
                 "identity_confirmed": bool(d.get("identity_confirmed")), "prediction_original": d.get("prediction_original"),
                 "invalidations": d.get("invalidations", [])[-5:], "history": hist,
                 "photos": [{"n": i, "kind": ph.get("kind")} for i, ph in enumerate(d.get("supplemental_photos") or [])],
+                "condition_assessment": d.get("condition_assessment"), "route": d.get("route"),
+                "regions": d.get("regions") or {}, "condition_requested": bool(d.get("condition_requested")),
                 "approved": card.approved, "price_cents": card.price_cents, "ebay_status": card.ebay_status}
 
     # ---------------------------------------------------------- writes

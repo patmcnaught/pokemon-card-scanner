@@ -140,6 +140,23 @@ def reprocess(req: ReprocessReq):
         raise HTTPException(503, str(e))
 
 
+@router.post("/cards/{card_id}/condition/assess")
+def assess_condition(card_id: str):
+    """Ask for a condition suggestion (also for bulk or lot cards, which do not need one)."""
+    db = get_database()
+    c = db.get_card(card_id)
+    if not c:
+        raise HTTPException(404, "card not found")
+    d = dict(c.details or {})
+    d["condition_requested"] = True
+    d.pop("condition_assessment", None)
+    c.details = d
+    db.update_card(c)
+    if _queue is None:
+        raise HTTPException(503, "job queue not running")
+    return {"queued": bool(_queue.enqueue("condition", card_id, priority=1, force=True))}
+
+
 # ------------------------------------------------------------------ drafts and approval
 
 

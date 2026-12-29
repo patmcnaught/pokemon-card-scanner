@@ -118,6 +118,7 @@ async def start_processing(local_vision):
         "transfer": 1, "ingest": 1, "backup": 1, "price": 2, "draft": 2,
         "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "3")),   # overlaps OCR/visual (CPU) with model calls (GPU)
         "reidentify": 1,                                           # thorough second passes, one at a time
+        "condition": 1,                                            # condition suggestions (local vision model)
     })
     runner.start()
 

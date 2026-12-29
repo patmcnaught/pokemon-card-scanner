@@ -63,6 +63,7 @@ class StampResult:
     template: Optional[str]
     present: bool
     absent: bool
+    box: Optional[list] = None      # where the logo was found: [x0, y0, x1, y1] as fractions of the card
 
     def describe(self) -> str:
         state = "present" if self.present else "not found" if self.absent else "unclear"
@@ -107,7 +108,7 @@ class StampDetector:
         f = work / dpi
         g = cv2.cvtColor(cv2.resize(card, None, fx=f, fy=f, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
         E = _edges(g)
-        best, name = -1.0, None
+        best, name, loc = -1.0, None, None
         k = work / WORK_DPI
         # cards are fed in the scan's orientation (upright or upside down); sideways layouts
         # (BREAK, LEGEND) are only searched when nothing was found upright
@@ -128,9 +129,20 @@ class StampDetector:
                 v = float(r.max())
                 if v > best:
                     best, name = v, tname
+                    _, _, _, (px, py) = cv2.minMaxLoc(r)
+                    hh, ww = EE.shape[:2]
+                    fb = [px / ww, py / hh, (px + tt.shape[1]) / ww, (py + tt.shape[0]) / hh]
+                    if rot == cv2.ROTATE_180:
+                        fb = [1 - fb[2], 1 - fb[3], 1 - fb[0], 1 - fb[1]]
+                    elif rot == cv2.ROTATE_90_CLOCKWISE:        # rotated x = H - y, rotated y = x
+                        fb = [fb[1], 1 - fb[2], fb[3], 1 - fb[0]]
+                    elif rot == cv2.ROTATE_90_COUNTERCLOCKWISE:
+                        fb = [1 - fb[3], fb[0], 1 - fb[1], fb[2]]
+                    loc = [round(max(0.0, min(1.0, x)), 4) for x in fb]
         if name is None:      # searched, but no edges anywhere matched (e.g. a plain card): not found
             return StampResult(0.0, None, False, True)
-        return StampResult(round(best, 3), name, best >= STAMP_PRESENT, best <= STAMP_ABSENT)
+        return StampResult(round(best, 3), name, best >= STAMP_PRESENT, best <= STAMP_ABSENT,
+                           loc if best >= STAMP_PRESENT else None)
 
 
 _default: Optional[StampDetector] = None
