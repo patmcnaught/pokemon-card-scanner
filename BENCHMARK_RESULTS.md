@@ -1,6 +1,136 @@
 # Benchmark Results
 
-<!-- M4 -->
+# Milestone 4
+
+All numbers are simulated scans of catalog reference images (pokemontcg.io queries, TCGplayer references), not physical scans. Result files in `data/benchmark2/results/` are never overwritten; provenance (commit at start of run, collection profile, mode, thresholds) is stored in each summary.
+
+## Definitions (one implementation: `app/services/id_metrics.py`)
+
+| Level | Meaning |
+|---|---|
+| Base identity | Right card name and number, any product (a reprint counts) |
+| Exact product | Matched, and neither "printing" nor "product" left to confirm |
+| Family | Matched to an edition/finish family; the exact printing is still open. Never counted as fully resolved |
+| Printing known | Exact product, a printing set, and no finish question left |
+| Edition known | Exact product with no edition question left |
+| Printing-only confirmation | Exact product right; only the finish needs one click |
+| Condition review | Always needed before listing (not part of identification) |
+| Draft eligible | Printing known and condition reviewed |
+| Approval eligible | Draft eligible, draft ready and priced |
+| Wrong | Accepted automatically and not the true product or its family |
+
+`scripts/benchmark_v2.py recompute` rewrites every older result's summary with these definitions into `results/recomputed/` (the originals are untouched).
+
+## Reporting correction (test3)
+
+The milestone 3 hand table said 277 test3 cards had a known printing with escalation (269 without). The shared implementation gives **264** (256 without). The 13 extra cards were correct matches with nothing left to confirm whose product has no printing listed, or several unpriced printings. A card without a printing is not ready to list, so they are now asked a finish question (`needs=["finish"]`), and the table above is annotated in place.
+
+## New held-out sets
+
+| Set | Cards | Built with | Notes |
+|---|---|---|---|
+| test4 | 139 (130 Japanese, 9 English) | `--fresh-holdout`, test bucket only | The test bucket had run out of English names never used anywhere |
+| test5 | 795 (701 English, 94 Japanese) | `--fresh-holdout --any-bucket`, seed 2028 | Base names never used in any earlier split, any bucket |
+
+`scripts/check_benchmark_isolation.py`: test4 and test5 share no base names with each other or any earlier split (the only overlaps are the known dev/calib/test ones from milestone 3).
+
+## test5 (795 cards)
+
+| Run | Code | Correct | Wrong | Review | Top 3 | Escalations | Mean / median / P95 s |
+|---|---|---|---|---|---|---|---|
+| Fast | before the $50 rule | 621 (78.1%) | 1 | 173 | 85.7% | 0 | 0.90 / 0.30 / 3.2 |
+| Balanced, profile on | before the $50 rule | 653 (82.1%) | 2 | 140 | 85.7% | 135 | 4.25 / 0.24 / 20.7 |
+| Balanced, profile off | with the $50 rule | 636 (80.0%) | 1 | 158 | 85.5% | 154 | 4.48 / 0.33 / 20.4 |
+| Thorough, profile on | with the $50 rule | 658 (82.8%) | 1 | 136 | 85.9% | 135 | 7.71 / 0.35 / 35.4 |
+
+The fast and balanced runs started before commit b1a8c2d (the $50 name-only rule) was in the running process; their rows carry no price signal. Replaying the rule (pure gate, prices injected from the catalog; an estimate, not a rerun):
+
+| Run | Correct | Wrong |
+|---|---|---|
+| Fast + rule (replay) | 610 (76.7%) | 0 |
+| Balanced + rule (replay) | 637 (80.1%) | 1 |
+
+Base identity correct: 682 in fast and balanced, 693 thorough (85.8% to 87.2%). Exact printing known: fast 277, balanced 292, profile off 280, thorough 291.
+
+### Wrong matches
+
+1. **basep-24, "______'s Pikachu" WoTC promo ($496)**, accepted as the Pikachu World Collection promo ($310) in fast and balanced: name-only pool, visual and qwen4 agree. Fixed by the high-value name-only rule (`REC_NAME_ONLY_MAX_USD`, default 50): a product worth $50 or more is not accepted when the collector number was not read. The thorough and profile-off runs, which ran with the rule, sent it to review.
+2. **me55c-19, Dark Tyranitar, ME: 30th Celebration Classic Collection**, accepted as EX Team Rocket Returns 19/109 in balanced, profile off and thorough: the anniversary reprint reuses the original artwork and the collector number, and two models plus both visual engines agreed. Fixed in commit e739cfb: when a Classic Collection product is among the candidates, model and visual agreement cannot accept; a person checks the stamp.
+
+Both rules were added after seeing test5, so test5 is no longer a clean held-out set for them. Replay cost on all recorded runs:
+
+| Rule | calib 409 | test2 1,401 | test3 699 | test4 139 | test5 balanced |
+|---|---|---|---|---|---|
+| $50 name-only | -9 correct | -18 correct | -3 correct | 0 | -16 correct, -1 wrong |
+| Classic Collection reprint | -2 correct | -4 correct, -1 wrong | -1 correct | 0 | -1 correct, -1 wrong |
+
+The next gate change needs a new held-out set (test6), built the same way as test5.
+
+### Collection profile (World Championship exclusion), same 795 cards
+
+No test5 or test4 card's true product is a World Championship Deck (`truth_excluded_by_profile` = 0), so the eligible population is the whole set and the comparison is like for like. 69 test5 cards had at least one World Championship product removed from their candidates.
+
+With the $50 rule applied to both runs (replayed for profile on, live for profile off):
+
+| Cards | Profile on | Profile off |
+|---|---|---|
+| 69 with an exclusion | 34 correct, 34 review, 1 wrong | 33 correct, 35 review, 1 wrong |
+| 726 others | 603 correct, 123 review | 603 correct, 123 review |
+
+The profile adds 1 correct match and no errors on test5 (the wrong match on those cards is the Dark Tyranitar reprint, present either way). The raw difference between the two balanced runs (653 vs 636) is mostly the $50 rule, which affects many of the same vintage cards. test4: 1 card affected; balanced 110 with the profile, 107 without (the 2 other flips are reader nondeterminism, below).
+
+Without the profile, World Championship Deck reprints share the number and artwork of the regular card, so they stay in the pool as candidates that cannot be told apart and send the card to review rather than to a wrong match (12 profile-off cards name one in their review reason; 10 of them are in review with the profile on as well, mostly because of the $50 rule). So on test5 the profile saves a few reviews and changes no errors. The rule that an exclusion must never establish a candidate on its own (`_supports` check) was exercised on these runs without any new error.
+
+### Processing modes
+
+| Mode | test5 correct | test5 wrong | Mean s | P95 s | Notes |
+|---|---|---|---|---|---|
+| Fast | 610 (replay with rule) | 0 | 0.90 | 3.2 | qwen4 only, no escalation |
+| Balanced | 637 (replay with rule) | 1 | 4.25 | 20.7 | escalation to qwen3-vl:32b on 135 cards (17%) |
+| Thorough | 658 | 1 | 7.71 | 35.4 | balanced plus a second pass on 157 unresolved cards |
+
+Thorough's second pass (number regions at 3x with five preprocessing variants, the title band, twice the visual candidates) was accepted on **21 cards, all correct**, 17 of them cards balanced left in review. Most were vintage English cards whose number was not read the first time (Gym, Neo, Base Set 2). The other differences between balanced and thorough are the $50 rule (12 cards moved to review) and one stamped-variant card that went to review.
+
+On test4 the second pass ran 32 times and resolved none. That run (commit 08eaead) predates commit 2ac7b39, which keeps Japanese candidates in the second pass; test4 is 94% Japanese, so the second pass could not produce a usable Japanese candidate. It has not been rerun (test4 is spent).
+
+Recommendation: keep Balanced as the default. Thorough adds about 2.6% coverage on vintage-heavy batches at about 1.8x the mean time; it is best used as the targeted second pass from the review screen (it never rescans or duplicates inventory), or as the mode for a vintage batch.
+
+### test4 (139 cards, 94% Japanese)
+
+| Run | Correct | Wrong | Review | Top 3 | Mean / P95 s |
+|---|---|---|---|---|---|
+| Fast | 106 (76.3%) | 0 | 33 | 39.6% | 1.56 / 3.1 |
+| Balanced, profile on | 110 (79.1%) | 0 | 29 | 41.0% | 1.31 / 1.7 |
+| Balanced, profile off | 107 (77.0%) | 0 | 32 | 40.3% | 1.28 / 1.8 |
+| Thorough (old second pass) | 107 (77.0%) | 0 | 32 | 39.6% | 1.63 / 3.0 |
+
+Top 3 recall is low because many Japanese reviews have no candidate at all (the number region is read, but the Japanese name is not machine-readable and the set code is often missing).
+
+### Nondeterminism
+
+Identical code and inputs can flip a few cards between runs because the qwen4 reader is sampled. On test4, runs with the same gate differ by up to 3 of 139 cards; on test5, 6 cards outside the excluded group changed outcome between the two balanced runs. Differences of this size between single runs are not evidence for or against a change; replay of recorded signals (pure gate) is used wherever possible.
+
+### Review questions per 1,000 cards (test5)
+
+From `scripts/review_buckets.py` (identification only; condition review is always needed):
+
+| Question | Fast | Balanced | Thorough |
+|---|---|---|---|
+| None | 350 | 369 | 366 |
+| Finish, needs a decision | 234 | 248 | 251 |
+| Finish, deferred (low value) | 186 | 195 | 199 |
+| Edition | 13 | 13 | 13 |
+| Choose among candidates | 169 | 131 | 132 |
+| Catalog search | 49 | 45 | 39 |
+
+Resolved automatically or with one confirmation: fast 95.1%, balanced 95.5%, thorough 96.1%. Review causes (balanced, share of all cards): stamped or promo variant among candidates 7.4%, number and name not read 4.5%, same-number reprints 2.3%, Japanese without visual confirmation 1.3%, name-only pools 1.0%, other 1.1%.
+
+### Experiments rejected
+
+- Guarding every stamped variant against model and visual agreement: removes the Dark Tyranitar error but costs 20 to 44 correct matches per test5 run and 27 on calib. Replaced by the narrow Classic Collection rule.
+- Adding "Classic Collection" to the stamped list alone: does not stop the error (the agreement rules do not check stamps).
+- The test4 thorough second pass as first built (replaced the first-pass candidates, dropped Japanese candidates): 0 of 32 resolved. Fixed in 2ac7b39 before the test5 runs.
+
 
 # Milestone 3
 
