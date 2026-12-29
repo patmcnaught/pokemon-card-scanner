@@ -1,5 +1,37 @@
 # Validation Handoff
 
+# Milestone 3 (2026-12-28): identification accuracy
+
+1. **Branch:** `dev/sol-phase0-1` (not merged).
+2. **Commits:** from `dbe9a4c` (failure analysis) to the commit adding this section; key: `18ae8f0` identification levels / no low-value shortcuts, `cc052cb` replayable gates, `9175dab` corrections, `ed506cf` escalation, `25e9e18` World Championship back rule, plus defect fixes after each held-out set.
+3. **Phase:** milestone 3 (identification accuracy), on Sol only; no Windows, scanner or physical cards involved.
+4. **Summary:** multi-stage recognizer (region OCR, catalog candidates, Apple feature print + SIFT visual matching, constrained local-model choice with qwen3-vl:32b escalation, calibrated replayable gates); three decision levels; manual correction system with a confirmed-reference library; independent 1,253 + 1,401 + 699 card benchmarks with grouped, verified-disjoint splits.
+5. **Files:** new `app/services/{recognizer,visual_match,corrections}.py`, `scripts/{build_benchmark,scan_sim,benchmark_v2,benchmark_table,analyze_failures,visual_engine_eval,llm_choice_compare,check_benchmark_isolation}.py`, `tests/test_{recognizer,corrections}.py`, IDENTIFICATION_ACCURACY.md, BENCHMARK_RESULTS.md; changed `identify_pipeline.py`, `catalog_index.py` (HP, name normalization), `local_vision.py` (constrained choice, per-model caps), `processing.py`, `publish_guard.py`, `listing_draft.py`, routers, `main.py`.
+6. **Decisions:** DECISIONS.md entries marked (M3).
+7. **New dependencies:** none in Python. New local models pulled (disk): qwen3-vl:32b 20 GB (used), qwen3-vl:30b 19 GB and gemma3:27b 17 GB (evaluated, not used; can be removed with `ollama rm`).
+8. **Database:** new tables `corrections`, `confirmed_references` (additive). Catalog index rebuilt with HP and a corrected name normalization (`python -m app.services.catalog_index build`).
+9. **Tests executed:** `pytest` (163 passed); benchmarks on dev 453, calibration 409, test 391, test2 1,401, test3 699 cards (simulated scans and clean images).
+10. **Results:** held-out test2 77.8% correct, 0.21% wrong (precision 99.73%); test3 77.8% correct with escalation (English 85.8%), 0.14% wrong (precision 99.82%), 2.3 s mean per card (0.75 s without escalation). Full tables in BENCHMARK_RESULTS.md.
+11. **Known limitations:** below the 90% coverage and 10% review targets; no physical scans; Japanese same-source; pattern-variant cards under-represented; sub-0.5% error not statistically proven; World Championship back assumption unverified; original dev/calib/test splits overlap by 4 to 7 base names (test2/test3 clean).
+12. **Unresolved:** stamp-level discrimination (largest remaining review bucket); basic energy; end-to-end throughput with concurrent jobs not measured.
+13. **Security:** no cloud inference; benchmark images and results stay in gitignored `data/` (image licences unclear: TCGCSV calls card images a grey area; pokemontcg.io states no terms).
+14. **Data integrity:** corrections keep the original prediction; confirmed references only support their own product; publishing still blocked until product, printing/finish and condition are confirmed.
+15. **External integrations to test:** none new; eBay untouched; no listings created or modified.
+16. **Validation instructions:**
+```bash
+git checkout dev/sol-phase0-1
+.venv/bin/python -m pytest -q                                    # 163 passed
+python -m app.services.catalog_index build                         # after app.catalog refresh
+python scripts/build_benchmark.py                                  # local only; refuses to overwrite existing sets
+python scripts/check_benchmark_isolation.py
+python scripts/benchmark_v2.py run --configs r-vis-llm-esc --split test3 --variant sim
+python scripts/benchmark_v2.py calibrate --run data/benchmark2/results/<calibration run>.json
+```
+Review focus: (a) `Recognizer.gate`: find a signal combination that accepts a wrong product without two independent agreeing signals; (b) `candidates()`: any path where the true product is silently excluded (the Garchomp case showed how a missing catalog total made a promo look unique); (c) whether any threshold or rule was tuned on held-out data rather than the calibration split (DECISIONS.md "Held-out sets are used once"); (d) `corrections.py`: a correction must never change another product's references.
+17. **Next steps:** physical scan benchmark and recalibration; stamp detectors for the frequent tie competitors; back-image evidence; basic energy as a bulk category; optional full-catalog image index (needs approval).
+
+---
+
 Two milestones on one branch; the newest is first. Windows/physical steps for Codex are in WINDOWS_HANDOFF.md.
 
 ---
