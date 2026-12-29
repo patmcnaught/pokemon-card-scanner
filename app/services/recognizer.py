@@ -34,7 +34,7 @@ from typing import Optional
 import cv2
 import numpy as np
 
-from app.services.catalog_index import CatalogIndex, Product, split_number
+from app.services.catalog_index import CatalogIndex, Product, norm_number_part, split_number
 from app.services.collection_profile import CollectionProfile
 from app.services.identify_pipeline import (
     NAME_OK, NUM_RE, IdResult, Candidate, Reading, reading_from_ocr, reading_from_ocr_japanese,
@@ -130,6 +130,8 @@ class Recognizer:
         self.stats = {"ocr_passes": 0, "visual_calls": 0, "llm_calls": 0, "escalations": 0,
                       "cards": 0, "seconds_total": 0.0, "second_passes": 0, "second_pass_resolved": 0}
         self.mode = os.getenv("PROCESSING_MODE", "balanced")
+        from app.services.set_codes import SetCodes
+        self.set_codes = SetCodes(catalog)
 
     # ---------------------------------------------------------------- A
     def card_crop(self, path: Path, key: str) -> Path:
@@ -194,7 +196,9 @@ class Recognizer:
                     res.evidence.append(f"number {c[0]} read with OCR confusion correction")
                     break
         readings.append(rd)
-        if self.cfg.region_ocr and not rd.number:
+        if rd.printed:
+            res.evidence.append(f"printed set code {rd.printed.describe()}")
+        if self.cfg.region_ocr and not rd.number and not (rd.printed and rd.printed.number):
             # Collect every number reading from several crops/variants; the one that
             # yields a name-matching catalog card is used (a first hit can be noise).
             alts: list[str] = []
@@ -319,7 +323,40 @@ class Recognizer:
                                 continue
                             add(p, max(name_similarity(n, p.name), 0.86 if nn == names[0] else 0.0),
                                 f"{rd.source}: name '{n}' (catalog '{nn}') only", "name")
+        self._set_code_candidates(readings, add, by_id)
         return sorted(by_id.values(), key=lambda c: -c.name_score)
+
+    def _set_code_candidates(self, readings, add, by_id) -> None:
+        """Printed set code + language + collector number (with or without a printed total).
+        Adds the matching products of the code's catalog sets, and when such a product is
+        among the number matches, number matches from other sets lose their number status
+        (they stay visible as candidates)."""
+        for rd in readings:
+            pc = getattr(rd, "printed", None)
+            if not pc:
+                continue
+            entries = self.set_codes.lookup(pc.code, pc.language)
+            sets = [e["set"] for e in entries]
+            if not sets:
+                continue
+            if pc.number:
+                left, total = norm_number_part(pc.number), norm_number_part(pc.total) if pc.total else None
+                for p in self.catalog.by_set_number(sets, left, total):
+                    if not rd.japanese and p.language == "Japanese":
+                        continue
+                    s = max([name_similarity(n, p.name) for n in rd.names] or [0.0])
+                    add(p, s, f"{rd.source}: printed {pc.describe()} matches {p.set_name} #{p.number}; "
+                              f"name score {s:.2f}", "number")
+            in_code = [c for c in by_id.values() if "number" in getattr(c, "kinds", ()) and c.product.set_name in sets]
+            if in_code:
+                for c in by_id.values():
+                    if "number" not in getattr(c, "kinds", ()):
+                        continue
+                    if c.product.set_name in sets:
+                        c.evidence.append(f"printed set code {pc.code} {pc.lang} belongs to {c.product.set_name}")
+                    else:
+                        c.kinds = (c.kinds - {"number"}) | {"code_mismatch"}
+                        c.evidence.append(f"number matches but printed set code {pc.code} is another set")
 
     # ---------------------------------------------------------------- D
     def visual_scores(self, path: Path, cands: list[Candidate]) -> None:

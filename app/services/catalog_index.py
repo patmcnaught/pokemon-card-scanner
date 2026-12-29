@@ -179,6 +179,18 @@ class CatalogIndex:
             args.append(language)
         return [self._product(r) for r in self.con.execute(q + " LIMIT 200", args)]
 
+    def by_set_number(self, set_names: list[str], left: Optional[str], total: Optional[str] = None) -> list[Product]:
+        """Products of the given catalog sets with this collector number (leading zeros
+        normalised: "009" -> "9"); with a printed total, the total must match too."""
+        if not set_names or not left:
+            return []
+        q = f"SELECT * FROM products WHERE set_name IN ({','.join('?' * len(set_names))}) AND number_left=?"
+        args = list(set_names) + [left]
+        if total:
+            q += " AND (number_total=? OR number_total IS NULL)"
+            args.append(total)
+        return [self._product(r) for r in self.con.execute(q + " LIMIT 50", args)]
+
     def close_names(self, name: str, cutoff: float = 0.86, n: int = 4) -> list[str]:
         """Catalog names (normalized) close to an OCR reading (difflib ratio)."""
         import difflib

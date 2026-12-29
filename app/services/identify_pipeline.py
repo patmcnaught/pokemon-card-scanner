@@ -69,6 +69,7 @@ class Reading:
     japanese: bool = False
     seconds: float = 0.0
     alt_numbers: list = field(default_factory=list)
+    printed: Optional["PrintedCode"] = None   # printed set code + language (+ number), e.g. "MEE EN 009"
 
 
 @dataclass
@@ -111,7 +112,12 @@ class IdResult:
 # ------------------------------------------------------------------ readings
 
 
+BASIC_ENERGY_LINE = re.compile(r"(?i)^basic\s+\S{1,12}\s+energy$")
+
+
 def clean_name(line: str) -> str:
+    if BASIC_ENERGY_LINE.match(line.strip()):   # "Basic Grass Energy" is the card name, not a stage
+        return line.strip()
     s = STAGE_WORDS.sub("", line.strip().translate(CONFUSABLES))
     s = re.sub(r"(?i)\s*lv\.?\s*\d+$", "", s)
     s = re.sub(r"\s+\d{2,3}\s*h[pi]\.?\s*$", "", s, flags=re.IGNORECASE)   # vintage "Name 80 HP"
@@ -123,7 +129,9 @@ def clean_name(line: str) -> str:
 def reading_from_ocr(lines) -> Reading:
     r = Reading("ocr")
     from app.services.ocr import has_japanese
+    from app.services.set_codes import parse_printed_code
     r.japanese = has_japanese(lines)
+    r.printed = parse_printed_code(lines)
     bottom = sorted([l for l in lines if l.y > 0.78], key=lambda l: -l.y)
     for l in bottom + [l for l in lines if l.y <= 0.78]:
         m = NUM_RE.search(l.text.upper().replace("O/", "0/"))
@@ -159,12 +167,52 @@ def reading_from_ocr_japanese(lines) -> Reading:
     return r
 
 
+# A symbol OCR could not read (gender sign, energy type icon) usually comes out as "+", "*",
+# "#", "@" or similar. It is never translated globally: it may stand only for the gender
+# letter or energy type that the candidate's own name has at that place, so "Nidoran +"
+# matches Nidoran F and Nidoran M equally and the collector number decides between them.
+SYMBOL_TOKEN = re.compile(r"(?<![A-Za-z0-9])[+*#&@•·°?☆★✦◆●○]{1,2}(?![A-Za-z0-9])")
+GENDER_END = re.compile(r"^(?P<base>.*?[a-z])\s*(?:\((?P<g1>[FMfm])\)|(?P<g2>[FMfm])|(?P<g3>[♀♂]))\s*$")
+ENERGY_TYPE = re.compile(r"(?i)\b(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon|colorless)\b")
+SYMBOL_MATCH_SCORE = 0.92     # above NAME_OK, below an exact read
+
+
+def _display_name(product_name: str) -> str:
+    base = product_name.split(" - ")[0]
+    return re.sub(r"\((?![FMfm]\))[^)]*\)", "", base).strip()
+
+
+def symbol_name_match(read: str, product_name: str) -> Optional[float]:
+    if not SYMBOL_TOKEN.search(read):
+        return None
+    base = _display_name(product_name)
+    fills = []
+    g = GENDER_END.match(base)
+    if g:
+        fills.append((g["g1"] or g["g2"] or {"♀": "F", "♂": "M"}[g["g3"]]).upper())
+    e = ENERGY_TYPE.search(base)
+    if e:
+        fills.append(e.group(1))
+    target = norm_name(re.sub(r"\(([FMfm])\)", r"\1", base))
+    for fill in fills:
+        if norm_name(SYMBOL_TOKEN.sub(f" {fill} ", read, count=1)) == target:
+            return SYMBOL_MATCH_SCORE
+    return None
+
+
 def name_similarity(read: str, product_name: str) -> float:
+    read = read.replace("♀", " F").replace("♂", " M")     # the real symbols, when OCR does read them
+    sym = symbol_name_match(read, product_name)
+    if sym:
+        return sym
     a, b = norm_name(read), norm_name(product_name)
     if not a or not b or len(a) < 3 or not re.search(r"[a-z]", a) or a in GENERIC_NAMES:
         return 0.0
     if a == b:
         return 1.0
+    if len(a) == len(b) and a[:-1] == b[:-1] and {a[-1], b[-1]} == {"f", "m"} and \
+            GENDER_END.match(_display_name(product_name)):
+        return 0.3      # Nidoran F vs Nidoran M: one letter apart, different cards
     short, long_ = sorted((a, b), key=len)
     # containment only for a known mechanic suffix the OCR dropped ("Charizard" vs "Charizard GX");
     # never other letters ("Unown" is not "Unown W") and never prefixes ("Raichu" is not "Dark Raichu").
