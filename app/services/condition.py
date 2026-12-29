@@ -35,7 +35,7 @@ from typing import Optional
 import cv2
 import numpy as np
 
-VERSION = "condition-v1 (provisional, uncalibrated)"
+VERSION = "condition-v2 (provisional, uncalibrated)"
 CORNER_RADIUS_MM = 3.2           # standard trading card corner radius (about 1/8 inch)
 CORNER_BOX_MM = 6.0              # magnified corner region
 EDGE_BAND_MM = 0.8               # whitening band inside the card edge
@@ -69,12 +69,25 @@ def _streak_columns(view: np.ndarray, card_rect) -> list[int]:
     return sorted(cols)
 
 
+def _bg_distance(view: np.ndarray) -> np.ndarray:
+    """Per pixel: largest channel difference from the scanner background colour."""
+    from app.services.card_visual import _ring
+    bg = np.median(_ring(view), axis=0).astype(np.int32)
+    return np.abs(view.astype(np.int32) - bg).max(axis=2)
+
+
+# Minimum colour difference between the card just inside a corner or edge and the scanner
+# background for the silhouette there to be measurable. Dark full-art borders on the black
+# background fall below it (M7: Mew ex and Mega Gardevoir ex corners read as 100% "missing").
+CARD_MM = (63.0, 88.0)
+EDGE_CONTRAST_MIN = 35       # the blue back measures 46 to 57 against the black background
+
+
 def _card_mask(view: np.ndarray) -> np.ndarray:
     """Card silhouette: everything except the background-coloured area connected to the image
     border (dark artwork inside the card is enclosed by the card and stays card)."""
     from app.services.card_visual import _ring
-    bg = np.median(_ring(view), axis=0).astype(np.int32)
-    d = np.abs(view.astype(np.int32) - bg).max(axis=2)
+    d = _bg_distance(view)
     bglike = (d <= 40).astype(np.uint8)
     n, lab = cv2.connectedComponents(bglike, connectivity=4)
     border_labels = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
@@ -89,11 +102,16 @@ def _card_mask(view: np.ndarray) -> np.ndarray:
 
 
 def _light_border(px: np.ndarray) -> bool:
-    """White, silver or grey borders hide edge whitening (bright, colourless either way)."""
+    """Colourless borders (white, silver, grey at ANY brightness) hide edge whitening: wear is
+    white on white, and silver foil has bright colourless highlights that read as wear. Only
+    coloured borders (the blue back, gold, yellow) and near-black ones are assessable.
+    Milestone 7: a dark silver bottom border (median V below the old 140 cut-off) was judged
+    assessable and its foil highlights gave Basic Grass Energy a false Lightly Played."""
     if px.size == 0:
         return True
     hsv = cv2.cvtColor(px, cv2.COLOR_BGR2HSV)
-    return float(np.median(hsv[..., 2])) > 140 and float(np.median(hsv[..., 1])) < 70
+    v, sat = float(np.median(hsv[..., 2])), float(np.median(hsv[..., 1]))
+    return sat < 70 and v > 60
 
 
 def _ideal_corner(size: int, radius: int, corner: str) -> np.ndarray:
@@ -121,10 +139,20 @@ def measure_side(view: np.ndarray, dpi: float, side_name: str = "back") -> dict:
     ppm = dpi / 25.4
     H, W = view.shape[:2]
     mask = _card_mask(view)
+    dist = _bg_distance(view)
     ys, xs = np.where(mask > 0)
     if len(xs) < 1000:
         return {"measurable": False, "why": "card outline not found"}
     x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    # outline sanity: a card is 63 x 88 mm and fills its bounding box (rounded corners only). A
+    # dark border close to the background colour lets the background leak into the card (M7:
+    # Mega Gardevoir ex lost its top third and read as "heavily played").
+    bw, bh = (x1 - x0) / ppm, (y1 - y0) / ppm
+    short, long_ = sorted((bw, bh))
+    fill = float(mask[y0:y1, x0:x1].mean())
+    if abs(short - CARD_MM[0]) > 2.5 or abs(long_ - CARD_MM[1]) > 2.5 or fill < 0.97:      # a card fed about 0.5 degrees askew fills about 98% of its box
+        return {"measurable": False, "why": f"card outline unreliable ({bw:.1f} x {bh:.1f} mm, {fill:.1%} filled): "
+                                            "border colour too close to the scanner background"}
     margin_px = min(x0, y0, W - x1, H - y1)
     if margin_px < _mm(ppm, 1.0):
         return {"measurable": False, "why": "card edge touches the image border (edge not fully visible)"}
@@ -147,8 +175,17 @@ def measure_side(view: np.ndarray, dpi: float, side_name: str = "back") -> dict:
         px = view[cy:cy + box, cx:cx + box]
         white = float((_white(px) & rim).sum()) / max(1, int(rim.sum()))
         light = _light_border(px[(actual == 1) & (inner == 1)].reshape(-1, 1, 3) if ((actual == 1) & (inner == 1)).any() else px)
+        interior = cv2.erode(ideal.astype(np.uint8), np.ones((2 * band, 2 * band), np.uint8)) == 1
+        dbox = dist[cy:cy + box, cx:cx + box][:interior.shape[0], :interior.shape[1]]
+        contrast = float(np.median(dbox[interior])) if interior.any() else 0.0
+        if contrast < EDGE_CONTRAST_MIN:
+            corners[name] = {"missing": None, "whitening": None, "wear": None, "measurable": False,
+                             "contrast": round(contrast), "box": rel(cx, cy, cx + box, cy + box),
+                             "why": "card colour too close to the scanner background at this corner"}
+            continue
         corners[name] = {"missing": round(missing, 3), "whitening": None if light else round(white, 3),
-                         "wear": round(missing + (0 if light else 0.5 * white), 3), "box": rel(cx, cy, cx + box, cy + box)}
+                         "wear": round(missing + (0 if light else 0.5 * white), 3), "measurable": True,
+                         "contrast": round(contrast), "box": rel(cx, cy, cx + box, cy + box)}
     # edges: whitening in a band that follows the real silhouette, and nicks measured against a
     # line fitted to the edge (a card fed slightly askew is not "nicked")
     rim_all = (mask == 1) & (cv2.erode(mask, np.ones((band, band), np.uint8)) == 0) & keep[None, :]
@@ -186,8 +223,11 @@ def measure_side(view: np.ndarray, dpi: float, side_name: str = "back") -> dict:
             nick = float(((pos - fit) > max(2.0, 0.5 * band)).mean())
         hsv_b = cv2.cvtColor(border, cv2.COLOR_BGR2HSV) if border.size else None
         uniform = hsv_b is not None and float(np.std(hsv_b[..., 2])) < 45
-        edges[side] = {"whitening": round(white, 3), "assessable": border_white < 0.5 and uniform,
-                       "border_white_share": round(border_white, 2), "nicks": round(nick, 3),
+        ec = float(np.median(dist[inner[side]])) if border.size else 0.0
+        visible = ec >= EDGE_CONTRAST_MIN
+        edges[side] = {"whitening": round(white, 3), "assessable": border_white < 0.5 and uniform and visible,
+                       "border_white_share": round(border_white, 2), "nicks": round(nick, 3) if visible else None,
+                       "contrast": round(ec), "edge_visible": visible,
                        "box": rel(sx.start, sy.start, sx.stop, sy.stop)}
     # centering: printed border width along several lines (first strong colour change inside the edge)
     g = cv2.GaussianBlur(view, (5, 5), 0).astype(np.int32)
@@ -303,10 +343,15 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
     for s in missing:
         out["reasons"].append(f"{s}: not measurable ({(measures.get(s) or {}).get('why', 'no image')})")
     worst_corner, worst_edge, assessable_edges, centering_notes = 0.0, 0.0, 0, []
+    unmeasured_corners: list[str] = []
     for side, m in measures.items():
         if not m.get("measurable"):
             continue
         for c, v in m["corners"].items():
+            if not v.get("measurable", True):
+                unmeasured_corners.append(f"{side} {c}")
+                out["regions"].append({"side": side, "kind": "corner", "name": c, "box": v["box"], "severity": "unmeasured"})
+                continue
             sev = _severity(v["wear"], CORNER_MINOR, CORNER_MODERATE, CORNER_HEAVY)
             worst_corner = max(worst_corner, v["wear"])
             out["regions"].append({"side": side, "kind": "corner", "name": c, "box": v["box"], "severity": sev})
@@ -323,12 +368,12 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
                 out["observations"].append({"side": side, "region": f"{e} edge", "kind": "edge whitening", "severity": sev,
                                             "value": v, "box": v["box"]})
                 out["regions"].append({"side": side, "kind": "edge", "name": e, "box": v["box"], "severity": sev})
-            if v["nicks"] > 0.01:
+            if (v.get("nicks") or 0) > 0.01:
                 out["observations"].append({"side": side, "region": f"{e} edge", "kind": "edge nicks", "severity": "minor",
                                             "value": v, "box": v["box"]})
         light = [e for e, v in m["edges"].items() if not v["assessable"]]
         if light:
-            out["reasons"].append(f"{side}: edge whitening not assessable on the light {', '.join(light)} border")
+            out["reasons"].append(f"{side}: edge whitening not assessable on the colourless (white, silver or grey) {', '.join(light)} border")
         for k, v in m["centering"].items():
             if k.endswith("worst_share") and v > CENTERING_LIMIT:
                 centering_notes.append(f"{side} centering {m['centering'][k.replace('_worst_share', '')]}")
@@ -336,6 +381,10 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
             out["observations"].append({"side": side, "region": "whole image", "kind": "scanner artifact",
                                         "severity": "none", "value": {"columns": m["streak_columns"][:10]},
                                         "note": "thin vertical streak(s) in the background margin: scanner, excluded"})
+    if unmeasured_corners:
+        out["reasons"].append("corners not measurable (card colour too close to the scanner background): "
+                              + ", ".join(unmeasured_corners) + "; inspect them by eye")
+    out["unmeasured_corners"] = unmeasured_corners
     for n in centering_notes:
         out["observations"].append({"side": n.split()[0], "region": "borders", "kind": "off-centre", "severity": "minor", "value": n})
     # local vision model
@@ -389,7 +438,7 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
         out["reasons"].append("possible crease or bend reported by the local model: inspect the physical card")
         det = det if GRADES.index(det) >= 1 else "LP"
     if det == "NM":
-        complete = assessable_edges >= 2 and len(measures) == 2
+        complete = assessable_edges >= 2 and len(measures) == 2 and not unmeasured_corners
         if not complete or mdl != "NM":
             out["suggested"] = None
             out["confidence"] = "none"

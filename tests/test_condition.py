@@ -109,3 +109,48 @@ def test_possible_crease_is_flagged_for_inspection(tmp_path, fake_ask):
     f, b = _pair(tmp_path)
     r = cond.assess(f, b, DPI, model=FakeModel(reply("NM", crease="possible")))
     assert r["suggested"] != "NM" and any(o["kind"] == "possible crease or bend" for o in r["observations"])
+
+
+def test_dark_silver_border_with_foil_highlights_is_not_assessable(tmp_path):
+    """Regression (Basic Grass Energy, M7): a grey or silver border darker than the old brightness
+    cut-off, with bright colourless foil highlights along the rim, gave a false Lightly Played."""
+    back = _navy_back()
+    front = _front()
+    front[:, :] = (118, 120, 122)                          # dark silver, colourless (V about 120)
+    rng = np.random.default_rng(3)
+    for _ in range(160):                                   # foil highlights hugging the edges
+        x, y = int(rng.integers(40, CARD_W - 40)), int(rng.integers(0, 6))
+        cv2.circle(front, (x, CARD_H - 1 - y), 2, (245, 245, 245), -1)
+        cv2.circle(front, (x, y), 2, (245, 245, 245), -1)
+    f, b = _pair(tmp_path, back_img=_on_black(back), front_img=_on_black(front))
+    r = cond.assess(f, b, DPI, model=None)
+    assert not any(e["assessable"] for e in r["measured"]["front"]["edges"].values())
+    assert not any(o["side"] == "front" and o["kind"] == "edge whitening" for o in r["observations"])
+    assert r["suggested"] is None
+
+
+def test_dark_border_that_merges_with_the_background_is_not_measured_as_wear(tmp_path):
+    """Regression (Mega Gardevoir ex, Arceus V, M7): a near-black border on the black scanner
+    background lost part of the outline and read as corners 100% missing (heavily played)."""
+    front = _front()
+    front[: CARD_H // 4, :] = (14, 14, 14)                  # top quarter as dark as the background
+    f, b = _pair(tmp_path, front_img=_on_black(front))
+    r = cond.assess(f, b, DPI, model=None)
+    assert r["measured"]["front"]["measurable"] is False        # refused by the crop or by the outline check
+    assert r["suggested"] is None
+    m = cond.measure_side(_on_black(front), DPI, "front")         # the outline check on its own
+    assert m["measurable"] is False and "outline unreliable" in m["why"]
+
+
+def test_low_contrast_corner_is_unmeasured_not_worn(tmp_path, fake_ask):
+    """A single dark corner (dark artwork at the card edge) is reported as not measurable,
+    never as wear, and blocks Near Mint even when the model says NM."""
+    front = _front()
+    cv2.rectangle(front, (CARD_W - 60, 0), (CARD_W - 1, 60), (30, 28, 26), -1)   # dark top-right corner
+    f, b = _pair(tmp_path, front_img=_on_black(front))
+    r = cond.assess(f, b, DPI, model=FakeModel(reply()))
+    tr = r["measured"]["front"]["corners"]["tr"]
+    assert tr["measurable"] is False and tr["wear"] is None
+    assert "front tr" in r["unmeasured_corners"]
+    assert not any(o["kind"] == "corner wear" and o["region"] == "corner tr" and o["side"] == "front" for o in r["observations"])
+    assert r["suggested"] != "NM"
