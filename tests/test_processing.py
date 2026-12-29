@@ -144,7 +144,13 @@ def test_nas_offline_then_back(env):
         r = Runner(q, {"backup": proc.backup}, {"backup": 1}, poll=0.01)
         r.start()
         await asyncio.sleep(0.2)                                # NAS missing: transient retries
-        assert q.stats()["by_kind"]["backup"].get("queued") == 1
+        # still pending (queued between retries, or running a retry at this instant: sampling
+        # "queued" alone was the second intermittent failure), never done or failed, and retried
+        st = q.stats()["by_kind"]["backup"]
+        assert st.get("queued", 0) + st.get("running", 0) == 1 and not st.get("done") and not st.get("failed")
+        import sqlite3 as _sq
+        with _sq.connect(db.db_path) as con:
+            assert con.execute("SELECT attempts FROM jobs WHERE kind='backup'").fetchone()[0] >= 2
         nas.mkdir()                                             # NAS comes back
         await r.drain(10)
         await r.stop()
