@@ -511,7 +511,7 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
       <div className="facts">
         <Fact k="Location" v={loc.box ? `Box ${loc.box} · Row ${loc.row} · Pos ${loc.position}${loc.provisional ? " (recount)" : ""}` : "unassigned"} />
         <Fact k="SKU" v={<span className="mono">{d.sku}</span>} />
-        <Fact k="Value" v={d.value.known ? (d.value.min === d.value.max ? money(d.value.min) : `${money(d.value.min)} – ${money(d.value.max)}`) : "unknown"} hint={d.value.reason} />
+        <Fact k="Value" v={d.value.known ? (d.value.min === d.value.max ? money(d.value.min) : `${money(d.value.min)} to ${money(d.value.max)}`) : "unknown"} hint={d.value.reason} />
         <Fact k="Est. net" v={money(d.expected_net)} hint="from the minimum plausible value, after assumed fees and shipping" />
         <Fact k="Priority" v={d.priority_reason} />
       </div>
@@ -544,7 +544,7 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
                     {o.set} · #{o.number} {o.language === "Japanese" ? "· JP" : ""}
                   </div>
                   <div className="small">
-                    {o.price_min != null ? (o.price_min === o.price_max ? money(o.price_min) : `${money(o.price_min)} – ${money(o.price_max)}`) : "no price"}
+                    {o.price_min != null ? (o.price_min === o.price_max ? money(o.price_min) : `${money(o.price_min)} to ${money(o.price_max)}`) : "no price"}
                     {o.visual_distance != null && <span className="dim"> · visual {o.visual_distance.toFixed(2)}</span>}
                   </div>
                   {(o.differences ?? []).length > 0 && <div className="diff">{(o.differences ?? []).join(" · ")}</div>}

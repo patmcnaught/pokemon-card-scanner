@@ -197,7 +197,7 @@ export function CardDrawer({ id, onClose, onReview }: { id: string; onClose: () 
                   <tr><td>Printing</td><td>{d.printing ?? <span className="warn-t">not confirmed</span>}</td></tr>
                   <tr><td>Condition</td><td>{d.condition ?? <span className="warn-t">not reviewed</span>}</td></tr>
                   <tr><td>Identity</td><td>{d.identity_confirmed ? "confirmed by you" : d.levels.exact_product_known ? "automatic" : "unresolved"}</td></tr>
-                  <tr><td>Value</td><td>{d.value.known ? `${money(d.value.min)} – ${money(d.value.max)}` : "unknown"} · est. net {money(d.expected_net)}</td></tr>
+                  <tr><td>Value</td><td>{d.value.known ? `${money(d.value.min)} to ${money(d.value.max)}` : "unknown"} · est. net {money(d.expected_net)}</td></tr>
                   <tr><td>Price</td><td>{d.price_cents ? money(d.price_cents / 100) : "-"}</td></tr>
                   <tr><td>Draft</td><td>{d.draft ? (d.draft.ready ? "ready" : `blocked: ${d.draft.problems.join("; ")}`) : "none"}</td></tr>
                   <tr><td>Publishing approval</td><td>{d.approved ? "approved" : "not approved (separate step)"}</td></tr>
