@@ -75,6 +75,11 @@ class Thresholds:
     confirm_sift_min: int = int(os.getenv("REC_CONFIRM_SIFT_MIN", "150"))
     strong_fp_margin: float = float(os.getenv("REC_STRONG_FP_MARGIN", "0"))
     strong_sift_ratio: float = float(os.getenv("REC_STRONG_SIFT_RATIO", "0"))
+    # A product worth at least this much (max printing market price) is not accepted from a
+    # name-only pool (collector number not read): a person confirms it. 0 disables.
+    # Added after the test5 error (WoTC promo Pikachu $496 accepted as the World Collection
+    # promo $310 by visual + model agreement); replay cost about 1% coverage, 0 other errors.
+    name_only_max_usd: float = float(os.getenv("REC_NAME_ONLY_MAX_USD", "50"))
 
 
 MODES = ("fast", "balanced", "thorough")
@@ -430,6 +435,19 @@ class Recognizer:
 
     @staticmethod
     def gate(sig: dict, t: Thresholds) -> tuple[Optional[int], str]:
+        win, how = Recognizer._gate(sig, t)
+        if win is not None and t.name_only_max_usd > 0 and not sig.get("numbered") and not sig.get("corrected") \
+                and not sig.get("jp_numbered"):
+            fam = {int(k): v for k, v in sig.get("families", {}).items()}
+            members = [p for p in sig.get("named", []) if fam.get(p, p) == win] or [win]
+            prices = {int(k): v for k, v in (sig.get("max_price") or {}).items()}
+            if any((prices.get(m) or 0) >= t.name_only_max_usd for m in members):
+                return None, (f"worth up to ${max(prices.get(m) or 0 for m in members):.0f} and identified by name "
+                              f"only (collector number not read): confirm")
+        return win, how
+
+    @staticmethod
+    def _gate(sig: dict, t: Thresholds) -> tuple[Optional[int], str]:
         """
         Pure acceptance decision from recorded signals (also used to replay
         threshold calibration). sig: numbered/corrected/named lists of product
@@ -577,6 +595,7 @@ class Recognizer:
                 c = self.llm_choice(path, key, pool[: mv])
                 sig["llm"] = c.product.product_id if c else None
         sig["families"] = self._families([c.product for c in (numbered or corrected or named)])
+        sig["max_price"] = {c.product.product_id: round(self._max_price(c.product), 2) for c in pool}
         sig["stamped"] = [c.product.product_id for c in cands if STAMPED.search(c.product.set_name + " " + c.product.name)]
         pool_kind = "number" if numbered else "corrected" if corrected else "name"
         sig["profile_excluded"] = sorted({p.product_id for p, _, kind, sc in excluded

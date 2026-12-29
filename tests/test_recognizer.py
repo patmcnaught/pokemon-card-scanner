@@ -261,3 +261,19 @@ def test_confirmation_thresholds_reject_recorded_xatu_error():
     assert Recognizer.gate(sig, Thresholds())[0] is None
     good = {**sig, "scores": {631831: (0.6094, 379)}}                       # typical true match on test3
     assert Recognizer.gate(good, Thresholds())[0] == 631831
+
+
+def test_high_value_name_only_match_needs_a_person():
+    """Regression (test5): WoTC promo Pikachu ($496) accepted as the World Collection promo ($310)
+    from a name-only pool by visual + model agreement."""
+    t = Thresholds(0.75, 0.03, 15, 2.0, 1.05)
+    sig = {"numbered": [], "corrected": [], "named": [1, 2, 3], "families": {}, "stamped": [], "llm": 2,
+           "scores": {1: (0.99, 91), 2: (0.586, 183), 3: (1.05, 19)}}
+    assert Recognizer.gate(sig, t)[0] == 2                                   # without prices: accepted
+    win, how = Recognizer.gate({**sig, "max_price": {1: 495.67, 2: 310.0, 3: 1.0}}, t)
+    assert win is None and "name only" in how
+    assert Recognizer.gate({**sig, "max_price": {1: 495.67, 2: 12.0, 3: 1.0}}, t)[0] == 2    # cheap winner: unchanged
+    numbered = {**sig, "numbered": [2], "named": [], "max_price": {2: 310.0}}
+    assert Recognizer.gate(numbered, t)[0] == 2                              # number read: unchanged
+    off = Thresholds(0.75, 0.03, 15, 2.0, 1.05, name_only_max_usd=0)
+    assert Recognizer.gate({**sig, "max_price": {2: 310.0}}, off)[0] == 2
