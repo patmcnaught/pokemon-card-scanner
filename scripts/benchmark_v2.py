@@ -60,7 +60,7 @@ def make(config: str, cat, thresholds=None):
     return Recognizer(cat, ocr=ocr.read_lines, visual=vis, llm=llm, derivatives_dir=d, config=cfg, escalate=esc)
 
 
-def run(configs, split, variant, limit, thresholds_file=None):
+def run(configs, split, variant, limit, thresholds_file=None, mode=None):
     from app.services import ocr
     from app.services.catalog_index import CatalogIndex
     from app.services.recognizer import Thresholds
@@ -72,6 +72,8 @@ def run(configs, split, variant, limit, thresholds_file=None):
     (B / "results").mkdir(parents=True, exist_ok=True)
     for config in configs:
         pipe = make(config, cat, th)
+        if mode and hasattr(pipe, "mode"):
+            pipe.mode = mode
         refs_before = len(list((ROOT / "data" / "catalog_images").glob("*.jpg")))
         cpu0 = time.process_time()
         rows = []
@@ -92,12 +94,15 @@ def run(configs, split, variant, limit, thresholds_file=None):
                 "base_ok": bool(r.base_identity and prod and r.base_identity["number"] == prod.number),
                 "top1": cand_ids[:1] == [truth], "top3": truth in cand_ids[:3], "in_candidates": truth in cand_ids,
                 "printing_known": bool(r.printing), "single_printing": prod is not None and len(prod.printings) == 1,
+                "truth_excluded_by_profile": (pipe.profile.excluded_by(prod.set_name, prod.name)
+                                              if prod is not None and hasattr(pipe, "profile") else None),
+                "mode": (r.signals or {}).get("mode"),
                 "readers": r.readers, "seconds": r.seconds, "evidence": r.evidence[-3:],
                 "signals": {k: (v if k != "scores" else {str(a): b for a, b in v.items()}) for k, v in (r.signals or {}).items()},
             })
         cpu = time.process_time() - cpu0
         refs_after = len(list((ROOT / "data" / "catalog_images").glob("*.jpg")))
-        summary = summarise(rows)
+        summary = summarise(rows, cat)
         summary.update({"config": config, "split": split, "variant": variant, "cpu_seconds": round(cpu, 1),
                         "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 1),
                         "references_downloaded": refs_after - refs_before,
@@ -111,8 +116,11 @@ def run(configs, split, variant, limit, thresholds_file=None):
             "thresholds": getattr(getattr(pipe, "cfg", None), "thresholds", None).__dict__ if hasattr(pipe, "cfg") else None,
             "escalate_model": getattr(getattr(pipe, "escalate", None), "model", None),
             "collection_profile": pipe.profile.to_dict() if hasattr(pipe, "profile") else None,
+            "mode": getattr(pipe, "mode", None),
             "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
-        name = f"{config}_{split}_{variant}_{len(rows)}"
+        prof = getattr(pipe, "profile", None)
+        name = (f"{config}{'-' + mode if mode else ''}{'-wcdoff' if prof and not prof.exclude_world_championship else ''}"
+                f"_{split}_{variant}_{len(rows)}")
         dest = B / "results" / f"{name}.json"
         if dest.exists():   # never overwrite an earlier result
             dest = B / "results" / f"{name}_{time.strftime('%Y%m%d-%H%M%S')}.json"
@@ -120,7 +128,15 @@ def run(configs, split, variant, limit, thresholds_file=None):
         print(line(summary), flush=True)
 
 
-def summarise(rows):
+def summarise(rows, cat=None):
+    """All counts come from app.services.id_metrics (shared definitions)."""
+    from app.services.id_metrics import summarise_levels
+    if cat is None:
+        from app.services.catalog_index import CatalogIndex
+        cat = CatalogIndex(ROOT / "data" / "catalog.db")
+    printings_of = lambda pid: list((cat.get(pid).printings if cat.get(pid) else {}) or {})
+    levels = summarise_levels(rows, printings_of)
+    excluded = [r for r in rows if r.get("truth_excluded_by_profile")]
     n = len(rows)
     c = Counter(r["outcome"] for r in rows)
     k, fp = c["correct"], c["false_positive"]
@@ -138,13 +154,39 @@ def summarise(rows):
         "base_identity_correct": sum(r["base_ok"] for r in rows),
         "top3_recall": round(sum(r["top3"] for r in rows) / n, 4) if n else 0,
         "candidate_recall": round(sum(r["in_candidates"] for r in rows) / n, 4) if n else 0,
-        "exact_printing_known": sum(r["outcome"] == "correct" and r["printing_known"] for r in rows),
+        # correct AND exact printing known (excludes family matches and matches whose finish is open)
+        "exact_printing_known": levels["correct_exact_printing_known"],
+        "levels": levels,
+        "truth_excluded_by_profile": len(excluded),
+        "escalated": sum(bool((r.get("signals") or {}).get("escalated")) for r in rows),
         "mean_s": round(statistics.mean(secs), 3) if secs else 0,
         "median_s": round(statistics.median(secs), 3) if secs else 0,
         "p95_s": round(secs[int(0.95 * (len(secs) - 1))], 3) if secs else 0,
         "visual_share": round(sum("visual" in r["readers"] for r in rows) / n, 3) if n else 0,
         "by_series": {s: dict(Counter(r["outcome"] for r in rows if r["series"] == s)) for s in sorted({r["series"] for r in rows})},
     }
+
+
+def recompute(files):
+    """Recompute summaries of earlier result files with the current shared metrics. Original
+    files are never modified; output goes to results/recomputed/<name>.summary.json."""
+    from app.services.catalog_index import CatalogIndex
+    cat = CatalogIndex(ROOT / "data" / "catalog.db")
+    out_dir = B / "results" / "recomputed"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        d = json.loads(Path(f).read_text())
+        new = summarise(d["rows"], cat)
+        old = d["summary"]
+        new.update({k: old.get(k) for k in ("config", "split", "variant", "cpu_seconds", "peak_rss_mb",
+                                           "references_downloaded", "pipeline_stats", "provenance")})
+        new["escalated"] = new["escalated"] or (old.get("pipeline_stats") or {}).get("escalations", 0)
+        new["recomputed_from"] = Path(f).name
+        changed = {k: (old.get(k), new[k]) for k in new if k in old and old.get(k) != new[k]
+                   and not isinstance(new[k], (dict, list))}
+        new["changed_vs_original"] = changed
+        (out_dir / (Path(f).stem + ".summary.json")).write_text(json.dumps(new, indent=1))
+        print(Path(f).name, changed or "no change")
 
 
 def line(s):
@@ -208,11 +250,15 @@ if __name__ == "__main__":
     r = sub.add_parser("run"); r.add_argument("--configs", default="r-ocr"); r.add_argument("--split", default="dev")
     r.add_argument("--variant", default="sim", choices=("clean", "sim")); r.add_argument("--limit", type=int)
     r.add_argument("--thresholds")
+    r.add_argument("--mode", choices=("fast", "balanced", "thorough"), help="recognizer processing mode")
+    rc = sub.add_parser("recompute"); rc.add_argument("files", nargs="+")
     c = sub.add_parser("calibrate"); c.add_argument("--run", required=True)
     rp = sub.add_parser("report"); rp.add_argument("files", nargs="+")
     a = ap.parse_args()
     if a.cmd == "run":
-        run(a.configs.split(","), a.split, a.variant, a.limit, a.thresholds)
+        run(a.configs.split(","), a.split, a.variant, a.limit, a.thresholds, a.mode)
+    elif a.cmd == "recompute":
+        recompute(a.files)
     elif a.cmd == "calibrate":
         calibrate(a.run)
     else:
