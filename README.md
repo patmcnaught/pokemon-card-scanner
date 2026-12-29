@@ -2,7 +2,7 @@
 
 Scan a stack of Pokemon cards on a Fujitsu fi-7160 (duplex), pair fronts and backs reliably, identify cards with local AI on a Mac Studio, review, and publish approved cards to eBay.
 
-Status: development. See PROJECT_STATUS.md for what works and what is unverified. Nothing has been tested on the physical scanner or against eBay yet.
+Status: development. See PROJECT_STATUS.md for what works and what is unverified. The scanner path (Windows scan service, transfer, recognition on Sol) is hardware-tested end to end: Codex validated two dashboard-initiated batches of 27 cards on 2026-12-29 (reboot and interruption recovery not yet tested physically). Nothing has been tested against production eBay (sandbox only).
 
 - PROJECT_STATUS.md: functionality audit and risks
 - ARCHITECTURE.md: hosts, data flow, invariants

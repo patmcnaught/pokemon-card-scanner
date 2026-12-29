@@ -6,6 +6,26 @@ Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only
 
 Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Hardware-tested so far: three fi-7160 batches (13 cards: 2 hardware-cropped, 11 overscan incl. a 10-card blind test; 600 DPI duplex (acquisition and manifest by Codex on the Windows PC; checksums, pairing, cropping and identification on Sol).** See VALIDATION_HANDOFF.md "Physical test 1".
 
+## Scanner integration on hardware (verified by Codex, 2026-12-29)
+
+Codex validated two dashboard-initiated physical batches end to end: **27 cards, 54 images**, delivered to the scanner-connected instance on Sol (port 8421).
+
+**Verified physically:**
+- Windows scan service starts automatically at Windows login, with a dedicated SSH identity and a supervised SSH tunnel to Sol.
+- 600 DPI calibrated duplex overscan; automatic crop and rotation on Windows; original images preserved.
+- Atomic PNG batch delivery and automatic transfer to Sol.
+- Sequential inventory allocation, unattended recognition and second-pass execution on Sol.
+
+**Not yet tested physically:**
+- Recovery after a Windows reboot mid-batch or between batches (startup at login is configured; a reboot with work in flight has not been exercised).
+- Interruptions: paper jam or double feed mid-batch, cancel during a batch, network or tunnel loss during transfer, Sol restart during transfer or processing.
+- Sol side: the port 8421 server was started from an SSH session and is not supervised by launchd, so it does not restart after a Sol reboot (and may stop if that session ends). A LaunchDaemon like the preview's (`deploy/preview/install-preview.sh`) needs the owner's sudo.
+
+## Instances
+
+- **Scanner-connected instance (primary, in use by the owner):** port 8421 on Sol (localhost; reached from Windows through the SSH tunnel), database `~/pcs-private/scanner-link-test/scanner.db`, unattended mode. Preserve it and its inventory; it serves `web/dist` from this checkout (build development frontends elsewhere with `FRONTEND_DIST`).
+- **Preview (older development records, not the primary application):** port 8420, below.
+
 ## Preview access (milestone 5)
 
 `http://192.168.1.18:8420/?token=<token>` from the Windows PC (token in `~/pcs-private/preview/preview.env` on Sol). Isolated preview database with the 13 physically scanned cards. Running detached on Sol; to keep it running across reboots run once on Sol: `sudo ~/Projects/pokemon-card-scanner/deploy/preview/install-preview.sh`. Workflow and open Windows items: UNATTENDED_WORKFLOW.md, WINDOWS_HANDOFF.md (M5-1 to M5-5).
@@ -14,9 +34,9 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 
 | Stage | Status | Label |
 |---|---|---|
-| Windows scan service: duplex, 300/600 DPI, per-page writes + manifest, token auth, cancel, logging | Implemented; acquisition now uses pytwain's event loop (the old loop could deliver at most one image) | simulated (fake pytwain); unverified on hardware |
+| Windows scan service: duplex, 300/600 DPI, per-page writes + manifest, token auth, cancel, logging | Implemented; acquisition uses pytwain's event loop | hardware-tested (Codex, 2026-12-29: 2 batches, 27 cards, 54 images, 600 DPI duplex overscan with crop and rotation); reboot and interruption recovery not tested physically |
 | Driver page metadata (TWEI_PAGESIDE, TWEI_DOCUMENTNUMBER, image layout document number) | Read per page and stored raw in the manifest | simulated; whether PaperStream provides them is unknown until `diagnose.ps1 -FeedTest` |
-| Install / start / stop / diagnostics scripts | Implemented | simulate mode software-tested on Sol; PowerShell never run |
+| Install / start / stop / diagnostics scripts | Implemented; Codex runs the service at Windows login with a supervised SSH tunnel | hardware-tested for startup at login and normal batches (Codex); recovery after a reboot with work in flight not tested |
 | Transfer to Sol (sha256-verified, resumable, staged) | Implemented, auto-polling job | software-tested (real services, localhost) |
 | Front/back pairing | Manifest v2: driver sheet numbers when available, else duplex order checked against driver page side (top/bottom), sequence and loading orientation (front first, Codex-verified) plus visual classification; first anomaly quarantines the rest of the batch | simulated (70+ tests) + hardware-tested on 1 batch (2 sheets paired correctly, also with each back recognised only from the other) |
 | Visual front/back classification | Owner-confirmed back templates matched by local features (SIFT on central artwork, RANSAC similarity, aligned correlation), plus thumbnail signatures and batch clusters for designs without a template; no LLM | hardware-tested on 2 real backs; calibrated on 1,200 catalog fronts (0 called a back) and 120 augmented real backs (all recognised) |

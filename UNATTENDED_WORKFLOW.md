@@ -74,3 +74,19 @@ images, with history), shifted slots (allocated once, never reused).
 - **Production** (next): the same run script with a production env file (`PREVIEW_ENV=...`,
   real database path, `SCANNER_TOKEN`, `AUTO_TRANSFER=true`, `PROCESSING_MODE=unattended`) and its
   own LaunchDaemon. Not created yet: it needs the scanner token from Codex's Windows setup.
+
+## Scanner integration on hardware (verified by Codex, 2026-12-29)
+
+Codex validated two dashboard-initiated physical batches end to end: **27 cards, 54 images**, delivered to the scanner-connected instance on Sol (port 8421).
+
+**Verified physically:**
+- Windows scan service starts automatically at Windows login, with a dedicated SSH identity and a supervised SSH tunnel to Sol.
+- 600 DPI calibrated duplex overscan; automatic crop and rotation on Windows; original images preserved.
+- Atomic PNG batch delivery and automatic transfer to Sol.
+- Sequential inventory allocation, unattended recognition and second-pass execution on Sol.
+
+**Not yet tested physically:**
+- Recovery after a Windows reboot mid-batch or between batches (startup at login is configured; a reboot with work in flight has not been exercised).
+- Interruptions: paper jam or double feed mid-batch, cancel during a batch, network or tunnel loss during transfer, Sol restart during transfer or processing.
+- Sol side: the port 8421 server was started from an SSH session and is not supervised by launchd, so it does not restart after a Sol reboot (and may stop if that session ends). A LaunchDaemon like the preview's (`deploy/preview/install-preview.sh`) needs the owner's sudo.
+

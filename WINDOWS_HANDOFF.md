@@ -1,6 +1,23 @@
 # Windows Handoff (for Codex on the gaming PC)
 
-Branch `dev/sol-phase0-1`. Goal: install and validate the scan service with the Fujitsu fi-7160, then run the controlled physical acceptance test. Status of this code: software-tested on Sol against a simulated TWAIN driver (`fake_twain.py`); **never run on Windows or on the scanner**.
+Branch `dev/sol-phase0-1`. Goal: install and validate the scan service with the Fujitsu fi-7160, then run the controlled physical acceptance test. Status: **hardware-tested by Codex on 2026-12-29** (two dashboard-initiated batches, 27 cards, 54 images; details below). Sol does not modify the Windows-side implementation.
+
+### Scanner integration on hardware (verified by Codex, 2026-12-29)
+
+Codex validated two dashboard-initiated physical batches end to end: **27 cards, 54 images**, delivered to the scanner-connected instance on Sol (port 8421).
+
+**Verified physically:**
+- Windows scan service starts automatically at Windows login, with a dedicated SSH identity and a supervised SSH tunnel to Sol.
+- 600 DPI calibrated duplex overscan; automatic crop and rotation on Windows; original images preserved.
+- Atomic PNG batch delivery and automatic transfer to Sol.
+- Sequential inventory allocation, unattended recognition and second-pass execution on Sol.
+
+**Not yet tested physically:**
+- Recovery after a Windows reboot mid-batch or between batches (startup at login is configured; a reboot with work in flight has not been exercised).
+- Interruptions: paper jam or double feed mid-batch, cancel during a batch, network or tunnel loss during transfer, Sol restart during transfer or processing.
+- Sol side: the port 8421 server was started from an SSH session and is not supervised by launchd, so it does not restart after a Sol reboot (and may stop if that session ends). A LaunchDaemon like the preview's (`deploy/preview/install-preview.sh`) needs the owner's sudo.
+
+
 
 ## Milestone 5: what Sol needs from the Windows PC (unattended workflow)
 
