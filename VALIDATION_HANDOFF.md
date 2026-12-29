@@ -101,7 +101,7 @@ Outputs of this milestone: `$M/baseline/` (frozen extracts, 4 baseline replays, 
 
 Do not build into `web/dist` while the owner's 8421 instance serves it except as part of the upgrade itself.
 
-1. Check out the final commit of `dev/sol-phase0-1` (below) in the checkout 8421 runs from.
+1. Check out `dev/sol-phase0-1` at or after `d9d6fbf` (code commit `695da8d`; later commits are docs only) in the checkout 8421 runs from.
 2. **Energy reference glyphs:** `data/energy_glyphs.npz` is already in this checkout (gitignored; SHA-256 begins `203bc12ce5a7b03c`, same file as `~/pcs-private/energy_glyphs/energy_glyphs.npz`). Either keep it there (the default path) or add `ENERGY_GLYPHS=$HOME/pcs-private/energy_glyphs/energy_glyphs.npz` to the 8421 environment. Without it, Basic Energy cards with an unreadable title symbol go to review.
 3. No new Python or npm dependency, no database migration, no model change. `STAMP_TEMPLATES_DIR` unchanged.
 4. Build the frontend into `web/dist` and restart the 8421 server together, at a quiet moment.
