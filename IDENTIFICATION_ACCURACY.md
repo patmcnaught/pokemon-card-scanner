@@ -2,6 +2,21 @@
 
 Working document: failure analysis, recognizer design, experiments and limits. Benchmark numbers live in BENCHMARK_RESULTS.md. Milestone 4 first; milestone 3 below.
 
+# Milestone 8: physical rescan reliability
+
+Details, root causes and before and after tables in VALIDATION_HANDOFF.md "Milestone 8". Evidence added to the recognizer:
+
+| Evidence | What it separates | Measured | Used as |
+|---|---|---|---|
+| Basic Energy title structure ("Basic <token or nothing> Energy", title area only) | a Basic Energy card whose type symbol OCR could not read | `Basic • Energy`, `Basic 4 Energy`, `Basic C Energy`, `Basic Energy` on the 4 physical Energy scans | permission to take the type from the image; never a type by itself |
+| Central Energy glyph (shape vs 703 catalog reference glyphs, all eras, plus card-colour conflict check) | the nine Basic Energy types | leave-one-out 670 right / 0 wrong / 33 unknown; 789 catalog images 674 / 0 / 115; physical 4 of 4 (0.66 to 0.95); 0 of 40 physical non-Energy fronts typed | name evidence for Basic Energy candidates (0.92 when equal; 0.30 on conflict; 0.80 when unknown) |
+| Anniversary logo layout (red open 3 and closed 0, two dark ear tips, normalised by digit spacing) | any-size 30th Celebration logo, incl. the oversized gold Pikachu silhouette (56% of card width) | 0 of 5,134 non-anniversary catalog images; physical: both oversized Pikachus (0.91 to 0.94) and every yellow logo in both batches, 0 of 30 non-logo fronts per batch | presence evidence only (missing-logo rule unchanged) |
+| Printed set code from region crops (all crops that read one must agree) | the printed code when the full-card OCR missed it | original Mega Gardevoir ex: `MEP EN 032` in 6 crops | candidate retrieval, as a full-card read |
+
+Removed: the 0.86 floor on the closest-name fallback (inflated "Energy" to R Energy; also carried one correct physical match, Mewtwo ex 157/128, now matched on its real similarity). Candidate order now puts acceptance-relevant support (printed code and number, number, corrected number, name only) before name score.
+
+Experiments that did not work for the oversized logo (kept for the record): the outline templates scaled 1.9 to 2.8x (Pikachus 0.34 / 0.39, plain cards up to 0.39); silhouette outline on the edge map (Pikachus 0.29 to 0.33, a Basic Energy 0.33); saturation silhouette (catalog positives scored below negatives); a template averaged from 30 catalog Pikachu Rare edge maps (physical 0.27 to 0.34 vs non-logo up to 0.30); a template cut from one physical Pikachu tested on the other (0.27 to 0.34 vs at most 0.20, too thin a margin and built from test data).
+
 # Milestone 4
 
 ## M4.1 Where review effort goes (held-out results, `scripts/review_buckets.py`)

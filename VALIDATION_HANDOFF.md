@@ -1,6 +1,112 @@
 # Validation Handoff
 
-# Milestone 7 review findings (2026-12-29): premium safeguard, valuation, condition reliability, tests
+# Milestone 8 (2026-12-29): physical rescan reliability
+
+The same 22 cards scanned twice (`batch-20261229-141349` before milestone 7, `batch-20261229-165012` after). Both frozen at `9ec16f0` before any change (`~/pcs-private/m8-physical-regression/frozen/`, SHA-256 of all 88 images and manifests, catalog and thresholds re-verified in place this session). The owner's 8421 and 8420 instances were not touched; the rescan database was read only through the frozen snapshot. Scans, truth set and card-level results stay in `~/pcs-private/m8-physical-regression/` (outside Git).
+
+## 1. Baseline (frozen, then replayed at 9ec16f0)
+
+- **Harness** `scripts/physical_regression.py`: copies a batch into an isolated folder and runs the production flow (ingest and pairing, unattended first pass = balanced, thorough second pass for every unmatched card, as the deferred `reidentify` job does), with the instance's thresholds, catalog, back library and a copy of its reference-image cache. The code is imported from `--code` (a `git worktree` of `9ec16f0` for the baseline). Each run records commit, dirty flag, model digests, thresholds and catalog hashes and every scan hash.
+- **Replay equals the stored outcomes:** 4 replays at `9ec16f0` (2 per batch) reproduce the stored status and product of all 22 positions in both batches, and the repeats are identical to each other (22 of 22). The differences between the two batches are therefore **physical scan variation**, not milestone 7 and not nondeterminism.
+- **Truth set** (`truth/truth.json`, private): every position checked by eye on both scans against the catalog record (printed set code, number, name, logo, language, printing). Position 12 (Eevee PRE 074/131) is identity-known but product-unknown: plain, Poke Ball pattern and Master Ball pattern Eevee share the number and the foil pattern is not visible on a flatbed scan. Earlier docs call this card the Master Ball Eevee; **owner confirmation needed**. Both batches accept it as the variant family with "printing needed" (held, never bulked), scored as "unverifiable", neither right nor wrong.
+
+## 2. Root causes
+
+| Position | Card | Original | Rescan | Cause |
+|---|---|---|---|---|
+| 11 | Basic Lightning Energy MEE 012 | matched | review | Title OCR `Basic • Energy` vs `Basic 4 Energy`. The bullet counted as "any Energy type" (0.92) and the unique set code + number decided; the "4" did not, and the fuzzy fallback promoted R Energy on "Energy" (floored at 0.86) above it. The original match itself rested on the number alone choosing the type. |
+| 22 | Basic Water Energy MEE 011 | review | review | Title `Basic Energy` (symbol omitted) and `Basic C Energy`; same R Energy promotion. |
+| 1, 4 | Pikachu 023/128, 032/128 (30th Celebration) | review | review | Correct product found; blocked by "no anniversary logo" (0.47, 0.40 / 0.41). Measured: the gold silhouette is 56% of card width, the templates 23.5%; scales 0.90 to 1.10. **Controlled experiment:** the same templates scaled to 1.9 to 2.8x score the two cards 0.34 and 0.39 while plain cards reach 0.39, so size is a cause but not the only one: the oversized logo has no white outline (the templates' strongest edges), a glitter texture and attack text across it. |
+| 16 | Mega Gardevoir ex MEP 032 | review | matched | Original: the full-card OCR missed `MEP EN 032`, leaving name-only candidates (four ME01 printings with an anniversary twin), correctly blocked. Nine region crops did read the code, but `parse_printed_code` only accepts lines in the bottom 20% of the image, which drops a code in the middle of a bottom-strip crop. The thorough pass had the same gap. Deterministic per scan (replayed twice each). |
+| 20 | Mewtwo ex 157/128 | matched | matched | Not a failure, but found by this review: both scans matched only because the 0.86 fallback floor lifted the 157/128 candidate (OCR `Mewtwoe`). |
+
+## 3. Changes
+
+1. **Basic Energy path** (`app/services/energy_symbol.py`, `identify_pipeline.basic_energy_title`, `Recognizer._name_score`). The title structure "Basic <token or nothing> Energy" is recognised only in the title area; inside it the token counts as an unreadable type symbol, and nothing outside it changes. The type must then come from the card image: the central Energy glyph is segmented at several darkness levels plus an adaptive threshold (scanned blacks are lighter, and the 30th Celebration bolt is shaded) and matched by shape against 703 reference glyphs from catalog images of every English Basic Energy product (all eras; Jumbo and World Championship decks left out). A type is reported only with a clear score and margin over every other type (or every segmentation agreeing), and only if the card colour does not contradict it. Product type from the catalog name ("R Energy", "Double Turbo Energy" are not Basic Energy). Outcomes: image type equal to the product's: name score 0.92 (the existing symbol score); a different type, a type word in the title that disagrees, or two type words: 0.30; type not established: 0.80. All three are below acceptance except the first, and the existing gate (uniqueness, visual contradiction, anniversary logo) still applies. **The bullet no longer passes on the number alone.** Without reference glyphs the check reports "unavailable" and such cards go to review.
+   - Classifier calibration: leave-one-out on the 703 references 670 right, 0 wrong, 33 unknown; on 789 catalog Basic Energy images (full classify) 674 right, 0 wrong, 115 unknown; colour check removed the only wrong reads seen (dark leaf on a dark green disc read as a drop); non-Energy catalog cards given a type 16 of 1,441 (irrelevant: never consulted without the title structure); physical: Lightning 0.70 and 0.66, Water 0.94 and 0.95, 0 of 40 other fronts typed.
+2. **R Energy fallback** (`Recognizer.candidates`, `fuzzy_name_score`, `candidate_order`). No floor: the fallback score is the real similarity. Generic words ("Energy", "Trainer", ...) retrieve nothing. A catalog name that adds a word in front ("R Energy", "Dark Raichu") scores 0.5; a read that stops inside a mechanic suffix ("Mewtwoe" for Mewtwo ex) keeps its similarity. Candidates are ordered by support before name score: passes the name check on number evidence, then printed set code and number, number, corrected number, name only. Each candidate records `support` (how it was found, which is not acceptance confidence) and the review screen shows "found by ...". Genuine R Energy and Double Turbo Energy are still identified (tests).
+3. **Printed set codes from region crops** (`Recognizer._region_code`, `_adopt_region_code`, `set_codes.parse_printed_code(min_y=...)`): first pass and thorough pass; used only when every crop that read a code agrees (a conflict is recorded and nothing is used); the crop's box is dropped (crop coordinates).
+4. **Oversized anniversary logo** (`stamps.logo_layout`): the 30th Celebration logo's layout, normalised by its own size (distance d between the red digits): open "3" and closed "0" side by side, two dark ear tips of similar size at (-0.93 d, -1.025 d) and (+0.92 d, -1.025 d), upright or upside down. Geometry measured on the owner-confirmed yellow templates; **no physical scan from these batches was used to build it.** 0 detections on 2,976 random non-anniversary catalog images and 0 on 2,158 originals and same-name products of anniversary cards (the one hit was a real 30th logo card listed under "Miscellaneous"); every yellow-logo front and both oversized Pikachus detected in both batches; 0 of 30 non-logo fronts per batch. It only adds presence evidence: a missing logo is still judged by the outline templates, thresholds unchanged. Rainbow logos (striped ears) stay with the templates. Catalog recall is lower (23 of 60 Pikachu Rare images, 400 px JPEGs) and only means fewer extra detections.
+
+## 4. Results on both physical batches (development and regression data, not independent validation)
+
+These two batches informed the fixes, so they are regression evidence, not a measure of generalization. They are 22 physical cards scanned twice: 44 observations, not 44 independent cases.
+
+| Metric | Original frozen | Rescan frozen | Original replay after fixes | Rescan replay after fixes |
+|---|---:|---:|---:|---:|
+| Correct automatic identifications | 17/22 | 17/22 | 21/22 | 21/22 |
+| Incorrect automatic identifications | 0 | 0 | 0 | 0 |
+| Unresolved identifications | 4 | 4 | 0 | 0 |
+| Matched, exact product unverifiable (Eevee, owner) | 1 | 1 | 1 | 1 |
+| Exact product accuracy | 17/22 | 17/22 | 21/22 | 21/22 |
+| Top-3 candidate recall | 20/22 | 21/22 | 21/22 | 21/22 |
+| Printing accuracy where known | 16/16 | 16/16 | 20/20 | 20/20 |
+| Average processing time, s per card | 2.29* | 5.31* | 1.47 | 1.44 |
+| Thorough passes required | 4 | 4 | 0 | 0 |
+
+\* Frozen times are what the instance stored: the last pass only, with other jobs running. Like-for-like replays at `9ec16f0`: 3.21 and 2.13 s per card (77 s per batch); after fixes about 40 s per batch. Top-3 recall counts the Eevee as a miss (its exact product is unknown). Printing "where known": the four newly matched cards have a single catalog printing (Holofoil); no printing was confirmed for a product with several.
+
+- **Cross-scan agreement** (same status, product and printing per position): frozen 20/22; after fixes **22/22**. Remaining difference in reasoning only: position 5 (McDonald's Pikachu) is accepted by "visual separates candidates" on one scan and "unique candidate" on the other, same product.
+- **Transitions** frozen to after, both batches: correct to correct 17, review to correct 4, **correct to incorrect 0, correct to review 0**, new incorrect acceptances 0.
+- **Repeat runs** (nondeterminism): baseline 2 runs per batch identical; after fixes 3 runs of the original and 2 of the rescan identical (22/22 each). No model vote decides any of these 22 cards after the fixes (no escalation, no thorough pass), so the result does not rest on model nondeterminism.
+- **Specific targets:** Lightning Energy both scans correct (image type lightning 0.70 / 0.66); Water Energy both correct (0.94 / 0.95); both oversized-logo Pikachus correct in both batches (layout 0.93 / 0.91 and 0.94 / 0.93); Mega Gardevoir ex consistent (original now via `MEP EN 032` read in 6 region crops); every previously correct card still correct; premium-variant, anniversary and printing safeguards unchanged (Eevee still held as a family needing printing; no gate threshold changed).
+- **Conflicting evidence:** none of the 44 observations accepted with conflicting evidence. The checks that would hold a card (Energy type conflict, region code conflict, logo present on a non-anniversary match) did not fire on these scans; they are covered by tests.
+
+**Held-out simulated benchmarks** (side effects of the name-score change; BENCHMARK_RESULTS.md "Milestone 8 A/B"): deterministic `r-vis` fast runs at `9ec16f0` and `695da8d`, test5 535 to 541 correct, 0 wrong both, 6 review to correct, 0 losses; test4 71 to 71, 0 wrong, no change. Full suite: pytest 411 passed; browser 25/25 and 24/24.
+
+## 5. Runtime
+
+- Logo layout check: about 0.08 s per card, run whenever the outline templates did not already find a logo above 0.80.
+- Energy glyph check: only on cards whose title has the Basic Energy structure without a readable type (4 of 44 observations), about 0.1 s.
+- Region set-code parsing reuses the region OCR the pipeline already ran (no extra OCR call).
+- Net effect on these batches: 77 to 40 s per batch, because no card needs the thorough pass or model escalation any more.
+
+## 6. Remaining risks and open items
+
+- **Eevee position 12:** the exact product (plain, Poke Ball or Master Ball pattern) is not visible on the scan; the card stays held for a person. Owner confirmation of which card it is would make it scoreable.
+- **Generalization is not shown by these batches.** The Energy classifier and the logo layout were calibrated on catalog images (independent of the scans), but the physical evidence is these 22 cards. The held-out simulated benchmarks below are the check against side effects of the name-score change.
+- **Glyph references must be present** on the instance (`ENERGY_GLYPHS`, default `data/energy_glyphs.npz`). Without them, every Basic Energy with an unreadable title symbol goes to review (fail safe, but a coverage loss).
+- Fairy and Metal Energy have fewer references (27 and 53); unseen era designs may come back unknown (review), never a confident wrong type in the evaluation.
+- The rainbow logo family relies on the outline templates as before; an oversized rainbow logo (if one exists) would not be covered.
+- The thorough pass now also reads region set codes, so a card that was unresolved can resolve on a code its first pass missed; the code still has to agree across crops and match a name.
+
+## 7. Reproducible regression commands
+
+```bash
+P=~/pcs-private; M=$P/m8-physical-regression
+O=$P/archive-8421-20261229/backup/data/scans/batch-20261229-141349   # original scans (frozen hashes in $M/frozen)
+R=$P/scanner-link-test/data/scans/batch-20261229-165012               # rescan
+# verify the frozen inputs
+(cd $O && shasum -a 256 -c $M/frozen/original_batch_sha256.txt | grep -vc OK$)   # 0
+(cd $R && shasum -a 256 -c $M/frozen/rescan_batch_sha256.txt | grep -vc OK$)     # 0
+# frozen outcomes (read-only databases)
+python scripts/physical_regression.py frozen --db $M/frozen/original_frozen.db --batch-id batch-20261229-141349 --out $M/baseline/frozen-original.json
+python scripts/physical_regression.py frozen --db $M/frozen/rescan_snapshot.db --batch-id batch-20261229-165012 --out $M/baseline/frozen-rescan.json
+# replay any commit: a worktree with data and .venv symlinked, then --code it
+git worktree add /tmp/wt-9ec16f0 9ec16f0 && ln -s $PWD/data /tmp/wt-9ec16f0/data && ln -s $PWD/.venv /tmp/wt-9ec16f0/.venv
+python scripts/physical_regression.py run --code /tmp/wt-9ec16f0 --batch $O --label base9ec --data-seed $P/archive-8421-20261229/backup/data --out $M/baseline --repeat 2
+python scripts/physical_regression.py run --code . --batch $O --label m8 --data-seed $P/archive-8421-20261229/backup/data --out $M/after --repeat 3
+python scripts/physical_regression.py run --code . --batch $R --label m8 --data-seed $P/scanner-link-test/data --out $M/after --repeat 2
+# tables
+python scripts/physical_regression.py report --truth $M/truth/truth.json --col "Original frozen=$M/baseline/frozen-original.json" \
+  --col "Original after=$M/after/m8-<commit>-batch-20261229-141349-r1/result.json" ...
+python scripts/physical_regression.py compare --truth $M/truth/truth.json --pair "Cross-scan=A/result.json,B/result.json" ...
+# Energy reference glyphs (catalog images; private output)
+python scripts/build_energy_glyphs.py --images $M/energy_refs_all --fetch 0 --out $P/energy_glyphs/energy_glyphs.npz --evaluate
+```
+
+Outputs of this milestone: `$M/baseline/` (frozen extracts, 4 baseline replays, `baseline-report.md`), `$M/after/report-m8.md` and `compare-m8.md`, `$M/truth/truth.json`.
+
+## 8. Deployment instructions for Codex (8421)
+
+Do not build into `web/dist` while the owner's 8421 instance serves it except as part of the upgrade itself.
+
+1. Check out the final commit of `dev/sol-phase0-1` (below) in the checkout 8421 runs from.
+2. **Energy reference glyphs:** `data/energy_glyphs.npz` is already in this checkout (gitignored; SHA-256 begins `203bc12ce5a7b03c`, same file as `~/pcs-private/energy_glyphs/energy_glyphs.npz`). Either keep it there (the default path) or add `ENERGY_GLYPHS=$HOME/pcs-private/energy_glyphs/energy_glyphs.npz` to the 8421 environment. Without it, Basic Energy cards with an unreadable title symbol go to review.
+3. No new Python or npm dependency, no database migration, no model change. `STAMP_TEMPLATES_DIR` unchanged.
+4. Build the frontend into `web/dist` and restart the 8421 server together, at a quiet moment.
+5. Check after restart: identification evidence on a Basic Energy card shows "Energy symbol classified ..."; an oversized-logo Pikachu shows "anniversary logo present (score ..., layout:oversized)"; review candidate cards show "found by ...".
+6. Physical validation: rescan the same 22 cards; expected 21 correct, 0 wrong, the Eevee held for a person.
 
 Commits on `dev/sol-phase0-1` after `69f1327`: `fec2be5`, `6731cb6` (priority 0), `f01f92e` (priority 1), `9af9d37`, `5a3596c`, then the budget-retry change (priority 2), `3bd4478`, `8c60b6e`, `2cf4faf` (priority 3 and a thread-safety bug), `795dd02` (priority 4), then these docs. The owner's port 8421 instance was not restarted or modified; its database was only read through a snapshot copy.
 

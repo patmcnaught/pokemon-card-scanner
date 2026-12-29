@@ -16,6 +16,18 @@ Physical results are private (`~/pcs-private/physical/results/`); scoring uses `
 
 All numbers are simulated scans of catalog reference images (pokemontcg.io queries, TCGplayer references), not physical scans. Result files in `data/benchmark2/results/` are never overwritten; provenance (commit at start of run, collection profile, mode, thresholds) is stored in each summary.
 
+
+## Milestone 8 A/B (2026-12-29): name-score and Energy changes on the held-out simulated sets
+
+Config `r-vis`, fast mode (OCR, catalog, both visual engines, no language model: deterministic, so the difference is the code), thresholds `data/recognizer_thresholds.json`, run back to back on the same machine: `9ec16f0` (worktree) then `695da8d` (code identical to the commit; the dirty flag is uncommitted docs and harness edits).
+
+| Set | 9ec16f0 correct / wrong / review | 695da8d correct / wrong / review | Per-card transitions | Top-3 |
+|---|---|---|---|---|
+| test5 (795) | 535 / 0 / 260 | 541 / 0 / 254 | review to correct 6; correct to anything else 0 | 88.0% to 88.8% |
+| test4 (139) | 71 / 0 / 68 | 71 / 0 / 68 | none | 41.7% to 43.2% |
+
+Removing the 0.86 fallback floor and ordering by support cost no correct match on either set. Mean time 0.80 to 0.78 s (test5), 0.98 to 0.91 s (test4). Not run: the balanced configuration with the local models (about an hour per run and per commit); the gate and model paths are unchanged, but a model-in-the-loop A/B would be the next check if needed.
+
 ## Definitions (one implementation: `app/services/id_metrics.py`)
 
 | Level | Meaning |

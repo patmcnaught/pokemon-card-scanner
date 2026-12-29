@@ -163,3 +163,18 @@ qwen3-vl:32b exhausts any output budget on half the cards (internal reasoning ig
 
 ## 2026-12-29 (M7): Background jobs write only their own detail keys
 Whole-card writes from concurrent jobs lost drafts and assessments. `merge_details` changes named keys in one IMMEDIATE transaction; completion checks run after the job outcome is recorded. Rejected: locking the whole card per job (serialises the pipeline).
+
+## 2026-12-29: Basic Energy type comes from the card image, never from the collector number (milestone 8)
+Why: the same physical Lightning Energy was read "Basic • Energy" on one scan (accepted, the bullet filled in as any Energy type and the number decided) and "Basic 4 Energy" on the rescan (review). The Water Energy was "Basic Energy" and "Basic C Energy". An unreadable symbol is now recognised only inside the Basic Energy title structure, and the type must be established by the central Energy glyph (shape against reference glyphs from catalog images, all eras, plus a card-colour conflict check). A conflicting or unestablished type keeps review, also for the bullet.
+Rejected: translating "4", "C" or "+" into types (global OCR substitutions, unsafe for other cards); accepting a unique set code + number match without the type (the brief forbids accepting on the number alone); colour alone (the scanned Lightning icon is orange, close to Fire); a local vision model (slow, and the glyph is a solved deterministic problem).
+
+## 2026-12-29: No floor on the closest-name fallback; generic names retrieve nothing (milestone 8)
+Why: the fuzzy fallback gave the closest catalog name at least 0.86, so OCR "Energy" promoted R Energy (EX Team Rocket Returns) above the products supported by the printed set code and number. Scores are now honest similarities; generic words never retrieve; a catalog name that adds a word in front is a different card; a read that stops inside a mechanic suffix ("Mewtwoe") keeps its similarity (one physical card, Mewtwo ex 157/128, had relied on the floor). Candidates are ordered by support (printed set code and number, number, corrected number, name only) before name score, and each records how it was found.
+Rejected: keeping the floor with a generic-word blacklist only (the inflation would remain for every other close name).
+
+## 2026-12-29: Oversized anniversary logo found by its layout, not by larger outline templates (milestone 8)
+Why: the oversized gold Pikachu silhouette on 30th Celebration Pikachu Rare cards is 2.4x the templates, has no white outline and is crossed by attack text. Scaling the templates to that size scored the two cards 0.34 and 0.39 while plain cards reached 0.39; saturation and averaged-edge templates did not separate either. The logo's own layout (red open "3" and closed "0", two dark ear tips at fixed places, all normalised by the digit spacing) found both cards on both scans with 0 detections on 5,134 non-anniversary catalog images. It only adds presence evidence; a missing logo is still judged by the outline templates.
+Rejected: lowering the stamp thresholds or dropping the missing-logo rule (the brief forbids both); templates cut from these two physical cards (they would be tested on themselves).
+
+## 2026-12-29: Printed set codes from region crops only when the crops agree (milestone 8)
+Why: Mega Gardevoir ex (position 16) failed on the original scan because the full-card OCR missed "MEP EN 032"; nine region crops read it, but the parser only accepts lines in the bottom fifth of the image, which excludes them. Region crops now parse codes anywhere in the crop, and the code is used only when every crop that read one agrees.

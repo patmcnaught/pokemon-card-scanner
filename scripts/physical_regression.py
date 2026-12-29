@@ -18,6 +18,8 @@ the same harness replays the frozen baseline commit and the corrected implementa
   python scripts/physical_regression.py frozen --db FROZEN.db --batch-id batch-X --out OUT/frozen-X.json
   # comparison tables against the private truth set
   python scripts/physical_regression.py report --truth TRUTH.json --col "Original frozen=OUT/frozen-A.json" ... --out OUT/report.md
+  # cross-scan agreement, before/after transitions, repeat-run nondeterminism (pairs by position)
+  python scripts/physical_regression.py compare --truth TRUTH.json --pair "Cross-scan=A.json,B.json" ... --out OUT/compare.md
 
 All outputs are private (keep them outside Git). Each run records the commit, dirty flag,
 models, catalog and thresholds hashes and the scan hashes with the results.
@@ -316,6 +318,47 @@ def cmd_report(a):
     print(out)
 
 
+def _reason(c: dict) -> str:
+    """The acceptance or rejection reason: the gate's last evidence line."""
+    ev = [e for e in (c.get("evidence") or []) if not e.startswith(("thorough second pass", "second pass:"))]
+    return ev[-1] if ev else ""
+
+
+def cmd_compare(a):
+    """Pairs of results by physical position: two scans of the same cards (cross-scan), before
+    and after a change, or repeated runs of one batch (nondeterminism)."""
+    truth = json.loads(Path(a.truth).expanduser().read_text())
+    lines, out = [], {}
+    for spec in a.pair:
+        name, x, y = spec.split("=", 1)[0], *spec.split("=", 1)[1].split(",")
+        X, Y = (json.loads(Path(p).expanduser().read_text()) for p in (x, y))
+        sx = summarize(X, truth["batches"][X["batch"]])["per"]
+        sy = summarize(Y, truth["batches"][Y["batch"]])["per"]
+        cx, cy = ({c["position"]: c for c in R["cards"]} for R in (X, Y))
+        trans, agree, diffs = {}, 0, []
+        for p in sorted(set(sx) & set(sy)):
+            ox, oy = sx[p]["outcome"], sy[p]["outcome"]
+            trans[f"{ox}->{oy}"] = trans.get(f"{ox}->{oy}", 0) + 1
+            same = (cx[p].get("status"), cx[p].get("product_id"), cx[p].get("printing")) == \
+                   (cy[p].get("status"), cy[p].get("product_id"), cy[p].get("printing"))
+            agree += same
+            rx, ry = _reason(cx[p]), _reason(cy[p])
+            if not same or rx != ry:
+                diffs.append(f"| {p} | {ox} {cx[p].get('product_id') or ''} | {oy} {cy[p].get('product_id') or ''} | "
+                             f"{rx[:90]} | {ry[:90]} |")
+        n = len(set(sx) & set(sy))
+        out[name] = {"n": n, "agree": agree, "transitions": trans}
+        lines += [f"### {name}", "", f"Identical status, product and printing: {agree}/{n}. Transitions: "
+                  + ", ".join(f"{k} {v}" for k, v in sorted(trans.items())), ""]
+        if diffs:
+            lines += ["| Pos | A | B | A reason | B reason |", "|---|---|---|---|---|", *diffs, ""]
+    text = "\n".join(lines) + "\n"
+    if a.out:
+        Path(a.out).write_text(text)
+        Path(a.out).with_suffix(".json").write_text(json.dumps(out, indent=1))
+    print(text)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -337,8 +380,12 @@ def main():
     p.add_argument("--truth", required=True)
     p.add_argument("--col", action="append", required=True, help="'Column name=result.json'")
     p.add_argument("--out")
+    c = sub.add_parser("compare")
+    c.add_argument("--truth", required=True)
+    c.add_argument("--pair", action="append", required=True, help="'Name=A.json,B.json'")
+    c.add_argument("--out")
     a = ap.parse_args()
-    {"run": cmd_run, "frozen": cmd_frozen, "report": cmd_report}[a.cmd](a)
+    {"run": cmd_run, "frozen": cmd_frozen, "report": cmd_report, "compare": cmd_compare}[a.cmd](a)
 
 
 if __name__ == "__main__":

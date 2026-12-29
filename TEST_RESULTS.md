@@ -1,5 +1,10 @@
 # Test Results
 
+## 2026-12-29 (milestone 8: physical rescan reliability)
+
+- pytest 411 passed (new tests/test_m8_recognition_reliability.py 42: Energy symbol read as punctuation, digit, letter or missing; generic "Energy"; image type conflicting with the collector number; title type word conflicting; number alone never accepting; genuine R Energy and Double Turbo Energy; fuzzy score not inflated; support-first order; region set codes parsed anywhere in a crop and adopted only when crops agree; oversized and standard logo layouts, upside down, near misses (no ears, swapped or wrong digits, misplaced ears), plain card; glyph classifier, colour conflict, no glyph, unavailable. Updated: tests/test_set_codes.py Energy cases now need the image type and gain unknown, conflict and unavailable cases; tests/test_physical_fixtures.py passes the real reference glyphs.) Browser 25 of 25 and 24 of 24 against a scratch frontend build (playwright 1.65.3).
+- Physical regression (hardware-tested scans, development data): both 22-card batches 21 correct, 0 wrong, 0 unresolved, 1 unverifiable (was 17 / 0 / 4 / 1); cross-scan agreement 22/22 (was 20/22); repeat runs identical. Baseline replay at 9ec16f0 reproduced every stored outcome.
+
 ## 2026-12-29 (milestone 7 review findings)
 
 - pytest 366 passed (new: tests/test_premium_variants.py 25, tests/test_valuation.py 5, condition regressions for silver borders, broken outlines, low-contrast corners, unsupported model grades, retries and schema; concurrency regressions for detail writes, the runner completion hook and catalog threads). 30 of 30 isolated full runs clean (previously 3 of 27 failed). Browser 25 of 25 and 24 of 24 (playwright pinned to 1.65.3). Condition diagnostics on 40 physical scans: development evidence only, condition not independently known.

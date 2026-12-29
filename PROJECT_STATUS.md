@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-29 (sol), milestone 7 review findings (premium safeguard, one valuation service, condition reliability, test reliability) after milestone 6 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
+Last updated: 2026-12-29 (sol), milestone 8 physical rescan reliability (Basic Energy type from the card image, no inflated name fallback, oversized anniversary logo, printed codes from region crops; both 22-card physical batches 21 correct / 0 wrong / 0 unresolved, cross-scan agreement 22/22) after milestone 7 review findings. Branch `dev/sol-phase0-1` (not merged). Codex deploys to 8421: VALIDATION_HANDOFF.md "Milestone 8" section 8.
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
