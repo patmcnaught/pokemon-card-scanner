@@ -28,6 +28,7 @@ The World Championship ties that dominated M3 are gone: the collection profile e
 | Thorough second pass on unresolved cards (number regions at 3x with five preprocessing variants, title band, twice the visual candidates; the first pass's result is kept unless the second is accepted) | test4/test5 thorough vs balanced | BENCHMARK_RESULTS.md "Processing modes" |
 | Deferred finish questions | Replay on test2/test3 held-out outputs with catalog prices | 302 of 635 and 208 of 279 finish questions deferred |
 | High-value name-only rule (no acceptance from a name-only pool for products worth $50 or more) | Added after the test5 error; replay on all recorded runs | Removes the test5 error and no other; costs 3 to 18 correct matches per set |
+| Classic Collection reprint rule (when an anniversary reprint with the same artwork and number is a candidate, model and visual agreement cannot accept) | Added after the second test5 error (Dark Tyranitar 19/109); replay on all recorded runs | Removes 2 errors (test2, test5) for 8 correct matches on about 3,400 cards; a broader guard on every stamped variant was rejected (20 to 44 correct per test5 run) |
 
 ## M4.3 Second-pass techniques: evaluated, deferred or rejected
 

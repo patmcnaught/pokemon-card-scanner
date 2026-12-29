@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-28 (sol), milestone 4 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
+Last updated: 2026-12-29 (sol), milestone 4 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
@@ -18,7 +18,7 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 | Visual front/back classification | Local OpenCV features + learned back library; no LLM | simulated; thresholds need calibration on real scans |
 | Inventory: permanent UUID, SKU, batch, scan order, box/row/divider/position, labels | Implemented; every physical sheet (incl. quarantined and skipped) keeps its slot | simulated + software-tested end to end |
 | Persistent job queue (transfer, ingest, identify, price, draft, backup) | Implemented; restart recovery, retries, pause/cancel, NAS retry | simulated + software-tested end to end |
-| Local identification (milestone 3 recognizer: region OCR, catalog, visual matching, qwen4 + qwen3-vl:32b escalation, calibrated gates) | Implemented; three decision levels (base identity, exact product, printing) | software-tested on independent held-out sets: test2 77.8% correct / 0.21% wrong (1,401 cards); test3 77.8% / 0.14% with escalation (699 cards), English 85.8% |
+| Local identification (milestone 3 recognizer: region OCR, catalog, visual matching, qwen4 + qwen3-vl:32b escalation, calibrated gates) | Implemented; three decision levels (base identity, exact product, printing) | software-tested on independent held-out sets: test2 77.8% correct / 0.21% wrong (1,401 cards); test3 77.8% / 0.14% with escalation (699 cards), English 85.8%; test5 (795 cards, M4) balanced 82.1% / 2 wrong, thorough 82.8% / 1 wrong, both error types now blocked by gate rules |
 | Manual corrections and confirmed-reference library | Implemented (API and review UI) | simulated |
 | Collection profile (World Championship Deck excluded, owner-confirmed) | Implemented, reversible setting | simulated + software-tested on test4/test5 |
 | Processing modes (Fast, Balanced, Thorough) and second pass on existing records | Implemented | software-tested on test4/test5 |

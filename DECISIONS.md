@@ -105,3 +105,10 @@ The app has no user accounts, so a middleware rejects clients outside loopback a
 
 ## 2026-12-28 (M4): Evaluation-only models removed
 qwen3-vl:30b and gemma3:27b were removed after checking that no other application, agent or configuration on Sol referenced them (36.1 GB reclaimed). qwen4, qwen3-vl:32b, qwen3.6 and qwen3-coder-next are kept.
+
+## 2026-12-29 (M4): Gate rules from the test5 errors; test6 before the next change
+Two automatic errors on test5 led to two narrow rules: no acceptance from a name-only pool for products worth $50 or more (`REC_NAME_ONLY_MAX_USD`), and no acceptance by model and visual agreement when a Classic Collection reprint (same artwork and number) is among the candidates. Each was chosen by replay on every recorded run (calib, test2 to test5) for the smallest coverage cost that removes the error. Rejected: guarding every stamped variant (removes the error but costs 20 to 44 correct matches per test5 run); adding Classic Collection to the stamped list alone (does not stop the error). Because test5 informed these rules, it is no longer a clean held-out set for them; the next gate change is measured on a new set (test6).
+
+## 2026-12-29 (M4): Balanced stays the default mode
+On test5, Thorough's second pass was accepted on 21 of 157 unresolved cards, all correct (mostly vintage English numbers), for about 1.8x the mean time per card. It is offered as the targeted second pass from the review screen and as a mode for vintage batches rather than as the default.
+

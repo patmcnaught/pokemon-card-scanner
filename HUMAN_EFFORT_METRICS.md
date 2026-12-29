@@ -23,18 +23,18 @@ Effort categories for the whole inventory (per card): no identification interven
 
 What a reviewer would be asked per 1,000 cards, from the held-out benchmark results (`scripts/review_buckets.py`; catalog images and simulated scans; condition review is always needed and not counted here):
 
-| Question | test2 (1,401 cards) | test3 (699, with escalation) |
-|---|---|---|
-| None (identity and printing automatic) | 319 | 379 |
-| Finish: needs a decision | 237 | 101 |
-| Finish: deferred (no printing would be listed individually) | 216 | 298 |
-| Edition | 8 | 1 |
-| Choose among candidates | 184 | 170 |
-| Catalog search | 36 | 50 |
+| Question | test2 (1,401 cards) | test3 (699, with escalation) | test5 (795, balanced) |
+|---|---|---|---|
+| None (identity and printing automatic) | 319 | 379 | 369 |
+| Finish: needs a decision | 237 | 101 | 248 |
+| Finish: deferred (no printing would be listed individually) | 216 | 298 | 195 |
+| Edition | 8 | 1 | 13 |
+| Choose among candidates | 184 | 170 | 131 |
+| Catalog search | 36 | 50 | 45 |
 
 Against the targets (identification only):
-- "95% resolved automatically or with one confirmation": test2 96.4%, test3 95.0% (everything except catalog search).
-- "Less than 5% needing substantial manual investigation" (catalog search): test2 3.6%, test3 5.0%.
+- "95% resolved automatically or with one confirmation": test2 96.4%, test3 95.0%, test5 95.5% balanced and 96.1% thorough (everything except catalog search).
+- "Less than 5% needing substantial manual investigation" (catalog search): test2 3.6%, test3 5.0%, test5 4.5% balanced and 3.9% thorough.
 - "Less than 15 human minutes per 1,000 cards": not measured yet. Without the deferred finish questions, test3 leaves about 270 one-click decisions (finish, edition, candidates) and 50 searches per 1,000 cards. At an assumed 2 s per click and 30 s per search that is about 9 + 25 = 34 minutes: catalog searches dominate, so reducing retrieval failures (number not read) matters more than faster clicks. This is an assumption, not a measurement.
 
-test4 and test5 counts are in BENCHMARK_RESULTS.md.
+test4 counts and the test5 fast and thorough columns are in BENCHMARK_RESULTS.md "Milestone 4".
