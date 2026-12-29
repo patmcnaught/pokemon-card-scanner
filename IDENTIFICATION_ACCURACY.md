@@ -1,6 +1,72 @@
 # Identification Accuracy
 
-Milestone 3 working document: failure analysis, design of the multi-stage recognizer, experiments and limits. Benchmark numbers live in BENCHMARK_RESULTS.md.
+Working document: failure analysis, recognizer design, experiments and limits. Benchmark numbers live in BENCHMARK_RESULTS.md. Milestone 4 first; milestone 3 below.
+
+# Milestone 4
+
+## M4.1 Where review effort goes (held-out results, `scripts/review_buckets.py`)
+
+| Review cause | test2 (1,401) | test3 (699, escalation) |
+|---|---|---|
+| Stamped or promo variant among candidates (Prize Pack, League, Deck/Blister Exclusive, prerelease, staff) | 190 (13.6%) | 49 (7.0%) |
+| Japanese: number read, visual does not confirm one candidate | 10 (0.7%) | 55 (7.9%) |
+| Number and name not read: true card never a candidate | 48 (3.4%) | 30 (4.3%) |
+| Reprints with the same number and name, visual not decisive | 33 (2.4%) | 5 (0.7%) |
+| Number not read: name-only or corrected pool | 9 (0.6%) | 7 (1.0%) |
+| True product missing although number read | 2 (0.1%) | 5 (0.7%) |
+| Basic or special energy with many printings | 3 (0.2%) | 0 |
+
+The World Championship ties that dominated M3 are gone: the collection profile excludes those products (owner-confirmed). The largest workflow load is not product identification but **finish confirmation**: 399 to 453 cards per 1,000 have a known product and an open finish. Most of these are worth little in every finish: 75% (test3) and 48% (test2) of finish questions are on cards where even the most valuable printing would not reach the minimum net proceeds for an individual listing. These are now deferred (REVIEW_WORKFLOW.md): the finish stays unknown and the card goes to a lot or bulk.
+
+## M4.2 Changes and how each was evaluated
+
+| Change | Evaluation | Result |
+|---|---|---|
+| Collection profile: World Championship Deck excluded (owner-confirmed); an exclusion needs positive visual support when it makes a candidate unique | test4/test5 balanced with the profile on vs off, same cards | BENCHMARK_RESULTS.md "Collection profile" |
+| Back-design inference removed from processing | Unit tests for driver, duplex-order, filename and unpaired cards | Pairing never passes back information |
+| Matches with no listed or only unpriced printings need a finish | Reporting correction (13 test3 matches looked resolved) | Defect fixed; regression test |
+| Thorough second pass on unresolved cards (number regions at 3x with five preprocessing variants, title band, twice the visual candidates; the first pass's result is kept unless the second is accepted) | test4/test5 thorough vs balanced | BENCHMARK_RESULTS.md "Processing modes" |
+| Deferred finish questions | Replay on test2/test3 held-out outputs with catalog prices | 302 of 635 and 208 of 279 finish questions deferred |
+| High-value name-only rule (no acceptance from a name-only pool for products worth $50 or more) | Added after the test5 error; replay on all recorded runs | Removes the test5 error and no other; costs 3 to 18 correct matches per set |
+
+## M4.3 Second-pass techniques: evaluated, deferred or rejected
+
+| Technique | Status | Reason |
+|---|---|---|
+| Higher-resolution targeted crops, extra OCR preprocessing (3x, CLAHE, sharpen, invert, Otsu, plain) | Implemented as Thorough mode, benchmarked | It targets "number not read". Results: BENCHMARK_RESULTS.md |
+| Additional candidate comparison (twice the visual pool) | Part of Thorough mode | Same |
+| Independent model verification | Already in Balanced (qwen3-vl:32b escalation with visual agreement) | M3 |
+| HP extraction | Already used for name-only pools (M3) | |
+| Localized stamp detection | Deferred to real scans | Catalog references and simulated scans do not show the few-millimetre stamps reliably; the review UI shows the scan's stamp area next to each candidate's instead |
+| Set symbol recognition | Deferred to real scans | The symbol is about 2 mm; at the benchmark's catalog resolution the crops are a few pixels. Shown as a magnifier for the reviewer |
+| Copyright year, illustrator, attack names | Not started | The catalog index has no illustrator or attack text, so these cannot separate candidates without a new data source |
+| Border comparison (yellow vs silver, Shadowless shadow) | Deferred to real scans | Requires real print colour; the magnifiers and comparison strip cover it for review |
+| Another general model comparison | Not done | The brief asks for one only against a specific failure category; none of the remaining categories is a model-choice problem |
+
+## M4.4 Finish and edition: what a static scan can show
+
+| Property | Static flatbed scan | Needs changing light or angle |
+|---|---|---|
+| 1st Edition stamp, Shadowless (no shadow on the art box), promo, prerelease, staff, Pokémon Center and other stamps | Yes: printed ink, visible at 300 to 600 DPI | No |
+| Set symbol, collector number, border colour, text differences | Yes | No |
+| Holofoil (art box foil) | Uncertain: flatbed light is fixed, so foil may appear as flat grey, glare or texture depending on the pattern | Usually: foil flashes as the light angle changes |
+| Reverse holofoil (foil outside the art box) | Uncertain, as above | Usually |
+| Special patterns (Poké Ball, Master Ball, cosmos, cracked ice) | Pattern shape may be visible as texture; not verified | Usually |
+
+**Accuracy is not claimed for any automatic finish detection: no real scanner samples exist.** What is in place:
+1. **Catalog elimination:** only the product's catalog printings are offered (a common with Normal and Reverse Holofoil never shows Holofoil). Edition siblings that are separate catalog products (Base Set vs Shadowless) are offered as an edition question.
+2. **Fast manual confirmation:** N / H / R / F / U keys, prices shown per option, grouped review for identical physical cards after an explicit confirmation.
+3. **Deferral:** finish questions that cannot change what happens to the card are deferred (never guessed).
+4. **Supplemental photo workflow:** for cards where the finish matters, V flags the card and Attach photo stores a phone photo taken with light at an angle (or a stamp close-up). Recommended capture: card flat on a dark surface, phone directly above, a desk lamp moved from one side to the other, two photos. The reviewer compares them; foil areas change brightness and flat ink does not. No automatic decision is made from photos.
+
+Candidate techniques once real scans exist (in order): (a) stamp and edition template comparison of the scan's stamp, edition-mark and border regions against each candidate's own reference; (b) texture statistics (local variance, high-frequency energy) inside and outside the art box, calibrated on scans of known normal, holo and reverse-holo cards; (c) analysis of the two angled-light photos (difference image by region). Each would be accepted only with a calibrated, held-out false-positive rate.
+
+## M4.5 Visual reference library
+
+- **Owner library (built):** a manual choice in review (or a correction) stores the card's scan as a confirmed reference for that exact product (`confirmed_references`, with source `review:<action>` or `correction`), keeps the original prediction on the card and keeps the physical inventory id. Visual matching compares new scans with up to five confirmed references for that product, as well as the catalog image. A reference supports only its own product. Unverified predictions are never added. The finish or condition of one copy is never applied to another copy.
+- **Full catalog library (not downloaded; needs approval):** 59,564 products at a measured 64.7 KB per 400 px TCGplayer image = **about 3.9 GB**, plus about 0.2 GB of feature-print vectors (SIFT descriptors computed on demand, or about 3.8 GB if precomputed). Benefit: candidates for cards whose number and name are not read (30 of 699 in test3, the main source of catalog searches) by nearest-neighbour search over the whole catalog instead of an empty pool; expected to turn part of the "search" bucket into "choose among candidates". **Permissions are unclear:** TCGCSV's FAQ says of card images "For the most part, you can't" use them; pokemontcg.io states no image terms. Images would stay local and uncommitted. The current on-demand cache already holds 10,580 references (668 MB).
+
+# Milestone 3
 
 ## 1. Failure analysis of the milestone 2 benchmark
 
