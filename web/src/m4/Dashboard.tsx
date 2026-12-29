@@ -1,0 +1,204 @@
+import { useQuery } from "@tanstack/react-query";
+import { money, review, workspace } from "./api";
+
+export function DashboardView({ onQueue }: { onQueue: (queue: string) => void }) {
+  const q = useQuery({ queryKey: ["dashboard"], queryFn: workspace.dashboard, refetchInterval: 10_000 });
+  const m = useQuery({ queryKey: ["rmetrics"], queryFn: review.metrics, refetchInterval: 30_000 });
+  if (q.isLoading) return <div className="empty big">Loading dashboard…</div>;
+  if (q.isError || !q.data) return <div className="error-box">Dashboard unavailable: {(q.error as Error)?.message}</div>;
+  const d = q.data;
+  const c = d.counts;
+  const ai = d.ai;
+  const eff = m.data?.overall;
+  const pct = (n: number) => (c.total ? `${Math.round((100 * n) / c.total)}%` : "-");
+  return (
+    <div className="dash">
+      <div className="dash-row status-row">
+        <Pill ok={d.connectivity.sol.ok} label="Sol" detail="this machine" />
+        <Pill
+          ok={d.connectivity.scanner.probed ? !!d.connectivity.scanner.available : null}
+          label="Scanner"
+          detail={d.connectivity.scanner.probed ? (d.connectivity.scanner.available ? "connected" : "offline") : "not probed"}
+        />
+        <Pill ok={d.connectivity.local_ai.ok} label="Local AI" detail={ai.ollama.ok ? `${ai.ollama.loaded.length} model(s) loaded` : "Ollama unreachable"} />
+        <Pill ok={!ai.cloud.enabled} label="Cloud AI" detail={ai.cloud.enabled ? "ENABLED" : `disabled · $${ai.cloud.spend_usd.toFixed(2)} spent`} />
+        <span className="spacer" />
+        <span className="dim small">
+          Batch {d.current_batch ? <span className="mono">{d.current_batch.id}</span> : "none"} · mode <b>{ai.mode}</b>
+        </span>
+      </div>
+
+      <div className="dash-grid">
+        <section className="box">
+          <h4>Pipeline</h4>
+          <div className="funnel">
+            <Stat n={c.total} label="Cards in inventory" />
+            <Stat n={c.awaiting_processing} label="Awaiting processing" />
+            <Stat n={c.identified} label="Identified (product)" sub={pct(c.identified)} />
+            <Stat n={c.fully_resolved} label="Fully resolved" sub={`${pct(c.fully_resolved)} · product + printing`} accent />
+            <Stat n={c.awaiting_identification_review} label="Need identification" onClick={() => onQueue("candidates")} />
+            <Stat n={c.needs_finish} label="Finish to confirm" onClick={() => onQueue("finish")} />
+            <Stat n={c.needs_edition} label="Edition to confirm" onClick={() => onQueue("edition")} />
+            <Stat n={c.needs_condition} label="Condition to assess" onClick={() => onQueue("condition")} />
+            <Stat n={c.image_exceptions} label="Image exceptions" onClick={() => onQueue("image")} warn={c.image_exceptions > 0} />
+            <Stat n={c.drafts_ready} label="Drafts ready" />
+            <Stat n={c.approved} label="Approved to publish" />
+            <Stat n={c.active_listings} label="Active listings" />
+            <Stat n={c.sold} label="Sold" />
+          </div>
+        </section>
+
+        <section className="box">
+          <h4>Value</h4>
+          <table className="kvt">
+            <tbody>
+              <tr>
+                <td>Estimated market value</td>
+                <td className="num">
+                  {money(d.value.estimated_market_min)} <span className="dim">to {money(d.value.estimated_market_max)}</span>
+                </td>
+              </tr>
+              <tr>
+                <td>Fully resolved cards (market)</td>
+                <td className="num">{money(d.value.resolved_market)}</td>
+              </tr>
+              <tr>
+                <td>Estimated net liquidation proceeds</td>
+                <td className="num accent">{money(d.value.estimated_net_proceeds)}</td>
+              </tr>
+              <tr>
+                <td>Confirmed listing value</td>
+                <td className="num">{money(d.value.confirmed_listing_value)}</td>
+              </tr>
+              <tr>
+                <td>Actual sales</td>
+                <td className="num dim">{d.value.actual_sales == null ? "not tracked yet" : money(d.value.actual_sales)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="dim small">
+            Estimates: {d.value.notes.estimated}. Net uses the minimum plausible value, not the maximum. Confirmed: {d.value.notes.confirmed}.
+          </p>
+        </section>
+
+        <section className="box">
+          <h4>Processing and local AI</h4>
+          <table className="kvt">
+            <tbody>
+              <tr>
+                <td>Queue depth</td>
+                <td className="num">
+                  {Object.entries(ai.processing.queue_depth).map(([k, v]) => `${k} ${v}`).join(" · ") || "empty"}
+                </td>
+              </tr>
+              <tr>
+                <td>Throughput (10 min)</td>
+                <td className="num">{ai.processing.cards_per_minute_10min} cards/min</td>
+              </tr>
+              <tr>
+                <td>Remaining time</td>
+                <td className="num">{ai.processing.eta_minutes != null ? `${ai.processing.eta_minutes} min` : "-"}</td>
+              </tr>
+              <tr>
+                <td>Average recognition time</td>
+                <td className="num">{ai.stats_since_start.avg_seconds_per_card ?? "-"} s</td>
+              </tr>
+              <tr>
+                <td>Escalations (qwen3-vl:32b)</td>
+                <td className="num">
+                  {ai.stats_since_start.escalations ?? 0}
+                  {ai.stats_since_start.escalation_rate != null ? ` (${Math.round(100 * (ai.stats_since_start.escalation_rate as number))}%)` : ""}
+                </td>
+              </tr>
+              {Object.entries(ai.models).map(([role, mm]) => (
+                <tr key={role}>
+                  <td>{role === "reader" ? "Reader model" : "Escalation model"}</td>
+                  <td className="num">
+                    <span className="mono">{mm.name}</span>{" "}
+                    <span className={mm.installed ? "ok-t" : "err-t"}>{mm.installed ? (mm.loaded ? `loaded ${mm.loaded.size_gb} GB` : "installed") : "missing"}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="box">
+          <h4>Review effort (measured)</h4>
+          {eff && eff.cards_reviewed > 0 ? (
+            <table className="kvt">
+              <tbody>
+                <tr>
+                  <td>Cards reviewed</td>
+                  <td className="num">{eff.cards_reviewed}</td>
+                </tr>
+                <tr>
+                  <td>Median / P95 per card</td>
+                  <td className="num">
+                    {eff.median_seconds_per_card} s / {eff.p95_seconds_per_card} s
+                  </td>
+                </tr>
+                <tr>
+                  <td>Cards per active minute</td>
+                  <td className="num">{eff.cards_per_minute}</td>
+                </tr>
+                <tr>
+                  <td>Identification minutes per 1,000 cards</td>
+                  <td className="num accent">{eff.human_minutes_per_1000_cards_identification ?? "-"}</td>
+                </tr>
+              </tbody>
+            </table>
+          ) : (
+            <p className="dim">No review sessions measured yet. Start a session in Review to measure active time.</p>
+          )}
+          {eff?.effort_categories && (
+            <div className="effort">
+              {Object.entries(eff.effort_categories).map(([k, v]) => (
+                <div key={k}>
+                  <span className="dim small">{k.replace(/_/g, " ")}</span> <b>{v}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="box span2">
+          <h4>Review queues</h4>
+          <div className="queues">
+            {Object.entries(d.review_queues).map(([k, v]) => (
+              <button key={k} className="qbtn" onClick={() => onQueue(k)} disabled={v === 0}>
+                <b>{v}</b> {k.replace(/_/g, " ")}
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Pill({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) {
+  return (
+    <span className="pill">
+      <span className={`dot ${ok === null ? "idle" : ok ? "ok" : "err"}`} />
+      <b>{label}</b> <span className="dim">{detail}</span>
+    </span>
+  );
+}
+
+function Stat({ n, label, sub, onClick, accent, warn }: {
+  n: number;
+  label: string;
+  sub?: string;
+  onClick?: () => void;
+  accent?: boolean;
+  warn?: boolean;
+}) {
+  return (
+    <div className={`stat ${onClick ? "click" : ""} ${accent ? "accent" : ""} ${warn ? "warn" : ""}`} onClick={onClick}>
+      <div className="stat-n">{n ?? 0}</div>
+      <div className="stat-l">{label}</div>
+      {sub && <div className="stat-s">{sub}</div>}
+    </div>
+  );
+}

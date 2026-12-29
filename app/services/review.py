@@ -208,7 +208,7 @@ def question(card, catalog) -> dict:
     if not d.get("condition_reviewed"):
         return {"kind": "condition", "prompt": "Condition of this copy",
                 "options": [{"key": k, "condition": c.value, "label": c.to_tcgplayer()}
-                            for k, c in zip("QWERT", Condition)]}
+                            for k, c in zip("12345", Condition)]}
     return {"kind": "done", "prompt": "Nothing left to review", "options": []}
 
 
@@ -564,9 +564,27 @@ class ReviewService:
             if session_id:
                 c.execute("UPDATE review_sessions SET updated_at=?, position_card_id=? WHERE id=?",
                           (time.time(), card_id, session_id))
-        if changed and self.queue and card.catalog_entry and action in ("select", "printing", "edition", "condition"):
-            self.queue.enqueue("price", card_id, force=True)   # re-price, then re-draft
+        if changed and card.catalog_entry and action in ("select", "printing", "edition", "condition"):
+            if self.queue:
+                self.queue.enqueue("price", card_id, force=True)   # re-price, then re-draft
+            else:
+                self.reprice(card_id)                              # no worker running: price now (no draft)
         return {"action_id": action_id, "card": self.detail(card_id)}
+
+    def reprice(self, card_id: str) -> None:
+        """Fresh suggested price from the current identity and printing (same rules as the price job)."""
+        from app.services.pricing import suggest
+        card = self.db.get_card(card_id)
+        if not card or not card.catalog_entry:
+            return
+        d = dict(card.details or {})
+        rec = suggest(card.catalog_entry.market_price, d.get("price_printing"), bool(d.get("printing")),
+                      retrieved_at=self.catalog.built_at() if self.catalog and hasattr(self.catalog, "built_at") else None)
+        d["pricing"] = rec
+        card.details = d
+        if not d.get("price_manual") and rec.get("suggested_price"):
+            card.price_cents = int(round(rec["suggested_price"] * 100))
+        self.db.update_card(card)
 
     def undo(self, action_id: Optional[int] = None, session_id: Optional[str] = None) -> dict:
         """Undo one action (default: the session's latest). Refused if the card changed since."""

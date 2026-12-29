@@ -1,0 +1,827 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { imageUrl, money, productImageUrl, review } from "./api";
+import type { CardDetail, CatalogHit, Option, ReviewItem, ReviewSession } from "./api";
+import { ACTION_LABELS, OPTION_ACTION, isTyping, keyLabel, loadKeys, resolve } from "./keys";
+import type { ActionName } from "./keys";
+import { Loupe, Viewer } from "./Viewer";
+import { REGIONS, regionStyle, useViewer } from "./regions";
+
+const QUESTION_LABEL: Record<string, string> = {
+  candidates: "Choose product",
+  search: "Search catalog",
+  edition: "Edition",
+  finish: "Finish",
+  condition: "Condition",
+  image: "Image exception",
+  done: "Resolved",
+};
+const IDLE_MS = 30_000;
+const STORE = "pcs.review.state.v1";
+
+function useActiveTime(cardId: string | null) {
+  // Active interaction time for the current card: counted only while the page is visible and
+  // the last input was within IDLE_MS (idle time excluded).
+  const acc = useRef(0);
+  const last = useRef(0);
+  const tick = useRef(0);
+  useEffect(() => {
+    acc.current = 0;
+    last.current = Date.now();
+    tick.current = Date.now();
+    const bump = () => {
+      last.current = Date.now();
+    };
+    const t = window.setInterval(() => {
+      const now = Date.now();
+      if (document.visibilityState === "visible" && now - last.current < IDLE_MS) acc.current += now - tick.current;
+      tick.current = now;
+    }, 250);
+    window.addEventListener("keydown", bump);
+    window.addEventListener("mousemove", bump);
+    window.addEventListener("mousedown", bump);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener("keydown", bump);
+      window.removeEventListener("mousemove", bump);
+      window.removeEventListener("mousedown", bump);
+    };
+  }, [cardId]);
+  return useCallback(() => Math.round(acc.current), []);
+}
+
+function preload(ids: string[], qc: ReturnType<typeof useQueryClient>) {
+  for (const id of ids) {
+    qc.prefetchQuery({ queryKey: ["rcard", id], queryFn: () => review.card(id), staleTime: 30_000 });
+    const im = new Image();
+    im.src = imageUrl(id, "front");
+  }
+}
+
+export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => void }) {
+  const qc = useQueryClient();
+  const saved = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORE) || "{}");
+    } catch {
+      return {};
+    }
+  }, []);
+  const [queue, setQueue] = useState<string>(saved.queue || "unresolved");
+  const [sort, setSort] = useState<string>(saved.sort || "scan_order");
+  const [currentId, setCurrentId] = useState<string | null>(saved.current || null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [highlight, setHighlight] = useState(0);
+  const [side, setSide] = useState<"front" | "back">("front");
+  const [fullRes, setFullRes] = useState(false);
+  const [toast, setToast] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [summary, setSummary] = useState<ReviewSession | null>(null);
+  const [busy, setBusy] = useState(false);
+  const keys = useMemo(loadKeys, []);
+  const viewer = useViewer();
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const q = useQuery({ queryKey: ["rqueue", queue, sort], queryFn: () => review.queue(queue, sort) });
+  const sessionQ = useQuery({ queryKey: ["rsession"], queryFn: review.currentSession });
+  const session = sessionQ.data ?? null;
+  const items = useMemo(() => q.data?.items ?? [], [q.data]);
+  const ids = useMemo(() => items.map((i) => i.id), [items]);
+
+  // current card: saved/explicit id when still in the queue, else the session position, else the first
+  const cur = useMemo(() => {
+    if (currentId && ids.includes(currentId)) return currentId;
+    if (session?.position_card_id && ids.includes(session.position_card_id)) return session.position_card_id;
+    return ids[0] ?? null;
+  }, [currentId, ids, session]);
+  const idx = cur ? ids.indexOf(cur) : -1;
+  const card = useQuery({ queryKey: ["rcard", cur], queryFn: () => review.card(cur as string), enabled: !!cur });
+  const d = card.data;
+  const activeMs = useActiveTime(cur);
+
+  useEffect(() => {
+    localStorage.setItem(STORE, JSON.stringify({ queue, sort, current: cur }));
+  }, [queue, sort, cur]);
+  useEffect(() => {
+    if (idx >= 0) preload(ids.slice(idx + 1, idx + 6), qc);
+  }, [idx, ids, qc]);
+
+  const flash = useCallback((text: string, kind: "ok" | "err" = "ok") => {
+    setToast({ text, kind });
+    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 2600);
+  }, []);
+
+  const go = useCallback(
+    (id: string | null) => {
+      setCurrentId(id);
+      setHighlight(0);
+      setSide("front");
+      setFullRes(false);
+      viewer.reset();
+      if (id && session) review.setSession(session.id, { position: id }).catch(() => undefined);
+    },
+    [session, viewer],
+  );
+  const next = useCallback(() => go(ids[Math.min(ids.length - 1, idx + 1)] ?? null), [go, ids, idx]);
+  const prev = useCallback(() => go(ids[Math.max(0, idx - 1)] ?? null), [go, ids, idx]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["rqueue"] }),
+      qc.invalidateQueries({ queryKey: ["rsession"] }),
+      qc.invalidateQueries({ queryKey: ["dashboard"] }),
+    ]);
+  }, [qc]);
+
+  const act = useCallback(
+    async (action: string, payload: Record<string, unknown> = {}, advance = true) => {
+      if (!cur || busy) return;
+      setBusy(true);
+      const following = ids[idx + 1] ?? null;
+      try {
+        const r = await review.act(cur, action, payload, session?.id ?? null, activeMs());
+        qc.setQueryData(["rcard", cur], r.card);
+        flash(`${action === "skip" ? "Skipped" : "Saved"}: ${r.card.name ?? cur}`);
+        await refresh();
+        if (advance) go(following);
+      } catch (e) {
+        flash((e as Error).message, "err");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [cur, busy, ids, idx, session, activeMs, qc, flash, refresh, go],
+  );
+
+  const choose = useCallback(
+    (o: Option, via = "candidate") => {
+      const kind = d?.question_detail.kind;
+      if (kind === "candidates") return act("select", { product_id: o.product_id, via });
+      if (kind === "edition" && o.product_id) return act("edition", { product_id: o.product_id });
+      if (kind === "edition" || kind === "finish") return act("printing", { printing: o.printing });
+      if (kind === "condition") return act("condition", { condition: o.condition });
+    },
+    [act, d],
+  );
+
+  const undo = useCallback(async () => {
+    try {
+      const r = await review.undo(session?.id ?? null);
+      flash(`Undid ${r.action}`);
+      qc.invalidateQueries({ queryKey: ["rcard", r.card_id] });
+      await refresh();
+      go(r.card_id);
+    } catch (e) {
+      flash((e as Error).message, "err");
+    }
+  }, [session, flash, qc, refresh, go]);
+
+  const options = useMemo(() => d?.question_detail.options ?? [], [d]);
+
+  // keyboard
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (bulkOpen || summary) {
+        if (e.key === "Escape") {
+          setBulkOpen(false);
+          setSummary(null);
+        }
+        return;
+      }
+      if (isTyping(e)) {
+        if (e.key === "Escape") (e.target as HTMLElement).blur();
+        return;
+      }
+      const a: ActionName | null = resolve(e, keys);
+      if (!a) return;
+      e.preventDefault();
+      const byAction = (name: ActionName) => options.find((o) => OPTION_ACTION[o.key] === name);
+      switch (a) {
+        case "accept": {
+          const o = options[highlight];
+          if (o) choose(o);
+          else if (d?.status === "matched" && d.question === "done") act("accept");
+          break;
+        }
+        case "toggleSide":
+          setSide((s) => (s === "front" ? "back" : "front"));
+          break;
+        case "zoom":
+          viewer.toggleZoom();
+          break;
+        case "fullRes":
+          setFullRes((f) => !f);
+          break;
+        case "skip":
+          act("skip");
+          break;
+        case "bulk":
+          act("bulk", {}, false);
+          break;
+        case "verify":
+          act("verify", { note: "needs supplemental photo / physical check" });
+          break;
+        case "next":
+          next();
+          break;
+        case "prev":
+          prev();
+          break;
+        case "undo":
+          undo();
+          break;
+        case "highlightUp":
+          setHighlight((h) => Math.max(0, h - 1));
+          break;
+        case "highlightDown":
+          setHighlight((h) => Math.min(Math.max(0, options.length - 1), h + 1));
+          break;
+        case "search":
+          searchRef.current?.focus();
+          break;
+        default: {
+          const o = byAction(a);
+          if (o) choose(o);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keys, options, highlight, choose, act, next, prev, undo, viewer, d, bulkOpen, summary]);
+
+  const startSession = async () => {
+    const s = await review.startSession(queue, sort);
+    qc.setQueryData(["rsession"], s);
+    flash("Review session started");
+  };
+  const setStatus = async (status: string) => {
+    if (!session) return;
+    const s = await review.setSession(session.id, { status });
+    if (status === "ended") {
+      setSummary(s);
+      qc.setQueryData(["rsession"], null);
+    } else qc.setQueryData(["rsession"], s);
+  };
+
+  const toggleSel = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const counts = q.data?.counts ?? {};
+  const src = cur ? imageUrl(cur, side, fullRes) : "";
+  const front = cur ? imageUrl(cur, "front") : "";
+
+  return (
+    <div className="review">
+      <aside className="rq">
+        <div className="rq-head">
+          <select value={queue} onChange={(e) => setQueue(e.target.value)} aria-label="Review queue">
+            {Object.entries(q.data?.queues ?? { unresolved: "All unresolved" }).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label} ({counts[k] ?? 0})
+              </option>
+            ))}
+          </select>
+          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
+            <option value="scan_order">Scan order</option>
+            <option value="value">Highest value</option>
+            <option value="spread">Largest price difference</option>
+            <option value="priority">Review priority</option>
+            <option value="confidence">Lowest confidence</option>
+            <option value="fastest">Fastest to resolve</option>
+            <option value="set">Set</option>
+            <option value="issue">Issue</option>
+          </select>
+        </div>
+        <div className="rq-meta">
+          <span>
+            {q.data?.total ?? 0} cards{idx >= 0 ? ` · ${idx + 1} of ${ids.length}` : ""}
+          </span>
+          {selected.size > 0 && (
+            <span className="rq-sel">
+              {selected.size} selected
+              <button className="link" onClick={() => setBulkOpen(true)}>
+                Apply…
+              </button>
+              <button className="link" onClick={() => setSelected(new Set())}>
+                Clear
+              </button>
+            </span>
+          )}
+        </div>
+        <div className="rq-list" role="listbox" aria-label="Cards to review">
+          {q.isLoading && <div className="empty">Loading…</div>}
+          {!q.isLoading && items.length === 0 && (
+            <div className="empty">
+              <b>Nothing to review here.</b>
+              <br />
+              This queue is empty.
+            </div>
+          )}
+          {items.map((it) => (
+            <QueueRow key={it.id} it={it} active={it.id === cur} checked={selected.has(it.id)} onClick={() => go(it.id)} onCheck={() => toggleSel(it.id)} />
+          ))}
+        </div>
+        <SessionBar session={session} onStart={startSession} onStatus={setStatus} />
+      </aside>
+
+      <section className="rv">
+        {!cur && <div className="empty big">Select a card</div>}
+        {cur && (
+          <>
+            <div className="rv-top">
+              <div className="seg">
+                <button className={side === "front" ? "on" : ""} onClick={() => setSide("front")}>
+                  Front
+                </button>
+                <button className={side === "back" ? "on" : ""} onClick={() => setSide("back")} disabled={d ? !d.has_back : false}>
+                  Back
+                </button>
+              </div>
+              <button className={`chip ${viewer.view.scale > 1 ? "on" : ""}`} onClick={viewer.toggleZoom}>
+                Zoom <kbd>{keyLabel(keys.zoom)}</kbd>
+              </button>
+              <button className={`chip ${fullRes ? "on" : ""}`} onClick={() => setFullRes((f) => !f)}>
+                Full resolution <kbd>{keyLabel(keys.fullRes)}</kbd>
+              </button>
+              <span className="spacer" />
+              <button className="chip" onClick={prev} disabled={idx <= 0}>
+                <kbd>{keyLabel(keys.prev)}</kbd> Prev
+              </button>
+              <button className="chip" onClick={next} disabled={idx >= ids.length - 1}>
+                Next <kbd>{keyLabel(keys.next)}</kbd>
+              </button>
+            </div>
+            <Viewer
+              src={src}
+              alt={`${side} of ${cur}`}
+              view={viewer.view}
+              setView={viewer.setView}
+              badge={`${side.toUpperCase()}${fullRes ? " · original" : ""}`}
+            />
+            <div className="loupes">
+              {REGIONS.map((r) => (
+                <Loupe key={r.id} src={side === "front" ? front : src} box={r.box} label={r.label} onClick={() => viewer.focus(r.box)} />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="rp">
+        {cur && card.isLoading && <div className="empty">Loading card…</div>}
+        {card.isError && <div className="error-box">Could not load this card: {(card.error as Error).message}</div>}
+        {d && (
+          <CardPanel
+            d={d}
+            keys={keys}
+            highlight={highlight}
+            setHighlight={setHighlight}
+            choose={choose}
+            act={act}
+            searchRef={searchRef}
+            frontSrc={front}
+            onOpenCard={onOpenCard}
+          />
+        )}
+      </section>
+
+      {toast && <div className={`toast ${toast.kind}`}>{toast.text}</div>}
+      {bulkOpen && (
+        <BulkDialog
+          ids={[...selected]}
+          items={items.filter((i) => selected.has(i.id))}
+          onClose={() => setBulkOpen(false)}
+          onDone={async (msg) => {
+            setBulkOpen(false);
+            setSelected(new Set());
+            flash(msg);
+            await refresh();
+          }}
+          sessionId={session?.id ?? null}
+        />
+      )}
+      {summary && <SummaryDialog s={summary} onClose={() => setSummary(null)} />}
+    </div>
+  );
+}
+
+function QueueRow({ it, active, checked, onClick, onCheck }: {
+  it: ReviewItem;
+  active: boolean;
+  checked: boolean;
+  onClick: () => void;
+  onCheck: () => void;
+}) {
+  return (
+    <div className={`rq-row ${active ? "active" : ""}`} onClick={onClick} role="option" aria-selected={active}>
+      <input type="checkbox" checked={checked} onChange={onCheck} onClick={(e) => e.stopPropagation()} aria-label={`select ${it.sku}`} />
+      <div className="rq-main">
+        <div className="rq-name">
+          {it.name ?? <i>Unidentified</i>}
+          {it.number && <span className="dim"> #{it.number}</span>}
+        </div>
+        <div className="rq-sub">
+          <span className={`q q-${it.question}`}>{QUESTION_LABEL[it.question]}</span>
+          <span className="mono dim">{it.sku}</span>
+        </div>
+      </div>
+      <div className="rq-val">
+        <div className={it.value.known ? "" : "dim"}>{it.value.known ? money(it.value.max) : "?"}</div>
+        {it.flags.includes("high_value") && <span className="tag hv">HV</span>}
+        {it.flags.includes("japanese") && <span className="tag">JP</span>}
+        {it.flags.includes("stamp") && <span className="tag">ST</span>}
+        {it.flags.includes("duplicate") && <span className="tag warn">DUP</span>}
+      </div>
+    </div>
+  );
+}
+
+function SessionBar({ session, onStart, onStatus }: {
+  session: ReviewSession | null;
+  onStart: () => void;
+  onStatus: (s: string) => void;
+}) {
+  if (!session)
+    return (
+      <div className="sess">
+        <span className="dim">No review session: time is not being measured</span>
+        <button className="btn sm" onClick={onStart}>
+          Start session
+        </button>
+      </div>
+    );
+  const s = session.summary;
+  return (
+    <div className="sess">
+      <span className={`dot ${session.status === "active" ? "ok" : "warn"}`} />
+      <span>
+        {s.cards_reviewed} reviewed · {s.median_seconds_per_card ?? "-"} s median · {s.cards_per_minute ?? "-"}/min
+      </span>
+      <span className="spacer" />
+      {session.status === "active" ? (
+        <button className="btn sm ghost" onClick={() => onStatus("paused")}>
+          Pause
+        </button>
+      ) : (
+        <button className="btn sm ghost" onClick={() => onStatus("active")}>
+          Resume
+        </button>
+      )}
+      <button className="btn sm ghost" onClick={() => onStatus("ended")}>
+        End
+      </button>
+    </div>
+  );
+}
+
+function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, frontSrc, onOpenCard }: {
+  d: CardDetail;
+  keys: Record<ActionName, string>;
+  highlight: number;
+  setHighlight: (n: number) => void;
+  choose: (o: Option, via?: string) => void;
+  act: (a: string, p?: Record<string, unknown>, adv?: boolean) => void;
+  searchRef: React.RefObject<HTMLInputElement | null>;
+  frontSrc: string;
+  onOpenCard?: (id: string) => void;
+}) {
+  const qd = d.question_detail;
+  const loc = d.location;
+  const keyFor = (o: Option) => keyLabel(keys[OPTION_ACTION[o.key]] ?? o.key);
+  return (
+    <div className="panel">
+      <div className="pc-head">
+        <div>
+          <div className="pc-title">{d.name ?? "Unidentified card"}</div>
+          <div className="pc-sub">
+            {d.set ?? (d.base_identity?.number ? `number ${d.base_identity.number}` : "no set")}
+            {d.number && d.set ? ` · #${d.number}` : ""}
+            {d.printing ? ` · ${d.printing}` : ""}
+          </div>
+        </div>
+        <button className="link" onClick={() => onOpenCard?.(d.id)}>
+          Details
+        </button>
+      </div>
+      <div className="facts">
+        <Fact k="Location" v={loc.box ? `Box ${loc.box} · Row ${loc.row} · Pos ${loc.position}${loc.provisional ? " (recount)" : ""}` : "unassigned"} />
+        <Fact k="SKU" v={<span className="mono">{d.sku}</span>} />
+        <Fact k="Value" v={d.value.known ? (d.value.min === d.value.max ? money(d.value.min) : `${money(d.value.min)} – ${money(d.value.max)}`) : "unknown"} hint={d.value.reason} />
+        <Fact k="Est. net" v={money(d.expected_net)} hint="from the minimum plausible value, after assumed fees and shipping" />
+        <Fact k="Priority" v={d.priority_reason} />
+      </div>
+      <div className="why">
+        <div className="why-label">Why this card needs review</div>
+        <div>{qd.prompt}</div>
+        {d.evidence.slice(-2).map((e, i) => (
+          <div key={i} className="dim small">
+            {e}
+          </div>
+        ))}
+      </div>
+
+      <div className="question">
+        <div className="q-title">
+          <span className={`q q-${qd.kind}`}>{QUESTION_LABEL[qd.kind]}</span>
+          {qd.note && <span className="dim small">{qd.note}</span>}
+        </div>
+
+        {qd.kind === "candidates" && (
+          <div className="cands">
+            {qd.options.map((o, i) => (
+              <button key={o.product_id} className={`cand ${i === highlight ? "hl" : ""}`} onClick={() => choose(o)} onMouseEnter={() => setHighlight(i)}>
+                <img src={productImageUrl(o.product_id as number)} alt={o.label} loading="lazy" />
+                <div className="cand-body">
+                  <div className="cand-name">
+                    <kbd>{keyFor(o)}</kbd> {o.label}
+                  </div>
+                  <div className="dim small">
+                    {o.set} · #{o.number} {o.language === "Japanese" ? "· JP" : ""}
+                  </div>
+                  <div className="small">
+                    {o.price_min != null ? (o.price_min === o.price_max ? money(o.price_min) : `${money(o.price_min)} – ${money(o.price_max)}`) : "no price"}
+                    {o.visual_distance != null && <span className="dim"> · visual {o.visual_distance.toFixed(2)}</span>}
+                  </div>
+                  {(o.differences ?? []).length > 0 && <div className="diff">{(o.differences ?? []).join(" · ")}</div>}
+                </div>
+              </button>
+            ))}
+            {qd.options[highlight]?.product_id && (
+              <Compare scan={frontSrc} refSrc={productImageUrl(qd.options[highlight].product_id as number)} label={qd.options[highlight].set ?? ""} />
+            )}
+          </div>
+        )}
+
+        {(qd.kind === "finish" || qd.kind === "edition" || qd.kind === "condition") && (
+          <div className="opts">
+            {qd.options.map((o, i) => (
+              <button key={o.key + o.label} className={`opt ${i === highlight ? "hl" : ""}`} onClick={() => choose(o)} onMouseEnter={() => setHighlight(i)}>
+                <kbd>{keyFor(o)}</kbd>
+                <span className="opt-label">{o.label}</span>
+                <span className="dim small">{o.price_min != null ? money(o.price_min) : qd.kind === "condition" ? "" : "no price"}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {qd.kind === "search" && <SearchBox searchRef={searchRef} onPick={(h) => choose({ key: "", label: h.name, product_id: h.product_id }, "search")} extracted={d.extracted_text} base={d.base_identity} />}
+
+        {qd.kind === "image" && <div className="error-box">{qd.prompt}</div>}
+        {qd.kind === "done" && <div className="ok-box">Identification, printing and condition are resolved.</div>}
+      </div>
+
+      <div className="actions">
+        <button className="btn ghost sm" onClick={() => act("skip")}>
+          Skip <kbd>{keyLabel(keys.skip)}</kbd>
+        </button>
+        <button className="btn ghost sm" onClick={() => act("bulk", {}, false)}>
+          Bulk <kbd>{keyLabel(keys.bulk)}</kbd>
+        </button>
+        <button className="btn ghost sm" onClick={() => act("verify", { note: "needs supplemental photo / physical check" })}>
+          Verify / photo <kbd>{keyLabel(keys.verify)}</kbd>
+        </button>
+        <span className="dim small">
+          Undo <kbd>{keyLabel(keys.undo)}</kbd>
+        </span>
+      </div>
+      {d.flags.length > 0 && (
+        <div className="flags">
+          {d.flags.map((f) => (
+            <span key={f} className="tag">
+              {f.replace(/_/g, " ")}
+            </span>
+          ))}
+        </div>
+      )}
+      <details className="more">
+        <summary>Evidence and history</summary>
+        <ul className="ev">
+          {d.evidence.map((e, i) => (
+            <li key={i}>{e}</li>
+          ))}
+        </ul>
+        <div className="dim small">
+          {d.id_version} · readers {(d.readers ?? []).join(", ")} · {d.id_seconds ?? "?"} s
+        </div>
+        {d.history.length > 0 && (
+          <ul className="ev">
+            {d.history.map((h) => (
+              <li key={h.id} className={h.undone ? "strike" : ""}>
+                {new Date(h.created_at * 1000).toLocaleTimeString()} {h.action} {h.payload !== "{}" ? h.payload : ""} ({(h.active_ms / 1000).toFixed(1)} s)
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+      <KeyHints keys={keys} />
+    </div>
+  );
+}
+
+function Fact({ k, v, hint }: { k: string; v: React.ReactNode; hint?: string }) {
+  return (
+    <div className="fact" title={hint}>
+      <span className="fk">{k}</span>
+      <span className="fv">{v}</span>
+    </div>
+  );
+}
+
+function Compare({ scan, refSrc, label }: { scan: string; refSrc: string; label: string }) {
+  const regions = REGIONS.filter((r) => ["stamp", "num_l", "num_r", "symbol"].includes(r.id));
+  return (
+    <div className="compare">
+      <div className="cmp-head">
+        <span>Scan</span>
+        <span>Catalog: {label}</span>
+      </div>
+      {regions.map((r) => (
+        <div key={r.id} className="cmp-row">
+          <div className="cmp-img" style={regionStyle(scan, r.box)} title={r.label} />
+          <div className="cmp-img" style={regionStyle(refSrc, r.box)} title={r.label} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SearchBox({ searchRef, onPick, extracted, base }: {
+  searchRef: React.RefObject<HTMLInputElement | null>;
+  onPick: (h: CatalogHit) => void;
+  extracted: string[];
+  base: { name: string | null; number: string | null } | null;
+}) {
+  const [text, setText] = useState(() => [base?.name, base?.number].filter(Boolean).join(" "));
+  const [term, setTerm] = useState(text);
+  const [hl, setHl] = useState(0);
+  useEffect(() => {
+    const t = window.setTimeout(() => setTerm(text), 220);
+    return () => window.clearTimeout(t);
+  }, [text]);
+  const res = useQuery({ queryKey: ["csearch", term], queryFn: () => review.search(term), enabled: term.trim().length >= 2 });
+  const hits = res.data ?? [];
+  return (
+    <div className="search">
+      <input
+        ref={searchRef}
+        value={text}
+        placeholder="Name, set or number (e.g. pikachu 58/102)"
+        onChange={(e) => {
+          setText(e.target.value);
+          setHl(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") setHl((h) => Math.min(hits.length - 1, h + 1));
+          if (e.key === "ArrowUp") setHl((h) => Math.max(0, h - 1));
+          if (e.key === "Enter" && hits[hl]) onPick(hits[hl]);
+        }}
+      />
+      {extracted.length > 0 && <div className="dim small">Read from the card: {extracted.join(" · ")}</div>}
+      <div className="hits">
+        {res.isFetching && <div className="dim small">Searching…</div>}
+        {hits.map((h, i) => (
+          <button key={h.product_id} className={`hit ${i === hl ? "hl" : ""}`} onClick={() => onPick(h)} onMouseEnter={() => setHl(i)}>
+            <img src={productImageUrl(h.product_id)} alt="" loading="lazy" />
+            <span>
+              <b>{h.name}</b>
+              <span className="dim small">
+                {" "}
+                {h.set} · #{h.number} {h.language === "Japanese" ? "· JP" : ""}
+              </span>
+            </span>
+            <span className="small">{money(h.price_max)}</span>
+          </button>
+        ))}
+        {term.trim().length >= 2 && !res.isFetching && hits.length === 0 && <div className="dim small">No catalog match.</div>}
+      </div>
+    </div>
+  );
+}
+
+function KeyHints({ keys }: { keys: Record<ActionName, string> }) {
+  const shown: ActionName[] = ["accept", "toggleSide", "zoom", "skip", "bulk", "verify", "prev", "next", "undo", "search"];
+  return (
+    <div className="hints">
+      {shown.map((a) => (
+        <span key={a}>
+          <kbd>{keyLabel(keys[a])}</kbd> {ACTION_LABELS[a].replace(/ \(.*\)/, "")}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function BulkDialog({ ids, items, onClose, onDone, sessionId }: {
+  ids: string[];
+  items: ReviewItem[];
+  onClose: () => void;
+  onDone: (msg: string) => void;
+  sessionId: string | null;
+}) {
+  const [action, setAction] = useState("condition");
+  const [value, setValue] = useState("NM");
+  const [ack, setAck] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const run = async () => {
+    const payload = action === "condition" ? { condition: value } : action === "printing" ? { printing: value } : {};
+    try {
+      const r = await review.bulk(ids, action, payload, sessionId);
+      onDone(`Applied to ${r.applied.length} cards${r.failed.length ? `, ${r.failed.length} refused` : ""}`);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <div className="modal-bg" role="dialog" aria-modal="true">
+      <div className="modal">
+        <h3>Apply to {ids.length} physically distinct cards</h3>
+        <p className="dim">
+          Each card is recorded separately and can be undone one by one. Nothing is applied to cards you did not select.
+        </p>
+        <div className="row">
+          <select value={action} onChange={(e) => setAction(e.target.value)}>
+            <option value="condition">Condition</option>
+            <option value="printing">Finish (printing)</option>
+            <option value="bulk">Toggle bulk</option>
+            <option value="verify">Flag for verification</option>
+          </select>
+          {action === "condition" && (
+            <select value={value} onChange={(e) => setValue(e.target.value)}>
+              {["NM", "LP", "MP", "HP", "DMG"].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          )}
+          {action === "printing" && (
+            <select value={value} onChange={(e) => setValue(e.target.value)}>
+              {["Normal", "Holofoil", "Reverse Holofoil", "1st Edition", "Unlimited"].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="bulk-list">
+          {items.map((i) => (
+            <div key={i.id} className="small">
+              <span className="mono">{i.sku}</span> {i.name ?? "Unidentified"}
+            </div>
+          ))}
+        </div>
+        <label className="ack">
+          <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> I checked these {ids.length} cards individually
+        </label>
+        {err && <div className="error-box">{err}</div>}
+        <div className="row end">
+          <button className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn" disabled={!ack} onClick={run}>
+            Apply to {ids.length}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SummaryDialog({ s, onClose }: { s: ReviewSession; onClose: () => void }) {
+  const m = s.summary;
+  return (
+    <div className="modal-bg" role="dialog" aria-modal="true">
+      <div className="modal">
+        <h3>Review session summary</h3>
+        <div className="kv">
+          <span>Cards reviewed</span>
+          <b>{m.cards_reviewed}</b>
+          <span>Active time</span>
+          <b>{m.active_minutes} min</b>
+          <span>Median / P95 per card</span>
+          <b>
+            {m.median_seconds_per_card ?? "-"} s / {m.p95_seconds_per_card ?? "-"} s
+          </b>
+          <span>Cards per minute</span>
+          <b>{m.cards_per_minute ?? "-"}</b>
+          <span>Actions per card</span>
+          <b>{m.actions_per_card ?? "-"}</b>
+          <span>Corrections per 100 cards</span>
+          <b>{m.corrections_per_100 ?? "-"}</b>
+          <span>Completion of the queue</span>
+          <b>{m.completion_rate != null ? `${Math.round(m.completion_rate * 100)}%` : "-"}</b>
+          <span>Undone actions</span>
+          <b>{m.undone}</b>
+        </div>
+        <p className="dim small">Measured: active interaction time only, idle gaps over 30 s excluded.</p>
+        <div className="row end">
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -93,8 +93,9 @@ def test_identity_change_invalidates_price_draft_and_approval(env):
     assert db.get_card("b1-0004").approved
     client.post("/api/review/cards/b1-0004/action", json={"action": "select", "payload": {"product_id": 9}})
     c = db.get_card("b1-0004")
-    assert not c.approved and c.price_cents is None and "listing_draft" not in c.details
-    assert c.details["invalidations"][-1]["cleared"]
+    assert not c.approved and "listing_draft" not in c.details
+    assert "suggested price" in c.details["invalidations"][-1]["cleared"]
+    assert c.details["pricing"]["market"] == 0.6              # fresh price from the NEW product, not the stale one
 
 
 def test_condition_invalidates_draft_and_never_approves(env):
@@ -102,6 +103,11 @@ def test_condition_invalidates_draft_and_never_approves(env):
     client.post("/api/review/cards/b1-0004/action", json={"action": "condition", "payload": {"condition": "LP"}})
     c = db.get_card("b1-0004")
     assert c.condition.value == "LP" and c.details["condition_reviewed"] and not c.approved
+    assert "listing_draft" not in c.details                     # stale draft gone
+    assert c.price_cents and c.details["pricing"]["market"] is not None   # re-priced (no worker running)
+    u = client.post("/api/review/undo", json={})
+    assert u.status_code == 200                                  # pricing after the action does not block undo
+    assert db.get_card("b1-0004").details.get("condition_reviewed") is None
 
 
 def test_finish_and_edition_actions(env):

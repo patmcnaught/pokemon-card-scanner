@@ -178,7 +178,6 @@ function ImageBrowser({
   onRotationChange,
   onProcess,
   isProcessing,
-  newImageCount: _newImageCount = 0,
 }: {
   selectedImages: Set<string>;
   onSelectionChange: (selected: Set<string>) => void;

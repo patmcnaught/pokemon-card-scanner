@@ -199,7 +199,7 @@ def dashboard():
             "needs_finish": q("finish"), "needs_edition": q("edition"),
             "fully_resolved": lv("exact_printing_known"),
             "needs_condition": q("condition"),
-            "image_exceptions": q("image"),
+            "image_exceptions": sum(in_queue(i, "image") for i in active),   # incl. missing backs, pairing warnings
             "drafts_ready": sum(bool(((c.details or {}).get("listing_draft") or {}).get("ready")) for c in cards),
             "approved": sum(c.approved for c in cards),
             "active_listings": sum(c.ebay_status in ("listed", "active", "published") for c in cards),

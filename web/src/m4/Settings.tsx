@@ -1,0 +1,238 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { workspace } from "./api";
+import { ACTION_LABELS, DEFAULT_KEYS, eventKey, keyLabel, loadKeys, saveKeys } from "./keys";
+import type { ActionName } from "./keys";
+
+export function SettingsPanel() {
+  return (
+    <div className="settings">
+      <AiSettings />
+      <ProfileSettings />
+      <EconomicsSettings />
+      <StorageSettings />
+      <ShortcutSettings />
+    </div>
+  );
+}
+
+function AiSettings() {
+  const qc = useQueryClient();
+  const p = useQuery({ queryKey: ["proc"], queryFn: workspace.processing });
+  const ai = useQuery({ queryKey: ["ai"], queryFn: workspace.ai, refetchInterval: 10_000 });
+  const set = async (mode: string) => {
+    await workspace.setMode(mode);
+    qc.invalidateQueries({ queryKey: ["proc"] });
+    qc.invalidateQueries({ queryKey: ["ai"] });
+  };
+  return (
+    <section className="box">
+      <h4>Local AI and processing mode</h4>
+      <div className="modes">
+        {(p.data?.modes ?? []).map((m) => (
+          <label key={m.id} className={`mode ${p.data?.mode === m.id ? "on" : ""}`}>
+            <input type="radio" name="mode" checked={p.data?.mode === m.id} onChange={() => set(m.id)} />
+            <b>{m.id[0].toUpperCase() + m.id.slice(1)}</b>
+            <span className="dim small">{m.help}</span>
+          </label>
+        ))}
+      </div>
+      <p className="dim small">Every mode uses the same acceptance rules; modes only change how much evidence is gathered per card.</p>
+      {ai.data && (
+        <table className="kvt">
+          <tbody>
+            <tr>
+              <td>Ollama</td>
+              <td>{ai.data.ollama.ok ? "running on 127.0.0.1" : `unreachable (${ai.data.ollama.error})`}</td>
+            </tr>
+            {Object.entries(ai.data.models).map(([role, m]) => (
+              <tr key={role}>
+                <td>{role === "reader" ? "Reader / first chooser" : "Escalation chooser"}</td>
+                <td>
+                  <span className="mono">{m.name}</span> · {m.installed ? "installed" : "missing"}
+                  {m.loaded ? ` · loaded (${m.loaded.size_gb} GB)` : ""}
+                </td>
+              </tr>
+            ))}
+            <tr>
+              <td>Loaded models (all apps)</td>
+              <td>{ai.data.ollama.loaded.map((m) => `${m.name} ${m.size_gb} GB`).join(", ") || "none"}</td>
+            </tr>
+            <tr>
+              <td>Recognizer</td>
+              <td>{ai.data.recognizer_running ? "running" : "not running (processing disabled)"}</td>
+            </tr>
+            <tr>
+              <td>Cloud inference</td>
+              <td>{ai.data.cloud.enabled ? "ENABLED" : "disabled"} · ${ai.data.cloud.spend_usd.toFixed(2)} spent</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function ProfileSettings() {
+  const qc = useQueryClient();
+  const p = useQuery({ queryKey: ["profile"], queryFn: workspace.profile });
+  const toggle = async (v: boolean) => {
+    if (!v && !window.confirm("Include World Championship Deck products as candidates again?")) return;
+    await workspace.setProfile({ exclude_world_championship: v });
+    qc.invalidateQueries({ queryKey: ["profile"] });
+  };
+  return (
+    <section className="box">
+      <h4>Collection profile</h4>
+      <label className="toggle">
+        <input type="checkbox" checked={!!p.data?.exclude_world_championship} onChange={(e) => toggle(e.target.checked)} />
+        <span>
+          <b>Exclude World Championship Deck cards</b>
+          <br />
+          <span className="dim small">Owner-confirmed: the collection has none. Applies to the next card identified.</span>
+        </span>
+      </label>
+      <p className="dim small">{p.data?.note}</p>
+    </section>
+  );
+}
+
+const ECON_LABELS: Record<string, string> = {
+  high_value_usd: "High-value review from",
+  bulk_max_usd: "Bulk consideration below",
+  min_listing_net_usd: "Minimum net proceeds per listing",
+  condition_inspection_usd: "Extra condition inspection from",
+  grading_usd: "Potential grading candidate from",
+  manual_pricing_usd: "Manual pricing review from",
+  unknown_value_usd: "Priority assumed when value is unknown",
+};
+
+function EconomicsSettings() {
+  const qc = useQueryClient();
+  const e = useQuery({ queryKey: ["econ"], queryFn: workspace.economics });
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async () => {
+    try {
+      const body = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, parseFloat(v)]));
+      await workspace.setEconomics(body);
+      setDraft({});
+      setMsg("Saved");
+      qc.invalidateQueries({ queryKey: ["econ"] });
+    } catch (err) {
+      setMsg((err as Error).message);
+    }
+  };
+  return (
+    <section className="box">
+      <h4>Review economics (USD, TCGplayer market reference)</h4>
+      <div className="form-grid">
+        {Object.entries(e.data ?? {}).map(([k, v]) => (
+          <label key={k}>
+            <span>{ECON_LABELS[k] ?? k}</span>
+            <input type="number" step="0.01" min="0" value={draft[k] ?? String(v)} onChange={(ev) => setDraft({ ...draft, [k]: ev.target.value })} />
+          </label>
+        ))}
+      </div>
+      <div className="row">
+        <button className="btn sm" disabled={!Object.keys(draft).length} onClick={save}>
+          Save
+        </button>
+        {msg && <span className="dim small">{msg}</span>}
+      </div>
+    </section>
+  );
+}
+
+function StorageSettings() {
+  const qc = useQueryClient();
+  const s = useQuery({ queryKey: ["storage"], queryFn: workspace.storage });
+  const [lay, setLay] = useState<Record<string, string>>({});
+  const [slot, setSlot] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async () => {
+    try {
+      const layout = Object.keys(lay).length ? Object.fromEntries(Object.entries(lay).map(([k, v]) => [k, k === "sku_prefix" ? v : +v])) : undefined;
+      const next_slot = Object.keys(slot).length ? { ...s.data?.next_slot, ...Object.fromEntries(Object.entries(slot).map(([k, v]) => [k, +v])) } : undefined;
+      await workspace.setStorage({ layout, next_slot });
+      setLay({});
+      setSlot({});
+      setMsg("Saved");
+      qc.invalidateQueries({ queryKey: ["storage"] });
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  if (!s.data) return null;
+  return (
+    <section className="box">
+      <h4>Physical storage</h4>
+      <div className="form-grid">
+        {Object.entries(s.data.layout).map(([k, v]) => (
+          <label key={k}>
+            <span>{k.replace(/_/g, " ")}</span>
+            <input value={lay[k] ?? String(v)} onChange={(e) => setLay({ ...lay, [k]: e.target.value })} />
+          </label>
+        ))}
+        {Object.entries(s.data.next_slot).map(([k, v]) => (
+          <label key={k}>
+            <span>next {k}</span>
+            <input type="number" min="1" value={slot[k] ?? String(v)} onChange={(e) => setSlot({ ...slot, [k]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      <p className="dim small">The next slot can only move forward, so a slot that already holds a card is never assigned again.</p>
+      <div className="row">
+        <button className="btn sm" disabled={!Object.keys(lay).length && !Object.keys(slot).length} onClick={save}>
+          Save
+        </button>
+        {msg && <span className="dim small">{msg}</span>}
+      </div>
+    </section>
+  );
+}
+
+function ShortcutSettings() {
+  const [keys, setKeys] = useState(loadKeys);
+  const [listening, setListening] = useState<ActionName | null>(null);
+  const capture = (a: ActionName) => {
+    setListening(a);
+    const on = (e: KeyboardEvent) => {
+      e.preventDefault();
+      if (e.key !== "Escape") {
+        const k = { ...keys, [a]: eventKey(e) };
+        setKeys(k);
+        saveKeys(k);
+      }
+      setListening(null);
+      window.removeEventListener("keydown", on, true);
+    };
+    window.addEventListener("keydown", on, true);
+  };
+  const dupes = new Set(Object.values(keys).filter((v, i, arr) => arr.indexOf(v) !== i));
+  return (
+    <section className="box span2">
+      <h4>Review shortcuts</h4>
+      <p className="dim small">Single keys so each can be mapped to a Razer Naga button or a Stream Deck key. Click a key to change it.</p>
+      <div className="keys">
+        {(Object.keys(ACTION_LABELS) as ActionName[]).map((a) => (
+          <div key={a} className="keyrow">
+            <span>{ACTION_LABELS[a]}</span>
+            <button className={`keybtn ${dupes.has(keys[a]) ? "dupe" : ""}`} onClick={() => capture(a)}>
+              {listening === a ? "press a key…" : keyLabel(keys[a])}
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        className="btn sm ghost"
+        onClick={() => {
+          setKeys({ ...DEFAULT_KEYS });
+          saveKeys({ ...DEFAULT_KEYS });
+        }}
+      >
+        Reset to defaults
+      </button>
+    </section>
+  );
+}
