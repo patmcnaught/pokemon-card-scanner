@@ -154,3 +154,43 @@ def test_low_contrast_corner_is_unmeasured_not_worn(tmp_path, fake_ask):
     assert "front tr" in r["unmeasured_corners"]
     assert not any(o["kind"] == "corner wear" and o["region"] == "corner tr" and o["side"] == "front" for o in r["observations"])
     assert r["suggested"] != "NM"
+
+
+def test_model_grade_without_a_named_defect_is_ignored(tmp_path, fake_ask):
+    """qwen3-vl answered LP while calling every corner, edge and surface 'none' (M7 diagnostics):
+    a grade the model does not support with a defect never lowers the suggestion."""
+    f, b = _pair(tmp_path)
+    r = cond.assess(f, b, DPI, model=FakeModel(reply("LP", corners="none")))
+    assert r["suggested"] is None
+    assert r["model"]["unsupported_grade"] == "LP"
+    assert any("named no defect" in x for x in r["reasons"])
+
+
+def test_budget_failure_is_retried_with_a_larger_budget_then_falls_back(tmp_path, monkeypatch):
+    """Budget exhaustion is a technical failure, not an abstention: retried once with the larger
+    budget, then the next model; an 'unsure' answer is an abstention and ends the chain."""
+    import app.services.local_vision as lv
+    calls = []
+
+    def ask(model, imgs, prompt, schema, num_predict=600, **kw):
+        calls.append((model.model, num_predict))
+        if model.model == "big":
+            raise lv.ModelBudgetExhausted("used up", {"done_reason": "length", "thinking_chars": 15000})
+        return reply("unsure")
+    monkeypatch.setattr(lv, "ask_json", ask)
+    f, b = _pair(tmp_path)
+    r = cond.assess(f, b, DPI, model=[FakeModel(name="big"), FakeModel(name="small"), FakeModel(name="third")])
+    assert calls == [("big", cond.MODEL_BUDGET), ("big", cond.MODEL_RETRY_BUDGET), ("small", cond.MODEL_BUDGET)]
+    outcomes = [(a["model"], a["outcome"]) for a in r["model_attempts"]]
+    assert outcomes == [("big", "technical_failure"), ("small", "abstained")]
+    assert r["model"]["name"] == "small" and r["suggested"] is None
+
+
+def test_schema_violations_are_technical_failures():
+    from app.services.local_vision import schema_problems
+    ok = reply("LP", corners="slight")
+    assert schema_problems(ok, cond.MODEL_SCHEMA) == []
+    bad = dict(ok, suggested="Mint")
+    assert schema_problems(bad, cond.MODEL_SCHEMA)
+    missing = {k: v for k, v in ok.items() if k != "corners"}
+    assert any("corners missing" in p for p in schema_problems(missing, cond.MODEL_SCHEMA))

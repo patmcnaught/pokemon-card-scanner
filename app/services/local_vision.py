@@ -223,4 +223,58 @@ def ask_json(client: "OllamaVisionIdentifier", image_paths: list, prompt: str, s
             body.pop("think", None)
             r = client.client.post(f"{client.base_url}/api/chat", json=body)
     r.raise_for_status()
-    return json.loads(r.json()["message"]["content"])
+    j = r.json()
+    content = ((j.get("message") or {}).get("content") or "").strip()
+    meta = {"done_reason": j.get("done_reason"), "eval_count": j.get("eval_count"),
+            "thinking_chars": len((j.get("message") or {}).get("thinking") or "")}
+    if not content:
+        if j.get("done_reason") == "length":
+            raise ModelBudgetExhausted(f"output budget of {num_predict} tokens used up before an answer "
+                                       f"({meta['thinking_chars']} characters of reasoning)", meta)
+        raise ModelInvalidOutput("empty answer", meta)
+    try:
+        out = json.loads(content)
+    except json.JSONDecodeError:
+        if j.get("done_reason") == "length":
+            raise ModelBudgetExhausted(f"answer cut off at {num_predict} tokens", meta)
+        raise ModelInvalidOutput("answer is not JSON", meta)
+    problems = schema_problems(out, schema)
+    if problems:
+        raise ModelInvalidOutput("answer does not match the schema: " + "; ".join(problems[:3]), meta)
+    return out
+
+
+class ModelTechnicalFailure(Exception):
+    """The model produced no usable answer (not an abstention: 'unsure' is a valid answer)."""
+    def __init__(self, msg, meta=None):
+        super().__init__(msg)
+        self.meta = meta or {}
+
+
+class ModelBudgetExhausted(ModelTechnicalFailure):
+    pass
+
+
+class ModelInvalidOutput(ModelTechnicalFailure):
+    pass
+
+
+def schema_problems(value, schema, path="") -> list[str]:
+    """Minimal JSON-schema check (type object/string, enum, required, nested properties)."""
+    out = []
+    t = schema.get("type")
+    if t == "object":
+        if not isinstance(value, dict):
+            return [f"{path or 'answer'} is not an object"]
+        for k in schema.get("required", []):
+            if k not in value:
+                out.append(f"{path}{k} missing")
+        for k, sub in (schema.get("properties") or {}).items():
+            if k in value:
+                out += schema_problems(value[k], sub, f"{path}{k}.")
+    elif t == "string":
+        if not isinstance(value, str):
+            out.append(f"{path.rstrip('.')} is not a string")
+        elif "enum" in schema and value not in schema["enum"]:
+            out.append(f"{path.rstrip('.')}={value!r} not allowed")
+    return out

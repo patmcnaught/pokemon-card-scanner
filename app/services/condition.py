@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -294,6 +295,56 @@ MODEL_PROMPT = (
     "condition (NM, LP, MP, HP, DMG) only if the evidence supports it; otherwise 'unsure'. Notes: one short sentence.")
 
 
+# Output budget for the condition question. qwen3-vl:32b reasons internally even with think
+# disabled and used up 4,000 tokens before answering on 6 of 10 cards (M7 diagnostics,
+# CONDITION_ASSESSMENT.md); a retry with the same budget at temperature 0 gives the same result,
+# so a budget failure is retried once with the larger budget, other technical failures once as is.
+MODEL_BUDGET = int(os.getenv("CONDITION_NUM_PREDICT", "4000"))
+MODEL_RETRY_BUDGET = int(os.getenv("CONDITION_RETRY_NUM_PREDICT", "12000"))
+
+
+def _ask_model(mdl, imgs) -> tuple[Optional[dict], dict]:
+    """(answer or None, attempt record). Outcomes: answered, abstained (a valid 'unsure' answer)
+    or technical_failure (budget used up, empty or invalid output, connection error): a technical
+    failure is never treated as the model's opinion."""
+    from app.services.local_vision import ModelBudgetExhausted, ModelTechnicalFailure, ask_json
+    name = getattr(mdl, "model", None)
+    tries = []
+    budget = MODEL_BUDGET
+    for attempt in range(2):
+        t0 = time.time()
+        try:
+            ans = ask_json(mdl, imgs, MODEL_PROMPT, MODEL_SCHEMA, max_edge=1024, num_ctx=24576, num_predict=budget)
+            tries.append({"num_predict": budget, "seconds": round(time.time() - t0, 1), "ok": True})
+            outcome = "abstained" if ans.get("suggested") == "unsure" else "answered"
+            return ans, {"model": name, "outcome": outcome, "tries": tries}
+        except ModelBudgetExhausted as e:
+            tries.append({"num_predict": budget, "seconds": round(time.time() - t0, 1), "error": str(e), **e.meta})
+            if budget >= MODEL_RETRY_BUDGET:
+                break
+            budget = MODEL_RETRY_BUDGET
+        except ModelTechnicalFailure as e:
+            tries.append({"num_predict": budget, "seconds": round(time.time() - t0, 1), "error": str(e), **e.meta})
+        except Exception as e:                       # connection, timeout, HTTP error
+            tries.append({"num_predict": budget, "seconds": round(time.time() - t0, 1), "error": type(e).__name__})
+    return None, {"model": name, "outcome": "technical_failure", "reason": tries[-1].get("error", "failed"),
+                  "tries": tries}
+
+
+def model_defects(m: Optional[dict]) -> list[str]:
+    """Defects the model itself reported (its grade counts only when it names one)."""
+    if not m:
+        return []
+    out = [f"corner {k}: {v}" for k, v in (m.get("corners") or {}).items() if v in ("slight", "moderate", "heavy")]
+    if m.get("edge_whitening") in ("slight", "moderate", "heavy"):
+        out.append(f"edge whitening: {m['edge_whitening']}")
+    if m.get("creases_or_bends") in ("possible", "visible"):
+        out.append(f"crease or bend: {m['creases_or_bends']}")
+    if m.get("scratches_or_marks") == "visible":
+        out.append("scratches or marks: visible")
+    return out
+
+
 def _corner_montage(views: dict, measures: dict, path: Path) -> Optional[Path]:
     tiles = []
     for row in (("front", "tl"), ("front", "tr"), ("back", "tl"), ("back", "tr")), (("front", "bl"), ("front", "br"), ("back", "bl"), ("back", "br")):
@@ -400,17 +451,19 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
                     p = Path(td) / f"{side}.jpg"
                     cv2.imwrite(str(p), views[side])
                     imgs.append(p)
+            attempts = []
             for mdl_ in models:          # first model that answers; the next one is a fallback
-                try:
-                    out["model"] = {"name": mdl_.model, **ask_json(mdl_, imgs, MODEL_PROMPT, MODEL_SCHEMA, max_edge=1024,
-                                                                   num_ctx=24576, num_predict=4000)}
-                    if errors:
-                        out["model"]["fallback_after"] = errors
+                ans, att = _ask_model(mdl_, imgs)
+                attempts.append(att)
+                if ans is not None:      # an answer, including an abstention ("unsure"), ends the chain
+                    out["model"] = {"name": mdl_.model, **ans}
                     break
-                except Exception as e:
-                    errors.append(f"{getattr(mdl_, 'model', None)}: {type(e).__name__}")
+                errors.append(f"{att['model']}: {att['reason']}")
             if out.get("model") is None and errors:
-                out["model"] = {"name": None, "error": "; ".join(errors)[:200]}
+                out["model"] = {"name": None, "error": "; ".join(errors)[:300]}
+            out["model_attempts"] = attempts
+            if out.get("model") and len(attempts) > 1:
+                out["model"]["fallback_after"] = errors
     # combine
     det = "NM"
     cs = _severity(worst_corner, CORNER_MINOR, CORNER_MODERATE, CORNER_HEAVY)
@@ -421,6 +474,15 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
     out["reasons"].append(f"worst corner wear {worst_corner:.3f} ({cs}); worst measurable edge whitening {worst_edge:.3f} ({es}) "
                           f"on {assessable_edges} assessable edges")
     mdl = (out.get("model") or {}).get("suggested")
+    cited = model_defects(out.get("model"))
+    if mdl in GRADES and mdl != "NM" and not cited:
+        out["reasons"].append(f"local model grade {mdl} ignored: it named no defect (every corner, edge and surface "
+                              "answer was none or unsure)")
+        out["model"]["unsupported_grade"] = mdl
+        mdl = "unsure"
+    if mdl == "NM" and cited:
+        out["reasons"].append("local model said NM but reported " + "; ".join(cited[:3]) + ": treated as unsure")
+        mdl = "unsure"
     if missing:
         out["suggested"], out["confidence"] = None, "none"
         out["reasons"].append("no suggestion: the card edge must be visible on both sides (Near Mint is never assumed)")
@@ -430,8 +492,8 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
     if mdl in GRADES and GRADES.index(mdl) > GRADES.index(det):
         det = mdl                       # the model saw something the measurements did not: the worse one wins
         model_only = True
-        out["reasons"].append(f"local model reports more wear ({mdl}) than the measurements ({measured}): check the "
-                              "highlighted corners and edges")
+        out["reasons"].append(f"local model reports more wear ({mdl}: {'; '.join(cited[:3])}) than the measurements "
+                              f"({measured}): check the highlighted corners and edges")
     if (out.get("model") or {}).get("creases_or_bends") in ("visible", "possible"):
         out["observations"].append({"side": "both", "region": "surface", "kind": "possible crease or bend",
                                     "severity": "inspect", "value": out["model"]["creases_or_bends"]})

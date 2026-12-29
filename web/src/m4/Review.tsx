@@ -972,6 +972,15 @@ function overlaysFor(d: CardDetail | undefined, sd: Side): Overlay[] {
     .map((r) => ({ box: r.box, label: `${r.kind} ${r.name}${r.severity !== "none" ? `: ${r.severity}` : ""}`, severity: r.severity }));
 }
 
+// Model outcome as recorded: an answer, an abstention ("unsure") or a technical failure, which is
+// never shown as the model's opinion.
+function modelLine(a: ConditionAssessment): string {
+  const att = a.model_attempts ?? [];
+  if (!att.length) return a.model?.name ? `model ${a.model.name}` : "measurements only";
+  return att.map((x) => `${x.model}: ${x.outcome === "technical_failure" ? `no answer (${x.reason ?? "failed"})` :
+    x.outcome === "abstained" ? "unsure" : "answered"}`).join(" · ");
+}
+
 function ConditionSuggestion({ a }: { a: ConditionAssessment | null }) {
   if (!a) return <div className="cond-box dim small">Condition suggestion pending (computed in the background for cards worth listing).</div>;
   const issues = a.observations.filter((o) => o.severity !== "none");
@@ -982,7 +991,7 @@ function ConditionSuggestion({ a }: { a: ConditionAssessment | null }) {
         <span className="cond-grade">{a.suggested ?? "no suggestion"}</span>
         <span className={`state ${a.confidence === "medium" ? "st-info" : "st-warn"}`}>confidence {a.confidence}</span>
         <span className="spacer" />
-        <span className="dim small" title={a.version}>{a.model?.name ? `model ${a.model.name}` : "measurements only"}</span>
+        <span className="dim small" title={a.version}>{modelLine(a)}</span>
       </div>
       {issues.length > 0 && (
         <ul className="cond-obs small">
@@ -992,7 +1001,7 @@ function ConditionSuggestion({ a }: { a: ConditionAssessment | null }) {
       <ul className="cond-obs small dim">
         {a.reasons.slice(-3).map((r, i) => <li key={i}>{r}</li>)}
       </ul>
-      <div className="dim small">A suggestion from the scans, not a grade: confirm or correct with 1 to 5 (Enter accepts the highlighted one).</div>
+      <div className="dim small">Provisional suggestion from the scans (uncalibrated), not a grade or a validated condition: confirm or correct with 1 to 5 (Enter accepts the highlighted one).</div>
     </div>
   );
 }

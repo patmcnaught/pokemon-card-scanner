@@ -374,7 +374,9 @@ export interface ConditionAssessment {
   regions: { side: string; kind: string; name: string; box: [number, number, number, number]; severity: string }[];
   reasons: string[];
   limitations: string[];
-  model: { name?: string; suggested?: string; notes?: string; error?: string } | null;
+  model: { name?: string; suggested?: string; notes?: string; error?: string; unsupported_grade?: string } | null;
+  model_attempts?: { model: string | null; outcome: "answered" | "abstained" | "technical_failure"; reason?: string }[];
+  unmeasured_corners?: string[];
   clean_measurements?: boolean;
   at?: number;
 }

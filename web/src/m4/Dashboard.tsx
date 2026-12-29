@@ -206,6 +206,7 @@ function ValuePanel() {
               <tr><td>Held, minimum (not in the total)</td><td>{money(x.held_minimum_usd)} <span className="dim">{x.held_minimum_cards} cards waiting on finish or variant; {x.unpriced_cards} unpriced</span></td></tr>
               <tr><td>Held (needs a decision)</td><td>{x.held.cards} {Object.keys(x.held.by_reason).length ? <span className="dim">({Object.entries(x.held.by_reason).map(([k, n]) => `${k}: ${n}`).join(", ")})</span> : null}</td></tr>
               <tr><td>Cards requiring attention</td><td>{x.cards_requiring_attention}</td></tr>
+              <tr><td>Condition</td><td title={x.condition.note}>{x.condition.person_confirmed} confirmed by you · {x.condition.assessed} provisional suggestions{Object.keys(x.condition.provisional_suggestions).length ? <span className="dim"> ({Object.entries(x.condition.provisional_suggestions).map(([k, n]) => `${k}: ${n}`).join(", ")})</span> : null} · {x.condition.validated_against_known_condition} validated</td></tr>
               <tr><td>Processing complete</td><td>{x.processing_complete_pct ?? "-"}%</td></tr>
               <tr><td>Estimated remaining human effort</td><td title={x.estimate_basis}>{x.estimated_remaining_human_minutes} min <span className="dim">estimate</span></td></tr>
               <tr><td>eBay valuation · realized proceeds</td><td className="dim">{x.ebay_valuation_usd ?? "none yet"} · {x.realized_proceeds_usd ?? "none yet"}</td></tr>

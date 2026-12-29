@@ -146,6 +146,8 @@ export interface Valuation {
   unpriced_cards: number;
   review_speculative: { cards: number; min_usd: number; max_usd: number; note: string };
   by_batch: { batch: string | null; cards: number; reference_value: number; realizable_net: number; held: number }[];
+  condition: { provisional_suggestions: Record<string, number>; assessed: number; model_technical_failures: number;
+    model_abstentions: number; person_confirmed: number; validated_against_known_condition: number; note: string };
   cards_requiring_attention: number;
   processing_complete_pct: number | null;
   estimated_remaining_human_minutes: number;

@@ -404,7 +404,19 @@ def valuation(db, catalog=None) -> dict:
     jobs = _jobs_by_target(db.db_path, [c.id for c in cards])
     processing = attention = 0
     est_seconds = 0.0
+    cond = {"provisional_suggestions": {}, "assessed": 0, "model_technical_failures": 0, "model_abstentions": 0,
+            "person_confirmed": 0, "validated_against_known_condition": 0}
     for c in cards:
+        d = c.details or {}
+        ca = d.get("condition_assessment")
+        if ca:
+            cond["assessed"] += 1
+            g = ca.get("suggested") or "no suggestion"
+            cond["provisional_suggestions"][g] = cond["provisional_suggestions"].get(g, 0) + 1
+            outs = [a.get("outcome") for a in ca.get("model_attempts") or []]
+            cond["model_technical_failures"] += outs.count("technical_failure")
+            cond["model_abstentions"] += outs.count("abstained")
+        cond["person_confirmed"] += bool(d.get("condition_reviewed"))
         if any(j["kind"] in CARD_JOBS and j["status"] in ACTIVE for j in jobs.get(c.id, [])) or \
                 c.status in (CardStatus.PENDING, CardStatus.IDENTIFYING):
             processing += 1
@@ -425,4 +437,7 @@ def valuation(db, catalog=None) -> dict:
         "estimate_basis": "2 s per one-click question, 3 s per identity confirmation, 4 s per condition, 20 s per image "
                           "exception, 30 s per catalog search (assumptions, not measurements)",
         "notes": val.definitions(rules),
+        "condition": {**cond, "note": "suggestions are provisional (thresholds uncalibrated); person-confirmed "
+                                      "conditions are the owner's; none are validated against cards of known "
+                                      "condition until the physical calibration (CONDITION_ASSESSMENT.md)"},
     }

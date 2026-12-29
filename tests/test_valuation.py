@@ -99,3 +99,26 @@ def test_dashboard_value_block_uses_the_shared_service(tmp_path, monkeypatch):
     assert "estimated_market_max" not in out and "estimated_market_min" not in out
     assert out["reference_value"] == seen["v"]["reference_value_usd"]
     assert out["review_speculative"] == seen["v"]["review_speculative"]
+
+
+def test_condition_summary_separates_provisional_confirmed_and_validated(tmp_path, monkeypatch):
+    import app.services.database as dbmod
+    from app.services import operations
+    from app.services.database import DatabaseService
+    from tests.test_processing import FakeCatalog, FakePipeline, batch
+    from app.services.card_visual import BackLibrary
+    from app.services.jobs import JobQueue
+    from app.services.processing import Processing
+    db = DatabaseService(tmp_path / "scanner.db")
+    monkeypatch.setattr(dbmod, "_db_service", db)
+    proc = Processing(db, JobQueue(db.db_path), FakePipeline(), FakeCatalog(), None, tmp_path, None, BackLibrary())
+    d = batch(tmp_path / "scans", 4)
+    proc.ingest(str(d))
+    ids = [c.id for c in sorted(db.get_session(d.name).cards, key=lambda c: c.scan_seq)]
+    db.merge_details(ids[0], {"condition_assessment": {"suggested": "LP", "model_attempts": [
+        {"model": "a", "outcome": "technical_failure"}, {"model": "b", "outcome": "abstained"}]}})
+    db.merge_details(ids[1], {"condition_assessment": {"suggested": None}, "condition_reviewed": True})
+    c = operations.valuation(db, None)["condition"]
+    assert c["provisional_suggestions"] == {"LP": 1, "no suggestion": 1}
+    assert c["person_confirmed"] == 1 and c["validated_against_known_condition"] == 0
+    assert c["model_technical_failures"] == 1 and c["model_abstentions"] == 1
