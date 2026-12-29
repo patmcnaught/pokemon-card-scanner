@@ -217,6 +217,7 @@ def question(card, catalog) -> dict:
 QUEUES = {
     "unresolved": "All unresolved identification (product, edition or finish)",
     "finish": "Finish confirmation only",
+    "finish_deferred": "Finish deferred: no printing would be listed individually",
     "edition": "Edition confirmation only",
     "candidates": "Candidate selection",
     "missing_number": "Missing collector number",
@@ -266,6 +267,21 @@ def duplicate_map(cards) -> dict:
     return out
 
 
+def finish_deferred(card, product, econ: Economics) -> bool:
+    """Finish question that cannot change what happens to the card: the exact product is known,
+    every printing has a market price, and even the most valuable printing would not reach the
+    minimum net proceeds for an individual listing (so it goes to a lot or bulk). The finish stays
+    unknown (never assumed) and an individual listing still requires it."""
+    from app.services.pricing import suggest
+    d = card.details or {}
+    if card.status != CardStatus.MATCHED or set(d.get("needs") or []) != {"finish"} or not product:
+        return False
+    prices = [v.get("market") for v in (product.printings or {}).values()]
+    if not prices or any(p is None for p in prices):
+        return False
+    return (suggest(max(prices), None, False).get("expected_net") or 0) < econ.min_listing_net_usd
+
+
 def item(card, catalog, econ: Economics, dups: Optional[dict] = None) -> dict:
     d = card.details or {}
     q = question(card, catalog)
@@ -295,6 +311,8 @@ def item(card, catalog, econ: Economics, dups: Optional[dict] = None) -> dict:
         flags.append("manual_pricing")
     if any(STAMPED.search(c["set"] + " " + c["name"]) for c in cands[:5]):
         flags.append("stamp")
+    if q["kind"] == "finish" and finish_deferred(card, product, econ):
+        flags.append("finish_deferred")
     if card.status in (CardStatus.REVIEW,) and not (d.get("base_identity") or {}).get("number"):
         flags.append("missing_number")
     if not card.back_path and card.status not in (CardStatus.QUARANTINED, CardStatus.MISSING_SCAN):
@@ -329,8 +347,9 @@ def in_queue(it: dict, queue: str) -> bool:
     if it.get("removed"):
         return False
     return {
-        "unresolved": q in ("candidates", "search", "edition", "finish"),
-        "finish": q == "finish",
+        "unresolved": q in ("candidates", "search", "edition") or (q == "finish" and "finish_deferred" not in f),
+        "finish": q == "finish" and "finish_deferred" not in f,
+        "finish_deferred": q == "finish" and "finish_deferred" in f,
         "edition": q == "edition",
         "candidates": q == "candidates",
         "missing_number": "missing_number" in f and q in ("candidates", "search"),
@@ -677,7 +696,10 @@ class ReviewService:
             acts = [dict(r) for r in c.execute("SELECT * FROM review_actions ORDER BY id")]
             sessions = [dict(r) for r in c.execute("SELECT * FROM review_sessions ORDER BY started_at DESC LIMIT 20")]
         cards = self.all_cards()
-        return {"overall": summarize_actions(acts, None, cards),
+        econ = Economics.load(self.db)
+        deferred = {c.id for c in cards if c.catalog_entry and self.catalog and
+                    finish_deferred(c, self.catalog.get(c.catalog_entry.product_id), econ)}
+        return {"overall": summarize_actions(acts, None, cards, deferred),
                 "sessions": [{**s, "summary": summarize_actions([a for a in acts if a["session_id"] == s["id"]],
                                                                 s["queue_size_at_start"])} for s in sessions]}
 
@@ -687,7 +709,8 @@ class ReviewService:
 RESOLVING = ("select", "printing", "edition", "accept", "condition")
 
 
-def summarize_actions(acts: list[dict], queue_size: Optional[int] = None, cards=None) -> dict:
+def summarize_actions(acts: list[dict], queue_size: Optional[int] = None, cards=None,
+                      deferred: Optional[set] = None) -> dict:
     """Measured from recorded actions only. active_ms is interaction time reported by the
     client with idle gaps removed; nothing here is simulated."""
     live = [a for a in acts if not a["undone"]]
@@ -729,7 +752,7 @@ def summarize_actions(acts: list[dict], queue_size: Optional[int] = None, cards=
     }
     if cards is not None:
         n = len(cards) or 1
-        cat = effort_categories(cards, per_card)
+        cat = effort_categories(cards, per_card, deferred)
         out["effort_categories"] = cat
         # minutes of identification review per 1,000 cards, from measured time on this inventory
         id_ms = sum(pc["ms"] for pc in per_card.values() if pc["id_actions"])
@@ -738,8 +761,10 @@ def summarize_actions(acts: list[dict], queue_size: Optional[int] = None, cards=
     return out
 
 
-def effort_categories(cards, per_card: dict) -> dict:
-    out = {"no_identification_intervention": 0, "one_confirmation": 0, "multiple_selections": 0,
+def effort_categories(cards, per_card: dict, deferred: Optional[set] = None) -> dict:
+    deferred = deferred or set()
+    out = {"no_identification_intervention": 0, "finish_deferred_low_value": 0, "one_confirmation": 0,
+           "multiple_selections": 0,
            "manual_catalog_search": 0, "supplemental_photo_or_verification": 0, "unresolved": 0,
            "condition_review_required": 0, "listing_approval_required": 0}
     for c in cards:
@@ -751,6 +776,8 @@ def effort_categories(cards, per_card: dict) -> dict:
             out["manual_catalog_search"] += 1
         elif pc and pc["verify"] and unresolved:
             out["supplemental_photo_or_verification"] += 1
+        elif unresolved and c.id in deferred and not pc:
+            out["finish_deferred_low_value"] += 1
         elif unresolved:
             out["unresolved"] += 1
         elif not pc or pc["id_actions"] == 0:

@@ -196,7 +196,9 @@ def dashboard():
             "awaiting_processing": st(CardStatus.PENDING) + st(CardStatus.IDENTIFYING),
             "identified": lv("exact_product_known") + lv("product_family_known"),
             "awaiting_identification_review": q("candidates") + q("search"),
-            "needs_finish": q("finish"), "needs_edition": q("edition"),
+            "needs_finish": sum(in_queue(i, "finish") for i in active),
+            "finish_deferred": sum(in_queue(i, "finish_deferred") for i in active),
+            "needs_edition": q("edition"),
             "fully_resolved": lv("exact_printing_known"),
             "needs_condition": q("condition"),
             "image_exceptions": sum(in_queue(i, "image") for i in active),   # incl. missing backs, pairing warnings
@@ -218,7 +220,8 @@ def dashboard():
         },
         "ai": ai_status(),
         "review_queues": {k: sum(1 for i in its if in_queue(i, k))
-                          for k in ("unresolved", "finish", "edition", "candidates", "condition", "high_value", "image",
+                          for k in ("unresolved", "finish", "finish_deferred", "edition", "candidates", "condition",
+                                    "high_value", "image",
                                     "duplicates", "bulk", "unidentified")},
     }
 

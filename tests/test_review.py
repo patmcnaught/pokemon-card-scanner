@@ -241,3 +241,26 @@ def test_access_guard_blocks_public_clients(monkeypatch):
     assert not any(ipaddress.ip_address("8.8.8.8") in n for n in main._ALLOWED)
     assert any(ipaddress.ip_address("192.168.1.50") in n for n in main._ALLOWED)
     assert any(ipaddress.ip_address("100.101.102.103") in n for n in main._ALLOWED)
+
+
+def test_finish_deferred_only_when_no_printing_could_be_listed(env):
+    _, db, cat = env
+    from app.routers.pipeline import _apply_identity
+    from app.services.review import finish_deferred, in_queue
+    econ = Economics()
+    low = mk("x1", CardStatus.MATCHED, needs=["finish"])
+    _apply_identity(low, cat.get(1), None)              # Mothim: Normal $0.20 / Reverse $0.30
+    low.details["needs"] = ["finish"]
+    assert finish_deferred(low, cat.get(1), econ)
+    it = item(low, cat, econ)
+    assert "finish_deferred" in it["flags"] and in_queue(it, "finish_deferred")
+    assert not in_queue(it, "finish") and not in_queue(it, "unresolved")
+    assert low.details.get("printing") is None          # never assumed
+    rai = db.get_card("b1-0001")                         # Raichu $30 / $120: a real decision
+    assert not finish_deferred(rai, cat.get(4), econ) and in_queue(item(rai, cat, econ), "finish")
+    from app.services.catalog_index import Product
+    unpriced = Product(99, 3, "English", 1, "S", "", "X", "1/2", "1", "2", "C", "Pokemon", None,
+                       {"Normal": {"market": 0.1}, "Holofoil": {"market": None}})
+    assert not finish_deferred(low, unpriced, econ)      # an unpriced printing might be valuable
+    from app.services.listing_draft import build_draft
+    assert "finish/printing not confirmed" in build_draft(low, cat.get(1), "SKU")["problems"]
