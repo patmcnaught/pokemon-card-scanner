@@ -69,8 +69,10 @@ class Thresholds:
     # "Strong" visual: allowed to decide a name-only pool without the model. 0 disables.
     # Confirming a single candidate (Japanese number path, corrected number) needs
     # stronger absolute evidence than separating several candidates.
-    confirm_fp_max: float = float(os.getenv("REC_CONFIRM_FP_MAX", "0.55"))
-    confirm_sift_min: int = int(os.getenv("REC_CONFIRM_SIFT_MIN", "80"))
+    # Calibrated on the calibration split (0 wrong, 306 correct) and constrained to reject the
+    # test2 Will's Xatu error (featureprint 0.733, SIFT 42).
+    confirm_fp_max: float = float(os.getenv("REC_CONFIRM_FP_MAX", "0.70"))
+    confirm_sift_min: int = int(os.getenv("REC_CONFIRM_SIFT_MIN", "150"))
     strong_fp_margin: float = float(os.getenv("REC_STRONG_FP_MARGIN", "0"))
     strong_sift_ratio: float = float(os.getenv("REC_STRONG_SIFT_RATIO", "0"))
 

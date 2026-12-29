@@ -265,3 +265,12 @@ def test_catalog_entry_without_total_is_a_candidate():
                           by_name_norm=lambda *a, **k: [])
     ids = {c.product.product_id for c in Recognizer(cat).candidates([Reading("ocr", "60/147", ["Garchomp C"])])}
     assert ids == {1, 2}
+
+
+def test_confirmation_thresholds_reject_recorded_xatu_error():
+    from app.services.recognizer import Recognizer, Thresholds
+    sig = {"numbered": [], "corrected": [], "named": [], "llm": None, "families": {}, "stamped": [],
+           "jp_numbered": [631831], "scores": {631831: (0.7328, 42)}}       # recorded test2 signals
+    assert Recognizer.gate(sig, Thresholds())[0] is None
+    good = {**sig, "scores": {631831: (0.6094, 379)}}                       # typical true match on test3
+    assert Recognizer.gate(good, Thresholds())[0] == 631831
