@@ -80,3 +80,47 @@ can carry a stated accuracy.
    model); repeat-scan stability.
 5. **Set thresholds** from the measurements; hold out a third of the cards for a final check;
    report agreement with confidence intervals; keep human confirmation regardless.
+
+
+## Milestone 7: reliability investigation (2026-12-29)
+
+Data: 40 physical overscan scans (27 from the scanner-connected batches, 13 from the earlier physical tests; some are repeat scans of the same card, so they are not independent examples). True condition is not known for any of them: everything below is development evidence, not validation.
+
+### Local models (raw Ollama responses recorded: done_reason, token counts, reasoning length, parse result)
+
+| Model and question | Cards | Outcome |
+|---|---|---|
+| qwen3-vl:32b, full question, 4,000 tokens, think off | 20 | 11 out of budget (about 14,000 characters of hidden reasoning, 104 s); 9 answered: 4 LP naming no defect, 4 unsure, 1 NM |
+| same with a `/no_think` prompt | 4 failed cards | 3 out of budget, 1 unsure |
+| same with 12,000 tokens | 4 failed cards | 4 out of budget (about 44,000 characters, 325 s each) |
+| qwen3-vl:32b, corner tiles only, 800 tokens | 7 | 7 out of budget |
+| qwen3-vl:32b, back edges only | 7 | 7 answered "none" (agrees with the measurements) |
+| qwen4, full question | 38 | 38 answered, all "unsure", every corner "none" |
+| qwen4, corner tiles only | 38 | none or unsure |
+| qwen4, back edges only | 38 | "slight" on 37 while the measurements read 0.000 on every back edge (no discrimination) |
+
+Conclusions: the qwen3-vl failures are technical (budget exhaustion from internal reasoning that cannot be switched off), not abstentions; more budget does not help. qwen4's uncertainty is universal: it does not discriminate. Neither model is a reliable source of condition evidence on these scans, so the measurements carry the suggestion and Near Mint (which needs model agreement) is rarely suggested. That is the intended conservative outcome; coverage is not forced.
+
+### Changes
+
+- Outcomes per model attempt: answered, abstained ("unsure" is a valid answer and ends the fallback chain), technical failure (budget, empty, invalid against the schema, connection). Technical failures are never shown as the model's opinion.
+- Retries: one retry for connection or invalid-output failures; budget failures go straight to the next model (`CONDITION_RETRY_NUM_PREDICT` enables a larger retry; off by default).
+- A model grade that names no defect is ignored; NM from a model that reports a defect is treated as unsure.
+- Colourless borders (white, silver, grey at any brightness) are not assessable for edge whitening. Basic Grass Energy: its bottom silver border is darker than the old brightness cut-off and its foil highlights read as whitening, giving the false LP.
+- Outline sanity check: the measured outline must be 63 x 88 mm (within 2.5 mm) and fill at least 97% of its box; otherwise the side is not measurable. Mega Gardevoir ex (twice), Arceus V and one unidentified card lost part of the outline to a dark border on the black background and read as heavily played.
+- Per-corner and per-edge contrast against the background: low-contrast corners (dark full-art edges) are "not measured", never wear, and block Near Mint.
+
+### Effect (measurements only, 40 scans)
+
+| | condition-v1 (M6) | condition-v2 (M7) |
+|---|---|---|
+| Heavily Played | 7 | 0 |
+| Moderately Played | 2 | 0 |
+| Lightly Played | 4 | 3 (Koraidon front edge, Seismitoad and Alolan Meowth front corners; low confidence) |
+| No suggestion | 27 | 37 |
+
+All 7 Heavily Played suggestions traced to measurement failures (outline, contrast, foil). The 3 remaining Lightly Played suggestions are unverified.
+
+### Provisional versus validated
+
+The dashboard reports provisional suggestions (by grade), conditions confirmed by the owner, and conditions validated against cards of known condition (0 until the physical calibration plan above is run). Every individual listing still needs the owner's condition.

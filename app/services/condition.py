@@ -296,11 +296,14 @@ MODEL_PROMPT = (
 
 
 # Output budget for the condition question. qwen3-vl:32b reasons internally even with think
-# disabled and used up 4,000 tokens before answering on 6 of 10 cards (M7 diagnostics,
-# CONDITION_ASSESSMENT.md); a retry with the same budget at temperature 0 gives the same result,
-# so a budget failure is retried once with the larger budget, other technical failures once as is.
+# disabled (and with a /no_think prompt): 11 of 20 physical cards used up 4,000 tokens before
+# answering, and with 12,000 tokens all 4 retried cards still did (about 44,000 characters of
+# reasoning, 325 s each; M7 diagnostics, CONDITION_ASSESSMENT.md). A same-budget retry at
+# temperature 0 repeats the result, so by default a budget failure goes straight to the next
+# model; CONDITION_RETRY_NUM_PREDICT above the budget enables one larger retry. Other technical
+# failures (connection, invalid output) are retried once as is.
 MODEL_BUDGET = int(os.getenv("CONDITION_NUM_PREDICT", "4000"))
-MODEL_RETRY_BUDGET = int(os.getenv("CONDITION_RETRY_NUM_PREDICT", "12000"))
+MODEL_RETRY_BUDGET = int(os.getenv("CONDITION_RETRY_NUM_PREDICT", str(MODEL_BUDGET)))
 
 
 def _ask_model(mdl, imgs) -> tuple[Optional[dict], dict]:

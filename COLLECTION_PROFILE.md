@@ -31,3 +31,6 @@ Results are reported for a comparable population. A card whose true product is e
 
 `route_reverse_holo_to_bulk` (default on; Settings or `PUT /api/settings/collection-profile`): reverse holos are not sold individually. Only a confirmed Reverse Holofoil printing is routed: pricing recommends bulk with the reason, the draft is blocked, approval is refused. An uncertain finish is still asked and never assumed. The inventory record, identity, price reference and images are kept. This is routing, not an identification exclusion.
 
+## Reverse holo rule scope (milestone 7)
+
+The owner rule routes only ordinary reverse holos to bulk: an exact Reverse Holofoil printing of a product with no collectible-variant marker (Master Ball, Poke Ball or Energy Symbol pattern, stamped, Cosmos or Cracked Ice holo, Prerelease, League, Championship, promo, ...) in a regular set. If a same-number variant is worth more, or has no price, the card is held until you confirm which card it is. Cards without a price are never bulked.

@@ -1,5 +1,46 @@
 # Validation Handoff
 
+# Milestone 7 review findings (2026-12-29): premium safeguard, valuation, condition reliability, tests
+
+Commits on `dev/sol-phase0-1` after `69f1327`: `fec2be5`, `6731cb6` (priority 0), `f01f92e` (priority 1), `9af9d37`, `5a3596c`, then the budget-retry change (priority 2), `3bd4478`, `8c60b6e`, `2cf4faf` (priority 3 and a thread-safety bug), `795dd02` (priority 4), then these docs. The owner's port 8421 instance was not restarted or modified; its database was only read through a snapshot copy.
+
+1. **Premium printing safeguard (priority 0).**
+   - `collection_profile.bulk_routing()` no longer matches the substring "reverse holo". The owner rule applies only to an exact `Reverse Holofoil` printing of a product with no collectible-variant marker in its name (Master Ball, Poke Ball, Energy Symbol pattern, stamped, Cosmos, Cracked Ice, Prerelease, League, Championship, Pokemon Center, promo, ...) and not in a special set (promos, collections, McDonald's, ...). Product metadata and printing are both checked (`app/services/variants.py`).
+   - New route `hold_variant`: a bulk or lot card whose set has a same-number variant worth more (or an unpriced one) is held until a person confirms which card it is; review asks "Which card is this?" with all parallels. Without a catalog the check cannot run and low routes are held unless the identity is confirmed.
+   - Missing prices never bulk (`hold_price`), also for reverse holos.
+   - Audit of every bulk path: the route is now the only bulk classification. The price model's own low-value "bulk" label is kept as `price_recommendation` and no longer counts anywhere (four display and count sites used it); a manual correction clears the stale route immediately; reprocessing, settings apply and draft generation all go through the route.
+   - **Master Ball Eevee:** the live record (`batch-20261229-141349-0011`, PRE 074/131, printing unresolved) routes `hold_identification`. If a pass guessed the ordinary reverse holo or normal printing it would route `hold_variant` (Master Ball parallel $9.17). Confirmed as Master Ball it routes `individual` at $9.17. Tests: 25 in `tests/test_premium_variants.py` (real catalog structures, the real local catalog, and an end-to-end run through identification, pricing, review confirmation and re-pricing). The live record was not touched.
+   - On the 27-card snapshot no existing route changed; the 4 unidentified cards, previously unrouted, show as held for identification.
+2. **One valuation service (priority 1).** `app/services/valuation.py` defines the categories: resolved (identity and printing known: listing, lot, bulk routes) counts in the owned reference value; held cards (finish or variant unknown) show only their floor, separately; unpriced cards have no value; candidate ranges are review information only. Both dashboards, the set and batch breakdowns reconcile to the same totals (tests).
+
+| 27-card scanner snapshot | Before (`69f1327`) | After |
+|---|---|---|
+| Legacy dashboard "estimated market value" | $178.27 to $619.79 | removed |
+| Legacy dashboard resolved market / net | $173.44 / $119.43 | $173.44 / $120.65 |
+| Inventory value panel reference | $176.52 (included the unresolved Mewtwo floor) | $173.44 (21 resolved cards) |
+| Estimated realizable net | $120.65 | $120.65 |
+| Held minimum (not in the total) | not shown | $3.08 (1 card) |
+| Review-only candidate range | in the main total | $4.83 to $446.35 (6 held cards), labelled |
+| By batch | not shown | 135613: $1.02; 141349: $172.42 (6 held) |
+
+3. **Condition reliability (priority 2).** Details and the diagnostics in CONDITION_ASSESSMENT.md "Milestone 7".
+   - qwen3-vl:32b failures are output budget exhaustion: it reasons internally despite `think: false` (and a `/no_think` prompt): 11 of 20 cards ran out of 4,000 tokens; with 12,000 tokens all 4 retried cards still did (325 s each). Answers it did give: 4 Lightly Played naming no defect, 4 unsure, 1 Near Mint. qwen4 always answers and always says unsure; asked about back edges alone it says "slight" on 37 of 38 while measurements read 0.000. Neither model adds reliable condition information on these scans.
+   - Model handling: schema-validated answers; outcomes recorded as answered, abstained or technical failure; one retry for connection or invalid-output failures; budget failures go to the next model (a larger retry is a setting, off by default because it never helped); a model grade that names no defect is ignored.
+   - Measurement fixes (condition-v2): colourless borders at any brightness are not assessable for whitening (the Basic Grass Energy Lightly Played came from silver foil highlights on a darker silver bottom border); outline sanity check (63 x 88 mm, filled) marks a side not measurable when a dark border merges with the black background; low-contrast corners are "not measured", never wear, and block Near Mint.
+   - Effect on 40 physical scans (measurements only): suggestions went from 7 HP, 2 MP, 4 LP to 3 LP (low confidence) and 37 none. All 7 HP were measurement failures.
+   - Provisional suggestions are reported separately from person-confirmed and validated conditions (dashboard row; 0 validated until the calibration). Human confirmation is unchanged.
+4. **Test reliability (priority 3).** Three intermittent failures, each found with an isolated 30-run loop and kept as evidence in `~/pcs-private/diagnostics/`:
+   - `test_ingest_to_draft_preserves_order_and_slots` (3 of 27 runs): a real lost update; the condition job wrote a stale card over a fresh draft. Background jobs now change only their own detail keys atomically (`merge_details`). 0 of 300 repeats after.
+   - `test_nas_offline_then_back`: the test sampled "queued" when the job could be mid-retry; it now asserts pending and retried (200 of 200).
+   - `test_batch_progress_blockers_and_single_completion_notice` (7 of 300 repeats before, 0 of 300 after): a real missed batch-complete notification when the last two jobs finished together; the runner now calls a completion hook after the outcome is recorded.
+   - Found on the way: `CatalogIndex` shared one SQLite connection across threads (dashboard 500 under concurrent requests); now one connection per thread.
+   - Final: 30 of 30 isolated full runs clean on the fixed code; pytest 366 passed; browser 25 of 25 and 24 of 24.
+5. **Deployment and docs (priority 4).** README, PROJECT_STATUS, WINDOWS_HANDOFF and UNATTENDED_WORKFLOW now record the hardware validation by Codex (2 batches, 27 cards, 54 images) and list what is not yet tested physically (reboot with work in flight, jams, cancel, tunnel loss, Sol restart; the 8421 server is not supervised by launchd). The 8420 preview was rebuilt with the new code and serves its own frontend build (`FRONTEND_DIST` in preview.env).
+6. **For the owner's 8421 instance:** it still runs commit `69f1327` code. It serves `web/dist` from this checkout, which holds the `69f1327` frontend. To upgrade: build the frontend into `web/dist` and restart the 8421 server together, at a quiet moment (the owner's call).
+7. **Review focus:** `routing.route` (`variant_conflict`, owner rule order), `variants.py` markers, `valuation.card_value` categories, `database.merge_details`, `Runner.after` and `Processing.after_job`, `condition.assess` (outline check, contrast, cited-defect rule), `_ask_model` outcomes.
+
+---
+
 # Milestone 6 (2026-12-29): intelligent triage and condition assessment
 
 1. **Commits:** `f209701` (economic routing), `d97cb3d` (condition assessment, inspection regions), `283bdc2` (review and dashboard), then docs. Branch `dev/sol-phase0-1`.

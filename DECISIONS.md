@@ -151,3 +151,15 @@ Owner defaults: under $1 bulk, $1 to $3 lot, $3 to $10 individual when the expec
 ## 2026-12-29 (M6): Condition is a suggestion from measurements plus a local model, confirmed by a person
 Deterministic measurements carry the decision where scans show the evidence (corner shape; whitening on dark or coloured borders); the local model adds observations and can only make the suggestion worse, never better. Near Mint requires clean measurements on both sides and the model's agreement. Thresholds stay provisional until the physical calibration. Rejected: model-only grading (qwen3-vl first read every rounded corner as wear; qwen4 says "unsure" for everything), claiming grading accuracy, skipping human confirmation.
 
+
+## 2026-12-29 (M7): Owner reverse-holo rule only for ordinary reverse holos; same-number variants hold low routes
+Premium parallels are separate catalog products with the same number, so a printing name cannot decide. The rule needs an exact Reverse Holofoil printing of a product without a variant marker in a regular set, and any bulk or lot route is held while a same-number variant is worth more or unpriced, until a person confirms the card. Rejected: substring matching on the printing (routed premium parallels to bulk), excluding variants by price alone (needs both product metadata and prices).
+
+## 2026-12-29 (M7): One valuation service; owned value only from resolved cards
+Owned reference value counts only cards whose identity and printing are resolved; held cards show a floor separately; candidate ranges are review information. Rejected: summing candidate minimums and maximums (inflated the legacy dashboard to $619.79 on a $173.44 inventory), counting held floors in the total.
+
+## 2026-12-29 (M7): Condition models are observations; budget failures are not retried larger
+qwen3-vl:32b exhausts any output budget on half the cards (internal reasoning ignores think off and /no_think); qwen4 never discriminates. Failures are recorded as technical, abstentions as answers, and a model grade must name a defect. Rejected: larger budgets (3x slower, same failure), forcing grades for coverage, pulling another model (no external downloads in scope; candidate for a later evaluation with the owner's approval).
+
+## 2026-12-29 (M7): Background jobs write only their own detail keys
+Whole-card writes from concurrent jobs lost drafts and assessments. `merge_details` changes named keys in one IMMEDIATE transaction; completion checks run after the job outcome is recorded. Rejected: locking the whole card per job (serialises the pipeline).

@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-29 (sol), milestone 6 (triage and condition assessment) after physical tests 1 to 3 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
+Last updated: 2026-12-29 (sol), milestone 7 review findings (premium safeguard, one valuation service, condition reliability, test reliability) after milestone 6 (identification refinement, review and inventory workflow). Branch `dev/sol-phase0-1` (not merged).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 

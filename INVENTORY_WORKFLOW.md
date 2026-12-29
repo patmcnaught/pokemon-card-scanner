@@ -54,3 +54,6 @@ The next slot can only move forward: moving it back could hand out a slot that a
 
 Every identified card gets a route from its reference value and expected net (Settings > Inventory routing): bulk, lot, individual, priority, detailed review, or held (identity, finish, price, image). Bulk and lot cards stay in inventory with their photos and slots; they are not listed individually. The Dashboard's Inventory value panel totals reference value, estimated realizable net and the routes; eBay valuations and realized proceeds appear only once eBay data exists.
 
+## Valuation categories (milestone 7)
+
+One service (`app/services/valuation.py`) feeds every value shown. Owned reference value counts only resolved cards (identity and printing known); held cards show their floor separately and are not in the total; unpriced cards have no value; the range over unconfirmed candidates is review information only. Set and batch breakdowns add up to the same total. eBay valuation and realized proceeds stay empty until eBay data exists.

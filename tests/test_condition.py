@@ -179,8 +179,13 @@ def test_budget_failure_is_retried_with_a_larger_budget_then_falls_back(tmp_path
         return reply("unsure")
     monkeypatch.setattr(lv, "ask_json", ask)
     f, b = _pair(tmp_path)
-    r = cond.assess(f, b, DPI, model=[FakeModel(name="big"), FakeModel(name="small"), FakeModel(name="third")])
-    assert calls == [("big", cond.MODEL_BUDGET), ("big", cond.MODEL_RETRY_BUDGET), ("small", cond.MODEL_BUDGET)]
+    models = [FakeModel(name="big"), FakeModel(name="small"), FakeModel(name="third")]
+    r = cond.assess(f, b, DPI, model=models)                   # default: no larger retry (it never helped)
+    assert calls == [("big", cond.MODEL_BUDGET), ("small", cond.MODEL_BUDGET)]
+    calls.clear()
+    monkeypatch.setattr(cond, "MODEL_RETRY_BUDGET", 12000)     # opt-in larger retry
+    r = cond.assess(f, b, DPI, model=models)
+    assert calls == [("big", cond.MODEL_BUDGET), ("big", 12000), ("small", cond.MODEL_BUDGET)]
     outcomes = [(a["model"], a["outcome"]) for a in r["model_attempts"]]
     assert outcomes == [("big", "technical_failure"), ("small", "abstained")]
     assert r["model"]["name"] == "small" and r["suggested"] is None

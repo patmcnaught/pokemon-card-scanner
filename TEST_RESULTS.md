@@ -1,5 +1,9 @@
 # Test Results
 
+## 2026-12-29 (milestone 7 review findings)
+
+- pytest 366 passed (new: tests/test_premium_variants.py 25, tests/test_valuation.py 5, condition regressions for silver borders, broken outlines, low-contrast corners, unsupported model grades, retries and schema; concurrency regressions for detail writes, the runner completion hook and catalog threads). 30 of 30 isolated full runs clean (previously 3 of 27 failed). Browser 25 of 25 and 24 of 24 (playwright pinned to 1.65.3). Condition diagnostics on 40 physical scans: development evidence only, condition not independently known.
+
 ## 2026-12-29 (milestone 6: triage and condition)
 
 - pytest 327 passed (new tests/test_routing.py: value bands, holds that are never bulked, reverse holo rule, condition requirement, settings validation and API, review question, valuation; tests/test_condition.py: no assumed Near Mint, model agreement, edge whitening, chipped corner, scanner streak, no visible edge, model-only and fallback, possible crease). Browser 24 of 24 and 24 of 24. Preview workload: 13 actions before, 0 after (all 13 cards low value). Condition on 11 physical overscan scans: development only, condition not independently known.
