@@ -289,11 +289,16 @@ class Processing:
         rec = suggest(card.catalog_entry.market_price, d.get("price_printing"), bool(d.get("printing")),
                       retrieved_at=self.catalog.built_at() if self.catalog else None)
         from app.services import collection_profile as cp
+        from app.services import routing
         profile = getattr(self.pipeline, "profile", None) or cp.load(self.db)
-        route = cp.bulk_routing(profile, d.get("printing"))
-        if route:
-            rec = {**rec, "recommendation": "bulk", "owner_rule": route}
-            d["bulk_route"] = route
+        product = self.catalog.get(card.catalog_entry.product_id) if (self.catalog and card.catalog_entry) else None
+        r = routing.route(card, product, routing.RoutingRules.load(self.db), profile)
+        d["route"] = r
+        if r["route"] in routing.FINAL_LOW_ROUTES:
+            # bulk or lot: kept in inventory with its photos; not listed individually, so no
+            # individual condition assessment unless the owner asks for one
+            rec = {**rec, "recommendation": r["route"], "route_reason": r["reason"]}
+            d["bulk_route"] = f"{r['label']}: {r['reason']}"
         else:
             d.pop("bulk_route", None)
         d["pricing"] = rec

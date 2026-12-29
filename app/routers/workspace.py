@@ -100,6 +100,50 @@ def put_econ(body: dict):
     return asdict(e)
 
 
+@router.get("/settings/routing")
+def get_routing():
+    from dataclasses import asdict
+    from app.services.routing import ROUTES, RoutingRules
+    return {**asdict(RoutingRules.load(get_database())), "routes": ROUTES,
+            "note": "Reference values are TCGplayer market prices; bulk and lot realization are assumptions."}
+
+
+@router.put("/settings/routing")
+def put_routing(body: dict):
+    """Thresholds apply to cards priced from now on; use Reprice all to apply them to existing cards."""
+    from app.services.routing import RoutingRules
+    db = get_database()
+    r = RoutingRules.load(db)
+    for k, v in body.items():
+        if k not in RoutingRules.__dataclass_fields__:
+            raise HTTPException(400, f"unknown setting {k}")
+        try:
+            setattr(r, k, float(v))
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"{k} must be a number")
+    try:
+        r.validate()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    r.save(db)
+    return get_routing()
+
+
+@router.post("/settings/routing/apply")
+def apply_routing():
+    """Reprice (and so re-route) every identified card with the current thresholds."""
+    from app.routers import pipeline as P
+    if P._queue is None:
+        raise HTTPException(503, "job queue not running")
+    n = 0
+    for s in get_database().list_sessions(limit=500):
+        full = get_database().get_session(s.id)
+        for c in (full.cards if full else []):
+            if c.catalog_entry and not (c.details or {}).get("removed"):
+                n += bool(P._queue.enqueue("price", c.id, priority=1, force=True))
+    return {"queued": n}
+
+
 # ------------------------------------------------------------------ AI / processing status
 
 def _ollama() -> dict:

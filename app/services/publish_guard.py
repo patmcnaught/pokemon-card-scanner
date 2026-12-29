@@ -32,6 +32,9 @@ def listing_problems(card: Card) -> list[str]:
         p.append("condition not reviewed (no condition is assumed from a scan)")
     if card.condition == Condition.DMG:
         p.append("damaged cards have no valid ungraded eBay card-condition value; list manually")
+    if ((card.details or {}).get("route") or {}).get("route") == "detailed_review" and \
+            not (card.details or {}).get("identity_confirmed"):
+        p.append("high value: confirm identity and printing in detailed review")
     if (card.details or {}).get("bulk_route"):
         p.append((card.details or {})["bulk_route"])
     if card.ebay_listing_id or card.ebay_status in LISTED_STATES:

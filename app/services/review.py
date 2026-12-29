@@ -205,6 +205,13 @@ def question(card, catalog) -> dict:
         return {"kind": kind, "prompt": "Which finish is this copy?" if kind == "finish" else
                 "Which edition is this copy?", "options": opts,
                 "note": "Static scans do not reliably show holofoil; check the physical card if unsure."}
+    r = d.get("route") or {}
+    if r.get("route") == "detailed_review" and not d.get("identity_confirmed"):
+        return {"kind": "confirm", "prompt": f"High value ({r.get('reason')}): confirm the identity and printing",
+                "options": [{"key": "1", "action": "accept", "label": "Identity and printing are correct"}]}
+    if r and not r.get("condition_required") and not d.get("condition_requested"):
+        return {"kind": "done", "prompt": f"{r.get('label', 'Routed')}: {r.get('reason', '')}", "options": [],
+                "route": r.get("route")}
     if not d.get("condition_reviewed"):
         return {"kind": "condition", "prompt": "Condition of this copy",
                 "options": [{"key": k, "condition": c.value, "label": c.to_tcgplayer()}
@@ -215,6 +222,10 @@ def question(card, catalog) -> dict:
 # ------------------------------------------------------------------ queues
 
 QUEUES = {
+    "actionable": "Actionable exceptions (default): identification, high value, finish, condition, image",
+    "identification": "Identification exceptions",
+    "approval": "Listing approval (draft ready)",
+    "bulk_lot": "Bulk and lot inventory (no action needed)",
     "unresolved": "All unresolved identification (product, edition or finish)",
     "finish": "Finish confirmation only",
     "finish_deferred": "Finish deferred: no printing would be listed individually",
@@ -232,8 +243,8 @@ QUEUES = {
     "image": "Scanner and image quality exceptions",
     "verify": "Flagged for additional verification",
 }
-SORTS = ("scan_order", "value", "spread", "confidence", "fastest", "set", "issue")
-FASTEST = {"finish": 0, "edition": 1, "condition": 2, "candidates": 3, "search": 4, "image": 5, "done": 9}
+SORTS = ("priority", "scan_order", "value", "spread", "confidence", "fastest", "set", "issue")
+FASTEST = {"finish": 0, "edition": 1, "confirm": 1, "condition": 2, "candidates": 3, "search": 4, "image": 5, "done": 9}
 
 
 def _hamming(a: int, b: int) -> int:
@@ -339,6 +350,9 @@ def item(card, catalog, econ: Economics, dups: Optional[dict] = None) -> dict:
         "flags": sorted(set(flags)), "reason": reason, "confidence": conf, "candidate_count": len(cands),
         "levels": lv, "duplicates": sorted(dups.get(card.id, [])) if dups else [],
         "removed": d.get("removed"),
+        "route": (d.get("route") or {}).get("route"), "route_reason": (d.get("route") or {}).get("reason"),
+        "draft_ready": bool((d.get("listing_draft") or {}).get("ready")), "approved": bool(card.approved),
+        "condition_suggestion": (d.get("condition_assessment") or {}).get("suggested"),
     }
 
 
@@ -347,6 +361,11 @@ def in_queue(it: dict, queue: str) -> bool:
     if it.get("removed"):
         return False
     return {
+        "actionable": q in ("candidates", "search", "edition", "image", "confirm", "condition")
+        or (q == "finish" and "finish_deferred" not in f),
+        "identification": q in ("candidates", "search", "edition"),
+        "approval": it.get("draft_ready") and not it.get("approved"),
+        "bulk_lot": it.get("route") in ("bulk", "lot"),
         "unresolved": q in ("candidates", "search", "edition") or (q == "finish" and "finish_deferred" not in f),
         "finish": q == "finish" and "finish_deferred" not in f,
         "finish_deferred": q == "finish" and "finish_deferred" in f,
@@ -355,7 +374,7 @@ def in_queue(it: dict, queue: str) -> bool:
         "missing_number": "missing_number" in f and q in ("candidates", "search"),
         "stamp": "stamp" in f and q in ("candidates", "edition", "finish"),
         "japanese": "japanese" in f and q != "done",
-        "high_value": "high_value" in f and q != "done",
+        "high_value": ("high_value" in f or it.get("route") in ("priority", "detailed_review")) and q != "done",
         "condition": q == "condition",
         "grading": "grading" in f,
         "duplicates": "duplicate" in f,
@@ -566,6 +585,9 @@ class ReviewService:
             invalidate_listing(card, "condition set in review")
         elif action == "bulk":
             d["bulk_manual"] = not d.get("bulk_manual")
+            card.details = d
+        elif action == "request_condition":          # assess condition although the route does not need it
+            d["condition_requested"] = not d.get("condition_requested")
             card.details = d
         elif action == "verify":
             d["verify_flag"] = payload.get("note") or True

@@ -89,8 +89,8 @@ def card_blockers(card, jobs: Optional[list[dict]] = None) -> list[dict]:
         needs.insert(0, "product")
     for n in needs:
         out.append({"stage": "review", "reason": NEEDS_TEXT.get(n, n), "action": "open in review"})
-    if bulk_route(card):
-        out.append({"stage": "pricing", "reason": bulk_route(card)})
+    if bulk_route(card) and not out:
+        return [{"stage": "routing", "reason": bulk_route(card) + " (no action needed; kept in inventory with photos)"}]
     if card.status == CardStatus.MATCHED:
         draft = d.get("listing_draft") or {}
         for p in listing_problems(card):
@@ -348,7 +348,8 @@ def operational_metrics(db, catalog=None) -> dict:
         ident += bool(needs & {"product", "printing"}) or c.status in (CardStatus.REVIEW, CardStatus.QUARANTINED) \
             or bool(acted & {"select", "edition"})
         finish += "finish" in needs or "printing" in acted
-        cond += not d.get("condition_reviewed") or "condition" in acted
+        needs_cond = (d.get("route") or {}).get("condition_required", True)
+        cond += (needs_cond and not d.get("condition_reviewed")) or "condition" in acted
         draft += bool((d.get("listing_draft") or {}).get("ready"))
         bulk += bool(bulk_route(c)) or (d.get("pricing") or {}).get("recommendation") == "bulk"
         if orig.get("status") == "matched" and d.get("review_selection") and \

@@ -206,3 +206,20 @@ class OllamaVisionIdentifier:
         c = int(data.get("choice", 0))
         return (c - 1 if 1 <= c <= len(options) else None), str(data.get("evidence", ""))[:300]
 
+
+
+def ask_json(client: "OllamaVisionIdentifier", image_paths: list, prompt: str, schema: dict,
+             max_edge: Optional[int] = None) -> dict:
+    """One structured question about images to a local vision model (JSON schema in Ollama's
+    `format`, temperature 0). Used for condition observations; never an answer on its own."""
+    body = {"model": client.model, "stream": False, "think": False, "format": schema,
+            "options": {"temperature": 0, "num_ctx": int(os.getenv("OLLAMA_NUM_CTX", "8192"))},
+            "messages": [{"role": "user", "content": prompt,
+                          "images": [_encode(Path(p), max_edge or client.max_edge) for p in image_paths]}]}
+    with _semaphore(client.model, client.concurrency):
+        r = client.client.post(f"{client.base_url}/api/chat", json=body)
+        if r.status_code == 400 and "think" in r.text.lower():
+            body.pop("think", None)
+            r = client.client.post(f"{client.base_url}/api/chat", json=body)
+    r.raise_for_status()
+    return json.loads(r.json()["message"]["content"])
