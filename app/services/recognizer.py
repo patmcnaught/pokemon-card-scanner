@@ -49,7 +49,12 @@ NOT_FEEDABLE = re.compile(os.getenv("REC_NOT_FEEDABLE", r"(?i)jumbo"))
 # Variants distinguished mainly by a small stamp: visual alone may not choose them.
 STAMPED = re.compile(r"(?i)league|championship|prize pack|battle academy|prerelease|staff|pokemon center|"
                      r"stamp|trick or trade|holiday calendar|\(pokemon together\)|deck exclusive|"
-                     r"blister exclusive|miscellaneous cards")
+                     r"blister exclusive|miscellaneous cards|classic collection")
+# Anniversary reprints that reuse the original artwork AND collector number (only a small
+# anniversary stamp differs): model and visual agreement cannot separate them from the original.
+# Added after the test5 error (ME 30th Celebration Classic Collection Dark Tyranitar 19/109
+# accepted as EX Team Rocket Returns 19/109); replay removed 2 errors for 8 correct on ~3,400 cards.
+ART_REPRINT = re.compile(r"(?i)classic collection")
 
 # Number tokens with OCR confusions: O->0, I/l/|->1, S->5, B->8, Z->2
 _CONF = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "I": "1", "l": "1", "|": "1", "i": "1",
@@ -507,7 +512,8 @@ class Recognizer:
         involves_stamp = any(m in stamped for r in reps for m in members[r])
         if v is not None and numbered and not involves_stamp:
             return v, tag(v) + "visual separates candidates sharing number and name"
-        if v is not None and llm_rep == v:
+        art_twin = bool(set(sig.get("art_reprint", [])) & set(pool_raw))
+        if v is not None and llm_rep == v and not art_twin:
             return v, tag(v) + "visual and local vision model agree"
         if v is not None and corrected and not numbered and len(reps) == 1 and llm is None \
                 and Recognizer._confirmed(v, sc, t):
@@ -524,8 +530,10 @@ class Recognizer:
             if len(ranked) >= 2:
                 top_fp = min(ranked, key=lambda r: sc[r][0])
                 top_sift = max(ranked, key=lambda r: sc[r][1] or 0)
-                if top_fp == top_sift == votes[0]:
+                if top_fp == top_sift == votes[0] and not art_twin:
                     return votes[0], tag(votes[0]) + "two local models and both visual engines agree"
+        if art_twin:
+            return None, "an anniversary reprint with the same artwork and number is among the candidates: check the stamp"
         if involves_stamp and v is not None:
             return None, "a stamped variant is among the candidates: visual alone is not enough"
         return None, "candidates not separated"
@@ -597,6 +605,7 @@ class Recognizer:
         sig["families"] = self._families([c.product for c in (numbered or corrected or named)])
         sig["max_price"] = {c.product.product_id: round(self._max_price(c.product), 2) for c in pool}
         sig["stamped"] = [c.product.product_id for c in cands if STAMPED.search(c.product.set_name + " " + c.product.name)]
+        sig["art_reprint"] = [c.product.product_id for c in cands if ART_REPRINT.search(c.product.set_name)]
         pool_kind = "number" if numbered else "corrected" if corrected else "name"
         sig["profile_excluded"] = sorted({p.product_id for p, _, kind, sc in excluded
                                           if kind == pool_kind and sc >= NAME_OK})

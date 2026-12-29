@@ -277,3 +277,15 @@ def test_high_value_name_only_match_needs_a_person():
     assert Recognizer.gate(numbered, t)[0] == 2                              # number read: unchanged
     off = Thresholds(0.75, 0.03, 15, 2.0, 1.05, name_only_max_usd=0)
     assert Recognizer.gate({**sig, "max_price": {2: 310.0}}, off)[0] == 2
+
+
+def test_anniversary_reprint_with_same_art_and_number_needs_a_person():
+    """Regression (test5): ME 30th Celebration Classic Collection Dark Tyranitar 19/109 accepted as
+    EX Team Rocket Returns 19/109 because two models and both visual engines agreed (same artwork)."""
+    t = Thresholds(0.75, 0.03, 15, 2.0, 1.05)
+    sig = {"numbered": [1, 2], "corrected": [], "named": [], "families": {}, "stamped": [], "llm": 1,
+           "llm_votes": [1, 1], "scores": {1: (0.40, 300), 2: (0.41, 290)}}
+    assert Recognizer.gate(sig, t)[0] == 1                                   # ordinary pool: accepted
+    win, how = Recognizer.gate({**sig, "art_reprint": [2]}, t)
+    assert win is None and "anniversary reprint" in how
+    assert Recognizer.gate({**sig, "art_reprint": [9]}, t)[0] == 1           # reprint not in pool: unchanged
