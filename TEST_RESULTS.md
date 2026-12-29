@@ -1,5 +1,13 @@
 # Test Results
 
+## 2026-12-29 (milestone 4), branch dev/sol-phase0-1
+
+- `pytest` (uv, Python 3.12): **207 passed**. New: `tests/test_collection_profile.py` (exclusion on, off, unknown back, filename pairing, ambiguous remaining candidates, artwork shared with excluded products; also processing modes and a second pass that keeps the record and never overwrites a confirmed identity), `tests/test_id_metrics.py` (every level, family never counted as resolved, the 13-card test3 correction), `tests/test_review.py` (queues, questions, priority, undo, invalidation, bulk confirmation, sessions, effort metrics, deferred finish, supplemental photos, access guard, storage moves and removal). Regression tests for both test5 wrong matches (high-value name-only, Classic Collection reprint) in `tests/test_recognizer.py`. All simulated.
+- Frontend: `eslint` clean, `tsc -b` clean, `npm run build` passes.
+- **Browser-tested** (Playwright headless Chromium, `scripts/ui_check.py` against the synthetic demo inventory from `scripts/demo_fixtures.py`, 121 drawn cards in 3 batches): **24 of 24 checks pass**: keyboard selection and auto-advance, zoom and magnifiers, undo, state survives a page refresh, finish key, typing in search does not trigger shortcuts, bulk change needs an acknowledgement, empty queue, unknown card (404), session summary, SKU search, card details image, narrow layout, no page errors. Screenshots in `docs/screenshots/` (synthetic images only).
+- **Software-tested** identification on Sol (simulated scans of catalog images): new held-out sets test4 (139) and test5 (795) in Fast, Balanced (profile on and off) and Thorough. test5 balanced 82.1% correct, 2 wrong (both since fixed by gate rules); thorough 82.8%, 1 wrong. Details and replays in BENCHMARK_RESULTS.md "Milestone 4".
+- Not tested in milestone 4: real review times (no sessions by Patrick yet), physical scans, finish detection on real foil, Stream Deck / Razer Naga mappings on real devices (keys are configurable; device mapping not exercised), any eBay endpoint.
+
 ## 2026-12-28 (milestone 3), branch dev/sol-phase0-1
 
 `.venv/bin/python -m pytest -q`: **163 passed** (new: tests/test_recognizer.py, tests/test_corrections.py; regression tests for every wrong automatic match found on dev, test, test2 and test3). Identification benchmarks (software-tested on Sol, simulated scans, no physical scans): see BENCHMARK_RESULTS.md. Headline held-out results: test2 (1,401 cards) 77.8% correct, 0.21% wrong; test3 (699 cards) 75.5% correct without escalation and 77.8% with escalation, 0.14% wrong.
