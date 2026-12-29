@@ -9,3 +9,6 @@ os.environ.pop("ANTHROPIC_API_KEY", None)
 for k in ("EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "EBAY_REFRESH_TOKEN"):
     os.environ.pop(k, None)
 os.environ.setdefault("PROCESSING_ENABLED", "false")  # tests start their own queues
+# Synthetic tests never load the private anniversary-stamp templates (hermetic and fast);
+# the physical fixture tests pass a detector built from the real templates explicitly.
+os.environ["STAMP_TEMPLATES_DIR"] = str(Path(__file__).resolve().parent / "_no_stamp_templates")

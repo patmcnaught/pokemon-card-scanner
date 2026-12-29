@@ -36,6 +36,7 @@ import numpy as np
 
 from app.services.catalog_index import CatalogIndex, Product, norm_number_part, split_number
 from app.services.collection_profile import CollectionProfile
+from app.services.stamps import has_known_logo, is_anniversary
 from app.services.identify_pipeline import (
     NAME_OK, NUM_RE, IdResult, Candidate, Reading, reading_from_ocr, reading_from_ocr_japanese,
     name_similarity, _one_off, LOW_VALUE_USD,
@@ -85,6 +86,11 @@ class Thresholds:
     # Added after the test5 error (WoTC promo Pikachu $496 accepted as the World Collection
     # promo $310 by visual + model agreement); replay cost about 1% coverage, 0 other errors.
     name_only_max_usd: float = float(os.getenv("REC_NAME_ONLY_MAX_USD", "50"))
+    # Anniversary logo (app/services/stamps.py): at or above stamp_present the logo is on the
+    # card; at or below stamp_absent it was not found. Calibrated on physical test 3 with
+    # leave-one-template-out (stamped fronts >= 0.70, backs <= 0.37, originals <= 0.46).
+    stamp_present: float = float(os.getenv("STAMP_PRESENT", "0.65"))
+    stamp_absent: float = float(os.getenv("STAMP_ABSENT", "0.50"))
 
 
 MODES = ("fast", "balanced", "thorough")
@@ -118,7 +124,7 @@ def confusion_numbers(text: str) -> list[str]:
 class Recognizer:
     def __init__(self, catalog: CatalogIndex, ocr=None, visual=None, llm=None,
                  derivatives_dir: Optional[Path] = None, config: Optional[Config] = None, escalate=None,
-                 profile: Optional[CollectionProfile] = None):
+                 profile: Optional[CollectionProfile] = None, stamps=None):
         """llm: fast local model (reader + first chooser). escalate: optional slower, more
         reliable chooser asked only when the first chooser's answer is not accepted."""
         self.catalog, self.ocr, self.visual, self.llm = catalog, ocr, visual, llm
@@ -127,6 +133,11 @@ class Recognizer:
         self.cfg = config or Config()
         # Shared object: a settings change applies to the next card without a restart.
         self.profile = profile if profile is not None else CollectionProfile()
+        # Anniversary logo detector (deterministic); False disables it, None uses the default.
+        if stamps is None:
+            from app.services.stamps import default_detector
+            stamps = default_detector()
+        self.stamps = stamps or None
         self.stats = {"ocr_passes": 0, "visual_calls": 0, "llm_calls": 0, "escalations": 0,
                       "cards": 0, "seconds_total": 0.0, "second_passes": 0, "second_pass_resolved": 0}
         self.mode = os.getenv("PROCESSING_MODE", "balanced")
@@ -408,6 +419,16 @@ class Recognizer:
         res = IdResult("unknown", version=VERSION)
         path = Path(image_path)
         vpath = self.card_crop(path, key, dpi) if dpi else path
+        if self.stamps is not None and self.stamps.available:
+            try:
+                # the whole card (validated outline, no trim): a logo can touch the card border
+                from app.services.card_visual import crop_card_checked
+                whole, _ = crop_card_checked(cv2.imread(str(path)), dpi, trim=0.0)
+                res.stamp = self.stamps.detect(whole)
+                if res.stamp is not None:
+                    res.evidence.append(res.stamp.describe())
+            except Exception as e:
+                res.evidence.append(f"anniversary logo check failed: {type(e).__name__}")
         readings = self.read(path, key, res) if self.ocr else []
         excl: list = []
         cands = self.candidates(readings, excl)
@@ -488,6 +509,20 @@ class Recognizer:
     @staticmethod
     def gate(sig: dict, t: Thresholds) -> tuple[Optional[int], str]:
         win, how = Recognizer._gate(sig, t)
+        stamp = sig.get("stamp")
+        if win is not None and stamp is not None:
+            fam = {int(k): v for k, v in sig.get("families", {}).items()}
+            ann = set(sig.get("anniversary", []))
+            members = [p for p in (sig.get("numbered", []) + sig.get("corrected", []) + sig.get("named", []) +
+                                   sig.get("jp_numbered", [])) if fam.get(p, p) == win] or [win]
+            win_ann = any(m in ann for m in members)
+            win_logo = any(m in set(sig.get("known_logo", [])) for m in members)
+            if stamp >= t.stamp_present and not win_ann:
+                return None, (f"anniversary logo detected (score {stamp:.2f}) but the matched product is not an "
+                              f"anniversary printing: check for a reprint")
+            if stamp <= t.stamp_absent and win_logo:
+                return None, (f"matched an anniversary printing but no anniversary logo was found (score "
+                              f"{stamp:.2f}): check for the original printing")
         if win is not None and t.name_only_max_usd > 0 and not sig.get("numbered") and not sig.get("corrected") \
                 and not sig.get("jp_numbered"):
             fam = {int(k): v for k, v in sig.get("families", {}).items()}
@@ -560,6 +595,20 @@ class Recognizer:
         if v is not None and numbered and not involves_stamp:
             return v, tag(v) + "visual separates candidates sharing number and name"
         art_twin = bool(set(sig.get("art_reprint", [])) & set(pool_raw))
+        stamp, ann = sig.get("stamp"), set(sig.get("anniversary", []))
+        if art_twin and stamp is not None and stamp >= t.stamp_present:
+            # Same artwork and number: the anniversary logo is the evidence that separates the
+            # reprint. Accept only the single anniversary candidate, and only when visual
+            # matching does not prefer an original printing.
+            ann_reps = [r for r in reps if any(m in ann for m in members[r])]
+            others = [r for r in reps if r not in ann_reps]
+            if len(ann_reps) == 1 and others:
+                r = ann_reps[0]
+                fr = sc.get(r, (None, None))[0]
+                fo = [sc[o][0] for o in others if o in sc and sc[o][0] is not None]
+                if fr is not None and fr <= t.fp_contradict and (not fo or fr <= min(fo) + 0.05):
+                    return r, tag(r) + (f"anniversary logo detected (score {stamp:.2f}); the only anniversary "
+                                        f"printing among same-number candidates; visual agrees")
         if v is not None and llm_rep == v and not art_twin:
             return v, tag(v) + "visual and local vision model agree"
         if v is not None and corrected and not numbered and len(reps) == 1 and llm is None \
@@ -615,6 +664,10 @@ class Recognizer:
                 mode: str = "balanced", max_vis: Optional[int] = None) -> bool:
         t = self.cfg.thresholds
         mv = max_vis or self.cfg.max_visual_candidates
+        st = getattr(res, "stamp", None)
+        if st is not None and st.present:
+            # with the logo on the card, anniversary printings are not cut off the visual pool
+            cands = sorted(cands, key=lambda c: (-c.name_score, not is_anniversary(c.product)))
         res.candidates = cands[:8]
         res.product = None
         excluded = excluded or []
@@ -646,6 +699,10 @@ class Recognizer:
             stamped_pool = any(STAMPED.search(c.product.set_name + " " + c.product.name) for c in pool)
             need_llm = len(pool) > 1 and (self.cfg.always_llm or stamped_pool or len(numbered) != 1 and
                                           (not numbered or self.visual_pick(sig["numbered"], sig["scores"], t) is None))
+            if any(ART_REPRINT.search(c.product.set_name) for c in pool):
+                # Model agreement cannot accept a same-artwork reprint pair (gate), so asking the
+                # local models (and escalating) cannot change the outcome: skip them.
+                need_llm = False
             if need_llm:
                 c = self.llm_choice(path, key, pool[: mv])
                 sig["llm"] = c.product.product_id if c else None
@@ -653,6 +710,10 @@ class Recognizer:
         sig["max_price"] = {c.product.product_id: round(self._max_price(c.product), 2) for c in pool}
         sig["stamped"] = [c.product.product_id for c in cands if STAMPED.search(c.product.set_name + " " + c.product.name)]
         sig["art_reprint"] = [c.product.product_id for c in cands if ART_REPRINT.search(c.product.set_name)]
+        st = getattr(res, "stamp", None)
+        sig["stamp"] = st.score if st is not None else None
+        sig["anniversary"] = [c.product.product_id for c in cands if is_anniversary(c.product)]
+        sig["known_logo"] = [c.product.product_id for c in cands if has_known_logo(c.product)]
         pool_kind = "number" if numbered else "corrected" if corrected else "name"
         sig["profile_excluded"] = sorted({p.product_id for p, _, kind, sc in excluded
                                           if kind == pool_kind and sc >= NAME_OK})

@@ -50,8 +50,12 @@ def test_front_back_pairing_matches_truth(batch, tmp_path):
     from app.services.pairing import pair_folder
     pages = _truth()[batch]["pages"]
     backs = [FIX / batch / f for f, t in pages.items() if t["role"] == "back"]
-    for leave_out in backs:   # every back recognised from the other confirmed back(s) only
-        lib, n = _library_without(tmp_path / leave_out.stem, [leave_out])
+    tmpl = {hashlib.sha256(t.read_bytes()).hexdigest() for t in TEMPLATES.glob("*.jp*g")}
+    # every back recognised from the other confirmed back(s) only; backs that are not
+    # templates themselves need a single run with the full library
+    runs = [[b] for b in backs if hashlib.sha256(b.read_bytes()).hexdigest() in tmpl] or [[]]
+    for leave_out in runs:
+        lib, n = _library_without(tmp_path / (leave_out[0].stem if leave_out else "all"), leave_out)
         if n == 0:
             pytest.skip("need a back template other than the batch's own back")
         res = pair_folder(FIX / batch, library=lib, learn=False)
@@ -100,7 +104,9 @@ def test_fronts_identified_as_the_confirmed_product(batch, tmp_path):
     from app.services.catalog_index import CatalogIndex
     from app.services.recognizer import Config, Recognizer
     from app.services.visual_match import VisualMatcher
-    rec = Recognizer(CatalogIndex(ROOT / "data" / "catalog.db"), ocr=ocr.read_lines, visual=VisualMatcher(),
+    from app.services.stamps import StampDetector
+    stamps = StampDetector(ROOT / "data" / "stamp_templates")
+    rec = Recognizer(CatalogIndex(ROOT / "data" / "catalog.db"), ocr=ocr.read_lines, visual=VisualMatcher(), stamps=stamps,
                      llm=None, derivatives_dir=tmp_path, config=Config())
     for f, t in _truth()[batch]["pages"].items():
         if t["role"] != "front" or not t.get("product_id"):

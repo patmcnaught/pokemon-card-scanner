@@ -119,7 +119,7 @@ def clean_name(line: str) -> str:
     if BASIC_ENERGY_LINE.match(line.strip()):   # "Basic Grass Energy" is the card name, not a stage
         return line.strip()
     s = STAGE_WORDS.sub("", line.strip().translate(CONFUSABLES))
-    s = re.sub(r"(?i)\s*lv\.?\s*\d+$", "", s)
+    s = re.sub(r"(?i)\s*[l1i|]v\.?\s*(\d+|x)$", "", s)     # level, incl. OCR "1V.44" and "LV.X"
     s = re.sub(r"\s+\d{2,3}\s*h[pi]\.?\s*$", "", s, flags=re.IGNORECASE)   # vintage "Name 80 HP"
     s = re.sub(r"\s+\d{2,3}\s*$", "", s)        # trailing HP digits
     s = re.sub(r"(?i)\bhp\s*\d+.*$", "", s)
@@ -174,6 +174,9 @@ def reading_from_ocr_japanese(lines) -> Reading:
 SYMBOL_TOKEN = re.compile(r"(?<![A-Za-z0-9])[+*#&@•·°?☆★✦◆●○]{1,2}(?![A-Za-z0-9])")
 GENDER_END = re.compile(r"^(?P<base>.*?[a-z])\s*(?:\((?P<g1>[FMfm])\)|(?P<g2>[FMfm])|(?P<g3>[♀♂]))\s*$")
 ENERGY_TYPE = re.compile(r"(?i)\b(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon|colorless)\b")
+# Suffixes printed as stylised glyphs that OCR reads as a symbol: Crobat G, Garchomp C,
+# Dialga GL, Infernape FB, Gengar 4 (Platinum era SP), Rayquaza LV.X, delta species.
+STYLIZED_SUFFIX = re.compile(r"^(?P<base>.*?[a-z])\s+(?P<suf>G|GL|FB|C|4|E4|LV\.?X|δ)$")
 SYMBOL_MATCH_SCORE = 0.92     # above NAME_OK, below an exact read
 
 
@@ -193,6 +196,9 @@ def symbol_name_match(read: str, product_name: str) -> Optional[float]:
     e = ENERGY_TYPE.search(base)
     if e:
         fills.append(e.group(1))
+    sfx = STYLIZED_SUFFIX.match(base)
+    if sfx:
+        fills.append(sfx.group("suf"))
     target = norm_name(re.sub(r"\(([FMfm])\)", r"\1", base))
     for fill in fills:
         if norm_name(SYMBOL_TOKEN.sub(f" {fill} ", read, count=1)) == target:
