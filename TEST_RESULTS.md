@@ -1,5 +1,9 @@
 # Test Results
 
+## 2026-12-29 (milestone 6: triage and condition)
+
+- pytest 327 passed (new tests/test_routing.py: value bands, holds that are never bulked, reverse holo rule, condition requirement, settings validation and API, review question, valuation; tests/test_condition.py: no assumed Near Mint, model agreement, edge whitening, chipped corner, scanner streak, no visible edge, model-only and fallback, possible crease). Browser 24 of 24 and 24 of 24. Preview workload: 13 actions before, 0 after (all 13 cards low value). Condition on 11 physical overscan scans: development only, condition not independently known.
+
 ## 2026-12-29 (milestone 5: unattended workflow)
 
 - pytest 298 passed (new tests/test_operations.py: notifications, batch progress and single completion notice, blocked reasons, quarantine resolution, pairing swap, reprocessing rules, reverse holo routing, unattended deferred deep pass, low disk space, scanner outage, watchdog, model failure recovery, operations API). Browser: 24 of 24 (ui_check.py) and 17 of 17 (ui_check_ops.py, new) on the synthetic demo; LAN preview smoke with the token: all pages load, no page errors.

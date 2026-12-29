@@ -131,7 +131,10 @@ def main():
             r = proc.identify(c.id)
             proc.price(c.id)
             d = proc.draft(c.id)
-            print("   ", c.id, r.get("status"), r.get("product"), "draft ready" if d.get("ready") else d.get("problems"))
+            route = (db.get_card(c.id).details or {}).get("route") or {}
+            cond = proc.condition(c.id) if route.get("condition_required") else {"skipped": f"route {route.get('route')}"}
+            print("   ", c.id, r.get("status"), r.get("product"), route.get("route"), cond,
+                  "draft ready" if d.get("ready") else d.get("problems"))
     print(f"preview built in {time.time() - t0:.0f} s: {db_path}\nsettings: {env}")
 
 

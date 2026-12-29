@@ -49,3 +49,8 @@ The next slot can only move forward: moving it back could hand out a slot that a
 - The occupancy check on a move covers cards in this database only.
 - Sold status is set by hand (Remove > sold). Order sync from eBay is not built.
 - Box capacity is the layout product (rows x cards per row); physical box sizes are not modelled beyond that.
+
+## Routing (milestone 6)
+
+Every identified card gets a route from its reference value and expected net (Settings > Inventory routing): bulk, lot, individual, priority, detailed review, or held (identity, finish, price, image). Bulk and lot cards stay in inventory with their photos and slots; they are not listed individually. The Dashboard's Inventory value panel totals reference value, estimated realizable net and the routes; eBay valuations and realized proceeds appear only once eBay data exists.
+

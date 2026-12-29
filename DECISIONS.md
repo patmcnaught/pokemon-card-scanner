@@ -145,3 +145,9 @@ One notice per ongoing condition (scanner outage, low disk, stalled jobs, failin
 ## 2026-12-29 (M5): LAN preview with an app token
 The preview listens on the LAN for the owner's Windows PC, restricted to 192.168.1.0/24 and loopback, with a random token (cookie after the first visit). No firewall or network change. Rejected: binding to all networks without a token; exposing through Tailscale (not requested).
 
+## 2026-12-29 (M6): Route by value and expected net; never bulk the uncertain
+Owner defaults: under $1 bulk, $1 to $3 lot, $3 to $10 individual when the expected net clears $1, $10 to $50 priority, $50 and more detailed review; all thresholds are settings. A card whose identity, finish (when a printing could be worth $1 or more) or price is uncertain is held for a person, never bulked: a misrouted valuable card costs more than a review. Bulk and lot cards skip individual condition review. Rejected: routing on the maximum plausible value (overstates), routing unidentified cards on their cheapest candidate.
+
+## 2026-12-29 (M6): Condition is a suggestion from measurements plus a local model, confirmed by a person
+Deterministic measurements carry the decision where scans show the evidence (corner shape; whitening on dark or coloured borders); the local model adds observations and can only make the suggestion worse, never better. Near Mint requires clean measurements on both sides and the model's agreement. Thresholds stay provisional until the physical calibration. Rejected: model-only grading (qwen3-vl first read every rounded corner as wear; qwen4 says "unsure" for everything), claiming grading accuracy, skipping human confirmation.
+

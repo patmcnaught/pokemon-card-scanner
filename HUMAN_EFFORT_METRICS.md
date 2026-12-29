@@ -43,3 +43,7 @@ test4 counts and the test5 fast and thorough columns are in BENCHMARK_RESULTS.md
 
 Dashboard "Human effort" and `GET /api/metrics/operations`: human minutes per 100 cards (measured from active review time; a separate estimate for still-open questions at 2 s per click, 4 s per condition, 30 s per catalog search, labelled as an assumption), identification / finish / condition intervention %, manual actions per batch, incorrect automatic acceptances (automatic matches the owner changed), jobs recovered after interruptions, draft-ready %, bulk-recommended %. Processing time is secondary (Local AI panel).
 
+## Triage effect (milestone 6)
+
+On the 13-record preview the open review actions went from 13 (a condition review for every card) to 0 (10 routed to bulk, 3 to lot). Both counts are question counts, not measured time. The Dashboard estimates remaining human minutes from the open questions (labelled as an assumption) and shows measured minutes per 100 cards once review sessions exist.
+

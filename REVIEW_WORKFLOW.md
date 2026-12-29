@@ -90,3 +90,11 @@ A flatbed scan may not show holofoil reliably. Static scans can show printed dif
 - **Card drawer**: status with reasons, approve or unapprove, draft preview, second pass, identify again, swap front and back (asks first; clears identity, price, draft and approval).
 - **Notices** (top bar): batch finished or needs attention, scanner unavailable, stalled processing, transfer, storage and job errors; browser alerts when allowed.
 
+## Triage and condition (milestone 6)
+
+- The review screen opens on **Actionable exceptions**, sorted by financial impact and uncertainty. Bulk and lot cards are not in it; they are listed under "Bulk and lot inventory".
+- **Condition questions** show front and back side by side (one zoom and pan), overlays of the measured corners and edges (D), eight corner magnifiers, and the suggestion panel: suggested grade (pre-highlighted), confidence, observations and reasons. Enter confirms, 1 to 5 corrects. No suggestion means "confirm by eye".
+- **High-value cards** ($50 and more by default) first ask to confirm the identity and printing (Enter).
+- Magnifiers for the collector number, set code and anniversary logo come from where they were found on this card.
+- I toggles side by side for other questions.
+

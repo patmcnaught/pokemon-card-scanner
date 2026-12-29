@@ -1,5 +1,32 @@
 # Validation Handoff
 
+# Milestone 6 (2026-12-29): intelligent triage and condition assessment
+
+1. **Commits:** `f209701` (economic routing), `d97cb3d` (condition assessment, inspection regions), `283bdc2` (review and dashboard), then docs. Branch `dev/sol-phase0-1`.
+2. **Economic routing** (`app/services/routing.py`; Settings > Inventory routing; `GET/PUT /api/settings/routing`, `POST /api/settings/routing/apply`): under $1 bulk, $1 to $3 lot, $3 to $10 individual if the expected net clears $1 (else lot), $10 to $50 priority, $50 and more detailed review (a person confirms identity and printing before the draft can be approved). Never bulked automatically: unresolved identity, unknown finish when a possible printing is worth $1 or more, missing prices. Confirmed reverse holos stay bulk. Bulk and lot cards keep record and photos, need no individual condition unless requested, and their drafts are blocked with the route as the reason.
+3. **Condition assessment** (CONDITION_ASSESSMENT.md): deterministic measurements on the 600 DPI condition view (corner silhouette and whitening, edge whitening on dark or coloured borders, nicks against a fitted edge, centering, scanner streaks excluded) plus local vision observations (qwen3-vl:32b, qwen4 fallback). Suggestion, confidence, observations, overlay regions, reasons and limitations. Near Mint never assumed; no suggestion without visible card edges on both sides; thresholds provisional and labelled so; a person confirms every condition.
+4. **Review interface:** front and back side by side with one zoom and pan (automatic for condition questions, I toggles), condition overlays (D), eight corner magnifiers, number and set-code magnifiers from the OCR line positions and the anniversary logo from the detector (fixed regions only as a labelled fallback for the number), condition suggestion panel (suggested grade pre-highlighted, Enter confirms, 1 to 5 corrects), confirm question for high-value cards; all shortcuts kept.
+5. **Queues:** default "Actionable exceptions" sorted by financial impact and uncertainty; separate identification, high value, condition, finish, listing approval, bulk and lot, image queues. Bulk and lot cards never enter the actionable queue.
+6. **Dashboard:** total reference market value, estimated realizable net (listing routes: expected net; lots at 50% of reference; bulk at $0.03 per card; settings, labelled estimates), individual listing value, lot and bulk totals, held cards with reasons, cards requiring attention, processing completion, estimated remaining human minutes, measured minutes per 100 cards, breakdown by set and value band. eBay valuation and realized proceeds are shown as "none yet".
+7. **Workload on the 13-record preview (same data, before and after):**
+
+| | Before (commit 5f9a90d) | After |
+|---|---|---|
+| Open questions | 13 (condition on every card) | 0 |
+| Manual actions needed | 13 | 0 |
+| Routes | none | 10 bulk (under $1), 3 lot (Classic Collection, $2.11 to $2.44) |
+| Cards requiring attention | 13 | 0 |
+| Reference value / estimated realizable net | $8.86 / $3.72 | $8.86 / $3.72 |
+
+   The preview's cards are all low value, so this shows the bulk and lot path only; listing routes and the condition suggestion on real cards worth listing are untested physically. Records and photos are unchanged.
+8. **Condition on physical scans (development, not validation):** 11 overscan scans of 10 distinct cards (Nidoran F twice, not independent), condition not independently known: no corner wear above the provisional limit, 0.000 whitening on every back edge; suggestions 1 NM (medium, Delcatty), 1 LP (low, Grass Energy, probably a light-border false positive), 8 none. qwen3-vl:32b answered 5 of 10 (reasoning exhausts the output budget), qwen4 10 of 10 but always "unsure". Calibration plan with known-condition cards in CONDITION_ASSESSMENT.md.
+9. **Tests:** pytest 327 passed (new tests/test_routing.py 20, tests/test_condition.py 8); browser 24 of 24 (ui_check.py) and 24 of 24 (ui_check_ops.py, adds value panel, routing settings, condition suggestion, side-by-side, magnifiers, overlay toggle, synchronized zoom). An intermittent single-test failure was seen twice across about 25 full runs and could not be reproduced (open item).
+10. **Preview:** rebuilt with the new code (old database kept as `.bak`), same URL and token, running.
+11. **Database changes (additive):** settings key `routing`; card details `route`, `condition_assessment`, `condition_requested`, `regions`. No column changes.
+12. **Review focus:** `routing.route` (no path that bulks an uncertain identity, an unknown valuable finish or an unpriced card); `condition.assess` combine rules (no Near Mint without both sides measurable and model agreement); `question` for bulk and lot cards; high-value confirm gate in `listing_problems`.
+
+---
+
 # Milestone 5 (2026-12-29): unattended inventory workflow
 
 1. **Branch / commits:** `dev/sol-phase0-1`: `c65b1ec` (LAN preview), `70b3ba9` (operations backend), `c3b3c21` (browser workflows), then docs.
