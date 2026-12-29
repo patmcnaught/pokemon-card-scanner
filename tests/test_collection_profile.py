@@ -190,3 +190,47 @@ def test_product_without_listed_printing_needs_finish(tmp_path):
         p = P(1, "Pokemon Nurse", "Expedition", printings=printings)
         r = recog([p], tmp=tmp_path).identify(tmp_path / "x.jpg")
         assert r.status == "matched" and r.printing is None and r.needs == ["finish"]
+
+
+def _proc_env(tmp_path, card, result):
+    from app.services.processing import Processing
+    calls = []
+
+    class Pipe:
+        def identify(self, path, key, **kw):
+            calls.append(kw)
+            return result
+    store = {card.id: card}
+    db = SimpleNamespace(get_card=lambda cid: store.get(cid), update_card=lambda c: store.update({c.id: c}))
+    q = SimpleNamespace(enqueue=lambda *a, **k: True)
+    return Processing(db, q, Pipe(), None, None, tmp_path), store, calls
+
+
+def test_second_pass_never_overwrites_confirmed_identity_and_keeps_record(tmp_path):
+    from app.models import Card, CardStatus
+    from app.services.identify_pipeline import IdResult
+    card = Card(id="b-0001", filename="f.jpg", path=str(tmp_path / "f.jpg"), status=CardStatus.MATCHED, sku="PKM-B001-R01-0001",
+                details={"identity_confirmed": True, "needs": []})
+    proc, store, calls = _proc_env(tmp_path, card, IdResult("review", evidence=["x"]))
+    assert proc.reidentify("b-0001") == {"skipped": "identity confirmed by a person"} and calls == []
+    card2 = Card(id="b-0002", filename="f.jpg", path=str(tmp_path / "f.jpg"), status=CardStatus.REVIEW, sku="PKM-B001-R01-0002",
+                 details={"needs": ["product"]})
+    proc, store, calls = _proc_env(tmp_path, card2, IdResult("matched", product=MAIN, printing="Normal",
+                                                             price_printing="Normal", confidence=1.0))
+    proc.reidentify("b-0002")
+    assert calls == [{"mode": "thorough"}]
+    c = store["b-0002"]
+    assert c.sku == "PKM-B001-R01-0002" and c.details["passes"][0]["mode"] == "thorough" and c.status == CardStatus.MATCHED
+
+
+def test_reidentification_that_changes_identity_invalidates_listing(tmp_path):
+    from app.models import Card, CardStatus
+    from app.models.catalog import CatalogEntry
+    from app.services.identify_pipeline import IdResult
+    card = Card(id="b-0003", filename="f.jpg", path=str(tmp_path / "f.jpg"), status=CardStatus.MATCHED, approved=True,
+                price_cents=500, catalog_entry=CatalogEntry(product_id=2, set_name="WCD", product_name="x", number="1"),
+                details={"needs": [], "printing": "Normal", "listing_draft": {"ready": True}, "pricing": {"x": 1}})
+    proc, store, _ = _proc_env(tmp_path, card, IdResult("review", evidence=["x"]))
+    proc.identify("b-0003")
+    c = store["b-0003"]
+    assert not c.approved and c.catalog_entry is None and "listing_draft" not in c.details and c.price_cents is None

@@ -326,6 +326,23 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
             <QueueRow key={it.id} it={it} active={it.id === cur} checked={selected.has(it.id)} onClick={() => go(it.id)} onCheck={() => toggleSel(it.id)} />
           ))}
         </div>
+        <div className="sess">
+          <button
+            className="btn sm ghost"
+            title="Queue the unresolved cards in this queue for a thorough second pass on their existing records"
+            onClick={async () => {
+              try {
+                const r = await review.secondPass([], queue);
+                flash(`Second pass queued for ${r.queued} card(s)`);
+              } catch (e) {
+                flash((e as Error).message, "err");
+              }
+            }}
+          >
+            Thorough second pass
+          </button>
+          <span className="dim small">no rescan, same inventory records</span>
+        </div>
         <SessionBar session={session} onStart={startSession} onStatus={setStatus} />
       </aside>
 
