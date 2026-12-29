@@ -183,3 +183,58 @@ def test_real_catalog_eevee_074_has_the_master_ball_parallel():
     for printing in ("Reverse Holofoil", "Normal"):
         assert route(card(printing), eevee, R, OWNER, cat)["route"] == "hold_variant"
     assert route(card("Holofoil", confirmed=True), cat.get(610691), R, OWNER, cat)["route"] not in ("bulk", "lot")
+
+
+# ------------------------------------------------------------ end to end through processing and review
+
+
+def test_master_ball_eevee_end_to_end_never_bulk(tmp_path, monkeypatch):
+    """Identified as the ordinary Eevee (normal printing, $0.24) by the pipeline, priced, then the
+    owner confirms the Master Ball product in review and the card is re-priced: bulk at no step."""
+    import app.services.database as dbmod
+    from app.services.card_visual import BackLibrary
+    from app.services.database import DatabaseService
+    from app.services.identify_pipeline import IdResult
+    from app.services.jobs import JobQueue
+    from app.services.processing import Processing
+    from app.services.publish_guard import listing_problems
+    from app.services.review import ReviewService, question
+    from tests.test_processing import batch
+
+    class EeveeCatalog(Catalog):
+        def built_at(self):
+            return "2026-12-29T00:00:00+00:00"
+
+    class Pipe:
+        mode = "balanced"
+
+        def identify(self, path, key, mode=None):
+            return IdResult("matched", product=EEVEE, printing="Normal", price_printing="Normal", confidence=0.95,
+                            needs=[], readers=["ocr"])
+
+    cat = EeveeCatalog(EEVEE, POKE_BALL, MASTER_BALL, EEVEE_EX)
+    db = DatabaseService(tmp_path / "scanner.db")
+    monkeypatch.setattr(dbmod, "_db_service", db)
+    q = JobQueue(db.db_path, base_backoff=0.0)
+    proc = Processing(db, q, Pipe(), cat, None, tmp_path, None, BackLibrary())
+    d = batch(tmp_path / "scans", 4)
+    proc.ingest(str(d))
+    cid = sorted(db.get_session(d.name).cards, key=lambda c: c.scan_seq)[0].id
+    proc.identify(cid)
+    proc.price(cid)
+    proc.draft(cid)
+    c = db.get_card(cid)
+    assert c.details["route"]["route"] == "hold_variant" and not c.details.get("bulk_route")
+    assert c.details["pricing"]["recommendation"] == "hold_variant"            # never the price model's "bulk"
+    qq = question(c, cat)
+    assert qq["kind"] == "candidates" and 610691 in [o["product_id"] for o in qq["options"]]
+
+    ReviewService(db, cat, q).act(cid, "select", {"product_id": 610691})       # the owner confirms Master Ball
+    c = db.get_card(cid)
+    assert "route" not in c.details and "bulk_route" not in c.details           # stale route cleared at once
+    proc.price(cid)
+    proc.draft(cid)
+    c = db.get_card(cid)
+    assert c.details["route"]["route"] == "individual" and c.details["route"]["value"] == 9.17
+    assert not c.details.get("bulk_route")
+    assert not any("bulk" in p.lower() for p in listing_problems(c))
