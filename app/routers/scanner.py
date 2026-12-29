@@ -47,7 +47,7 @@ async def get_status():
 # until /transfer pulls and verifies them.
 
 class StartScanRequest(BaseModel):
-    dpi: int = 300
+    dpi: int = int(__import__("os").getenv("SCAN_DPI", "600"))   # 600: edge-preserving overscan workflow
     duplex: bool = True
     expected_sheets: Optional[int] = None  # cards in the stack, if counted
 

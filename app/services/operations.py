@@ -132,8 +132,10 @@ def batch_progress(db, session_id: Optional[str] = None, ignore_running: Optiona
             bulk = bool(bulk_route(c)) or (d.get("pricing") or {}).get("recommendation") == "bulk"
             n["bulk"] += bulk
             n["blocked"] += not ready and not c.approved
+        open_cards = n["blocked"] - n["bulk"]
         state = "processing" if n["processing"] else \
-            "needs attention" if (n["quarantined"] or n["review"] or n["failed"] or n["missing"]) else "complete"
+            "needs attention" if (n["quarantined"] or n["review"] or n["failed"] or n["missing"]) else \
+            "awaiting review" if open_cards > 0 else "complete"
         out.append({"session_id": s.id, "created_at": str(s.created_at) if getattr(s, "created_at", None) else None,
                     "state": state, "counts": n, "last_activity": last or None,
                     "notified": bool(db.get_setting(f"batch_notified:{s.id}", False))})

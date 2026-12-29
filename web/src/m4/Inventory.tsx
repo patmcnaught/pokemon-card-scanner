@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { imageUrl, inventory, money, review } from "./api";
+import { CardOps } from "./CardOps";
+import type { Draft } from "./ops";
 import type { LayoutCard } from "./api";
 
 export function InventoryView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
@@ -232,6 +234,8 @@ export function CardDrawer({ id, onClose, onReview }: { id: string; onClose: () 
                   Review this card
                 </button>
               )}
+              <CardOps id={id} sku={d.sku} approved={d.approved} hasBack={d.has_back} draft={d.draft as Draft | null}
+                name={d.name} priceCents={d.price_cents} onChanged={refresh} />
               <h4>Move</h4>
               <div className="row">
                 {(["box", "row", "position"] as const).map((k) => (

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { money, review, workspace } from "./api";
+import { ops } from "./ops";
 
 export function DashboardView({ onQueue }: { onQueue: (queue: string) => void }) {
   const q = useQuery({ queryKey: ["dashboard"], queryFn: workspace.dashboard, refetchInterval: 10_000 });
@@ -172,8 +174,78 @@ export function DashboardView({ onQueue }: { onQueue: (queue: string) => void })
             ))}
           </div>
         </section>
+
+        <ScannerPanel />
+        <OpsMetricsPanel />
       </div>
     </div>
+  );
+}
+
+function ScannerPanel() {
+  const [status, setStatus] = useState<string>("not checked (checking contacts the scanner PC)");
+  const [sheets, setSheets] = useState("");
+  const [msg, setMsg] = useState("");
+  const guard = async (f: () => Promise<string>) => {
+    try {
+      setMsg(await f());
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  return (
+    <section className="box">
+      <h4>Scanner</h4>
+      <div className="small">Status: {status}</div>
+      <div className="row wrap">
+        <button className="btn sm ghost" onClick={() => guard(async () => {
+          const s = await ops.scannerStatus();
+          setStatus(s.connected ? `connected${s.device ? `: ${s.device}` : ""}${s.ready ? ", ready" : ""}` : `not connected${s.error ? ` (${s.error})` : ""}`);
+          return "";
+        })}>Check scanner</button>
+        <input className="sm-in" placeholder="sheets" value={sheets} onChange={(e) => setSheets(e.target.value.replace(/[^0-9]/g, ""))}
+          title="Number of cards in the feeder, if counted (helps detect skipped sheets)" />
+        <button className="btn sm" onClick={() => guard(async () => {
+          const r = await ops.startScan(sheets ? parseInt(sheets, 10) : null);
+          return `Scan started${r.batch_id ? `: ${r.batch_id}` : ""}. Sol fetches it automatically when it finishes.`;
+        })}>Start scan (600 DPI duplex)</button>
+        <button className="btn sm ghost" onClick={() => guard(async () => { await ops.cancelScan(); return "Cancel requested"; })}>Cancel</button>
+        <button className="btn sm ghost" onClick={() => guard(async () => { await ops.transferNow(); return "Fetching finished scans now"; })}>Fetch now</button>
+      </div>
+      {msg && <div className="toast-inline small">{msg}</div>}
+    </section>
+  );
+}
+
+function OpsMetricsPanel() {
+  const m = useQuery({ queryKey: ["opsmetrics"], queryFn: ops.metrics, refetchInterval: 30_000 });
+  const x = m.data;
+  const p = (v: number | null | undefined) => (v === null || v === undefined ? "-" : `${v}%`);
+  return (
+    <section className="box">
+      <h4>Human effort (primary metrics)</h4>
+      {!x ? <div className="dim small">Loading…</div> : (
+        <table className="kvt small">
+          <tbody>
+            <tr><td>Human minutes per 100 cards</td><td>
+              {x.human_minutes_per_100_cards.measured !== null
+                ? <>{x.human_minutes_per_100_cards.measured} <span className="dim">measured on {x.human_minutes_per_100_cards.measured_on_cards} cards</span></>
+                : <span className="dim">no measured review time yet</span>}
+              {" · "}<span title={x.human_minutes_per_100_cards.estimate_basis}>{x.human_minutes_per_100_cards.estimated_remaining ?? "-"} <span className="dim">estimated for open questions</span></span>
+            </td></tr>
+            <tr><td>Identification intervention</td><td>{p(x.identification_intervention_pct)}</td></tr>
+            <tr><td>Finish intervention</td><td>{p(x.finish_intervention_pct)}</td></tr>
+            <tr><td>Condition intervention</td><td>{p(x.condition_intervention_pct)}</td></tr>
+            <tr><td>Draft-ready</td><td>{p(x.draft_ready_pct)}</td></tr>
+            <tr><td>Recommended for bulk</td><td>{p(x.bulk_recommended_pct)}</td></tr>
+            <tr><td>Incorrect automatic acceptances</td><td>{x.incorrect_automatic_acceptances} <span className="dim">(found when you changed an automatic match)</span></td></tr>
+            <tr><td>Recovered after interruptions</td><td>{x.cards_recovered_after_interruptions} jobs retried successfully · {x.failed_jobs} failed</td></tr>
+            <tr><td>Manual actions per batch</td><td>{Object.entries(x.manual_actions_per_batch).map(([k, v]) => `${k.slice(-6)}: ${v}`).join(", ") || "none yet"}</td></tr>
+          </tbody>
+        </table>
+      )}
+      <div className="dim small">Processing time is a secondary metric (Local AI panel).</div>
+    </section>
   );
 }
 

@@ -249,10 +249,20 @@ def main():
             if kind == "draft_ready":
                 card.details["listing_draft"] = build_draft(card, p, card.sku, "sandbox")
         cards[bid].append(card)
+    # one quarantined sheet in the last batch: its two images could not be paired with certainty
+    # (exercises quarantine resolution in the browser checks)
+    last = cards[list(cards)[-1]][-1]
+    files = [last.path] + ([last.back_path] if last.back_path else [])
+    last.status, last.pair_status, last.pair_method = CardStatus.QUARANTINED, "quarantined", None
+    last.identification = last.catalog_entry = None
+    last.error = "sheet has unclassified page + unclassified page, expected one front and one back"
+    last.details = {"quarantine_files": files, "derivatives": {}}
+    last.price_cents = None
     for bid, cs in cards.items():
         s = Session(id=bid, folder=str(DEMO / "scans"), cards=cs)
         s.total_scanned = len(cs)
         db.create_session(s)
+    db.add_quarantine(f"{last.batch_id}:sheet-{last.scan_seq + 1:04d}", last.batch_id, str(DEMO / "scans"), files, last.error)
     print(f"demo inventory: {sum(len(c) for c in cards.values())} cards in {len(batches)} batches at {DEMO}")
 
 

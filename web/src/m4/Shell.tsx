@@ -1,6 +1,9 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BatchesView } from "./Batches";
 import { DashboardView } from "./Dashboard";
+import { DraftsView } from "./Drafts";
+import { NotificationBell } from "./Notifications";
 import { CardDrawer, InventoryView } from "./Inventory";
 import { ReviewWorkspace } from "./Review";
 import { SettingsPanel } from "./Settings";
@@ -9,10 +12,12 @@ import "./m4.css";
 const Legacy = lazy(() => import("../App"));
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
-type Route = "dashboard" | "review" | "inventory" | "settings" | "legacy";
+type Route = "dashboard" | "batches" | "review" | "drafts" | "inventory" | "settings" | "legacy";
 const ROUTES: { id: Route; label: string; key: string }[] = [
   { id: "dashboard", label: "Dashboard", key: "g d" },
+  { id: "batches", label: "Batches", key: "g b" },
   { id: "review", label: "Review", key: "g r" },
+  { id: "drafts", label: "Drafts", key: "g a" },
   { id: "inventory", label: "Inventory", key: "g i" },
   { id: "settings", label: "Settings", key: "g s" },
   { id: "legacy", label: "Scanning (legacy)", key: "" },
@@ -27,6 +32,7 @@ export default function Shell() {
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [reviewKey, setReviewKey] = useState(0);
+  const [batchKey, setBatchKey] = useState(0);
   useEffect(() => {
     const on = () => setRoute(routeFromHash());
     window.addEventListener("hashchange", on);
@@ -65,11 +71,14 @@ export default function Shell() {
             ))}
           </nav>
           <span className="spacer" />
+          <NotificationBell onBatch={(id) => { localStorage.setItem("pcs.batch.sel", id); setBatchKey((k) => k + 1); nav("batches"); }} />
           <span className="dim small">local · eBay sandbox only · cloud AI off</span>
         </header>
         <main className={`main main-${route}`}>
           {route === "dashboard" && <DashboardView onQueue={openQueue} />}
+          {route === "batches" && <BatchesView key={batchKey} onOpenCard={setDrawer} onReview={reviewCard} />}
           {route === "review" && <ReviewWorkspace key={reviewKey} onOpenCard={setDrawer} />}
+          {route === "drafts" && <DraftsView onOpenCard={setDrawer} />}
           {route === "inventory" && <InventoryView onOpenCard={setDrawer} />}
           {route === "settings" && <SettingsPanel />}
           {route === "legacy" && (
