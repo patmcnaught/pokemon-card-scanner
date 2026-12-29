@@ -43,8 +43,9 @@ def _manifest_dpi(folder: Path):
 
 class Processing:
     def __init__(self, db, queue: JobQueue, pipeline=None, catalog=None, transfer=None,
-                 data_dir: Path = Path("data"), backup_dir: Optional[Path] = None, library=None):
+                 data_dir: Path = Path("data"), backup_dir: Optional[Path] = None, library=None, notifier=None):
         self.db, self.q, self.pipeline, self.catalog = db, queue, pipeline, catalog
+        self.notifier = notifier
         self.transfer_client = transfer
         self.data_dir = Path(data_dir)
         self.backup_dir = Path(backup_dir) if backup_dir else None
@@ -56,13 +57,37 @@ class Processing:
                 "price": self.price, "draft": self.draft, "backup": self.backup}
 
     # ------------------------------------------------------------ transfer
+    def _check_disk(self, path: Path) -> None:
+        from app.services.operations import MIN_FREE_GB, disk_free_gb
+        free = disk_free_gb(path)
+        if free is not None and free < MIN_FREE_GB:
+            if self.notifier:
+                self.notifier.notify("storage_critical", "Low disk space on Sol",
+                                     f"{path}: {free:.1f} GB free (minimum {MIN_FREE_GB:g} GB): transfers and "
+                                     f"ingest wait until space is freed", key="disk")
+            raise TransientError(f"insufficient disk space: {free:.1f} GB free at {path}")
+
     def transfer(self, _target: str):
         if not self.transfer_client:
             return {"skipped": "scanner transfer not configured"}
+        self._check_disk(self.transfer_client.dest_root)
         try:
             results = self.transfer_client.pull_all()
         except Exception as e:
+            if self.notifier:
+                self.notifier.notify("scanner_unavailable", "Scanner PC not reachable",
+                                     f"Sol could not reach the scanner service ({type(e).__name__}); it keeps "
+                                     f"retrying. Scans already on the scanner PC are not lost.", key="scanner")
             raise TransientError(f"scanner unreachable: {type(e).__name__}")
+        if self.notifier:
+            self.notifier.resolve("scanner")
+            for r in results:
+                if r.status == "failed":
+                    self.notifier.notify("transfer_failed", f"Transfer of {r.batch_id} incomplete",
+                                         "; ".join(r.errors[:3]) + " (the next pull resumes; nothing is ingested "
+                                         "until every file matches its checksum)", key=f"transfer:{r.batch_id}")
+                elif r.status == "transferred":
+                    self.notifier.resolve(f"transfer:{r.batch_id}")
         for r in results:
             if r.status in ("transferred", "already_present"):
                 self.q.enqueue("ingest", str(self.transfer_client.dest_root / r.batch_id), priority=5)
@@ -77,6 +102,7 @@ class Processing:
         session_id = folder.name
         if self.db.get_session(session_id):
             return {"skipped": "already ingested", "session": session_id}
+        self._check_disk(folder)
         res = pair_folder(folder, library=self.library, learn=True)
         scan_dpi = _manifest_dpi(folder)
         pairs = {p.key: p for p in res.pairs}
@@ -113,6 +139,7 @@ class Processing:
             if c.status == CardStatus.PENDING:
                 self.q.enqueue("identify", c.id, priority=1)
         self.q.enqueue("backup", str(folder), max_attempts=10)
+        self._maybe_complete(session_id)
         return {"session": session_id, "sheets": len(cards), "paired": len(res.pairs),
                 "quarantined": len(res.quarantined), "warnings": res.warnings}
 
@@ -154,8 +181,21 @@ class Processing:
 
     def reidentify(self, card_id: str):
         """Second pass on an unresolved card (thorough mode) on the same inventory record:
-        no rescan, no new slot. Human-confirmed identities are never overwritten."""
+        no rescan, no new slot. Human-confirmed identities are never overwritten. In
+        unattended mode it waits until no first pass is queued, so straightforward cards finish
+        first and the deep passes run afterwards."""
+        if getattr(self.pipeline, "mode", None) == "unattended" and hasattr(self.q, "count") \
+                and self.q.count("identify"):
+            raise TransientError("waiting for first passes to finish")
         return self.identify(card_id, mode="thorough", second_pass=True)
+
+    def _maybe_complete(self, session_id: Optional[str], card_id: Optional[str] = None) -> None:
+        if self.notifier and session_id:
+            try:
+                from app.services.operations import check_completion
+                check_completion(self.db, self.notifier, session_id, ignore_running=card_id)
+            except Exception:
+                pass
 
     def identify(self, card_id: str, mode: Optional[str] = None, second_pass: bool = False):
         card = self.db.get_card(card_id)
@@ -229,7 +269,15 @@ class Processing:
         self.db.update_card(card)
         if r.product:
             self.q.enqueue("price", card_id, force=True)
-        return {"status": r.status, "product": r.product.product_id if r.product else None}
+        deep = None
+        if not second_pass and r.status != "matched" and \
+                (mode or getattr(self.pipeline, "mode", None)) == "unattended":
+            # deferred deep pass: a separate low-priority job on the same record
+            deep = self.q.enqueue("reidentify", card_id, priority=-1, max_attempts=3)
+        if not r.product and not deep:
+            self._maybe_complete(card.batch_id, card_id)
+        return {"status": r.status, "product": r.product.product_id if r.product else None,
+                **({"deep_pass_queued": True} if deep else {})}
 
     # ------------------------------------------------------------ price
     def price(self, card_id: str):
@@ -240,6 +288,14 @@ class Processing:
         d = dict(card.details or {})
         rec = suggest(card.catalog_entry.market_price, d.get("price_printing"), bool(d.get("printing")),
                       retrieved_at=self.catalog.built_at() if self.catalog else None)
+        from app.services import collection_profile as cp
+        profile = getattr(self.pipeline, "profile", None) or cp.load(self.db)
+        route = cp.bulk_routing(profile, d.get("printing"))
+        if route:
+            rec = {**rec, "recommendation": "bulk", "owner_rule": route}
+            d["bulk_route"] = route
+        else:
+            d.pop("bulk_route", None)
         d["pricing"] = rec
         card.details = d
         if not d.get("price_manual") and rec.get("suggested_price"):
@@ -264,8 +320,12 @@ class Processing:
         product = self.catalog.get(card.catalog_entry.product_id) if (self.catalog and card.catalog_entry) else None
         d = dict(card.details or {})
         d["listing_draft"] = build_draft(card, product, card.sku or card.id, os.getenv("EBAY_ENV", "sandbox"))
+        if d.get("bulk_route"):
+            d["listing_draft"]["ready"] = False
+            d["listing_draft"]["problems"] = list(d["listing_draft"].get("problems") or []) + [d["bulk_route"]]
         card.details = d
         self.db.update_card(card)
+        self._maybe_complete(card.batch_id, card_id)
         return {"ready": d["listing_draft"]["ready"], "problems": d["listing_draft"]["problems"]}
 
     # ------------------------------------------------------------ backup

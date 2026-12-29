@@ -38,6 +38,10 @@ def _env_bool(name: str, default: bool) -> bool:
 @dataclass
 class CollectionProfile:
     exclude_world_championship: bool = field(default_factory=lambda: _env_bool("EXCLUDE_WORLD_CHAMPIONSHIP", True))
+    # Routing (not an identification exclusion): reverse holos are not sold individually
+    # (owner, milestone 5). Only a confirmed Reverse Holofoil printing is routed; an uncertain
+    # finish is never assumed. The inventory record, price reference and images are kept.
+    route_reverse_holo_to_bulk: bool = field(default_factory=lambda: _env_bool("ROUTE_REVERSE_HOLO_TO_BULK", True))
 
     def excluded_by(self, set_name: str, product_name: str = "") -> Optional[str]:
         """Label of the exclusion that removes this product, or None."""
@@ -57,17 +61,27 @@ class CollectionProfile:
     def from_dict(cls, d: Optional[dict]) -> "CollectionProfile":
         p = cls()
         for k, v in (d or {}).items():
-            if k in EXCLUSIONS:
+            if k in EXCLUSIONS or k in ROUTING:
                 setattr(p, k, bool(v))
         return p
 
     def update(self, d: dict) -> None:
         """In place, so a recognizer holding this object sees the change immediately."""
-        unknown = set(d) - set(EXCLUSIONS)
+        unknown = set(d) - set(EXCLUSIONS) - set(ROUTING)
         if unknown:
             raise ValueError(f"unknown collection profile settings: {sorted(unknown)}")
         for k, v in d.items():
             setattr(self, k, bool(v))
+
+
+ROUTING = {"route_reverse_holo_to_bulk": "Reverse holos go to bulk (not listed individually)"}
+
+
+def bulk_routing(profile: CollectionProfile, printing: Optional[str]) -> Optional[str]:
+    """Owner routing rule for a confirmed printing, or None."""
+    if profile.route_reverse_holo_to_bulk and printing and "reverse holo" in printing.lower():
+        return "routed to bulk: reverse holos are not listed individually (collection profile setting)"
+    return None
 
 
 def load(db) -> CollectionProfile:

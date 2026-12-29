@@ -93,12 +93,14 @@ class Thresholds:
     stamp_absent: float = float(os.getenv("STAMP_ABSENT", "0.50"))
 
 
-MODES = ("fast", "balanced", "thorough")
+MODES = ("fast", "balanced", "thorough", "unattended")
 MODE_HELP = {
     "fast": "OCR, catalog, visual matching and qwen4; no second-model escalation",
     "balanced": "fast + selective qwen3-vl:32b escalation (recommended)",
     "thorough": "balanced + a second pass on unresolved cards: every OCR region at higher "
                 "resolution, title band, Japanese pass, twice the visual candidates",
+    "unattended": "balanced first pass for every card; unresolved cards then get the thorough pass as a "
+                  "separate, lower-priority job after the batch's first passes (for scan-and-walk-away)",
 }
 
 
@@ -415,6 +417,9 @@ class Recognizer:
         mode = mode or self.mode
         if mode not in MODES:
             raise ValueError(f"unknown processing mode {mode!r}")
+        requested = mode
+        if mode == "unattended":       # the deferred deep pass is scheduled by processing.identify
+            mode = "balanced"
         t0 = time.monotonic()
         res = IdResult("unknown", version=VERSION)
         path = Path(image_path)
@@ -467,7 +472,7 @@ class Recognizer:
             else:
                 res = first
                 res.evidence.append("thorough second pass: no additional evidence accepted")
-        res.signals = {**(res.signals or {}), "mode": mode}
+        res.signals = {**(res.signals or {}), "mode": requested}
         self.stats["cards"] += 1
         res.readers = [r.source for r in readings] + (["visual"] if self.stats["visual_calls"] else [])
         res.seconds = round(time.monotonic() - t0, 3)

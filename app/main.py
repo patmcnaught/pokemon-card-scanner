@@ -50,6 +50,9 @@ async def start_processing(local_vision):
         try:
             from app.services.catalog_index import CatalogIndex
             pipeline_router.set_services(None, None, CatalogIndex(DATA_DIR / "catalog.db"), db=get_database())
+            from app.routers import operations as ops_router
+            from app.services.notifications import Notifier
+            ops_router.set_services(None, Notifier(get_database().db_path), CatalogIndex(DATA_DIR / "catalog.db"))
         except Exception as e:
             print(f"Catalog index unavailable ({e})")
         return None, None
@@ -99,15 +102,34 @@ async def start_processing(local_vision):
         transfer = ScanTransfer(get_scanner_service()._base_url, os.environ["SCANNER_TOKEN"], scan_root)
 
     from app.services.card_visual import default_library
+    from app.services.notifications import Notifier
+    from app.routers import operations as ops_router
+    notifier = Notifier(db.db_path)
     proc = Processing(db, queue, pipe, catalog_idx, transfer, DATA_DIR,
                       Path(os.environ["NAS_BACKUP_DIR"]) if os.getenv("NAS_BACKUP_DIR") else None,
-                      default_library())
-    runner = Runner(queue, proc.handlers(), {
+                      default_library(), notifier=notifier)
+    ops_router.set_services(queue, notifier, catalog_idx)
+
+    def on_error(job, exc):
+        # one notice per job kind while unread (count grows), never one per card
+        notifier.notify("app_error", f"{job.kind} jobs failing", f"latest: {job.target}: {type(exc).__name__}: {exc}"[:500],
+                        key=f"jobfail:{job.kind}")
+    runner = Runner(queue, proc.handlers(), on_error=on_error, concurrency={
         "transfer": 1, "ingest": 1, "backup": 1, "price": 2, "draft": 2,
         "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "3")),   # overlaps OCR/visual (CPU) with model calls (GPU)
         "reidentify": 1,                                           # thorough second passes, one at a time
     })
     runner.start()
+
+    async def watch():
+        from app.services.operations import watchdog
+        while True:
+            await asyncio.sleep(float(os.getenv("WATCHDOG_INTERVAL", "60")))
+            try:
+                await asyncio.to_thread(watchdog, db, notifier, [scan_root, DATA_DIR])
+            except Exception as e:
+                print(f"watchdog: {type(e).__name__}: {e}")
+    app.state.watchdog = asyncio.create_task(watch())
 
     ticker = None
     interval = float(os.getenv("TRANSFER_INTERVAL", "60"))
@@ -279,6 +301,8 @@ from app.routers import workspace as _workspace_router  # noqa: E402
 app.include_router(_pipeline_router.router)
 app.include_router(_review_router.router)
 app.include_router(_workspace_router.router)
+from app.routers import operations as _operations_router  # noqa: E402
+app.include_router(_operations_router.router)
 
 
 # LAN access guard: the app has no user accounts, so only loopback and private networks

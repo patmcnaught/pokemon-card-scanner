@@ -32,6 +32,8 @@ def listing_problems(card: Card) -> list[str]:
         p.append("condition not reviewed (no condition is assumed from a scan)")
     if card.condition == Condition.DMG:
         p.append("damaged cards have no valid ungraded eBay card-condition value; list manually")
+    if (card.details or {}).get("bulk_route"):
+        p.append((card.details or {})["bulk_route"])
     if card.ebay_listing_id or card.ebay_status in LISTED_STATES:
         p.append(f"already listed ({card.ebay_status})")
     return p

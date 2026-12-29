@@ -174,6 +174,15 @@ class JobQueue:
         finally:
             c.close()
 
+    def count(self, kind: str, statuses: tuple = ("queued", "running")) -> int:
+        c = self._conn()
+        try:
+            marks = ",".join("?" * len(statuses))
+            return int(c.execute(f"SELECT COUNT(*) FROM jobs WHERE kind=? AND status IN ({marks})",
+                                 (kind, *statuses)).fetchone()[0])
+        finally:
+            c.close()
+
     def stats(self) -> dict:
         c = self._conn()
         try:
