@@ -60,6 +60,13 @@
 | `app/services/jobs.py`, `processing.py` | Persistent queue and stage handlers |
 | `app/services/pricing.py`, `listing_draft.py` | Liquidation pricing, local drafts |
 | `windows-scanner/twain_ext.py`, `fake_twain.py`, `diagnose.py` | Driver metadata, simulated driver, diagnostics |
+| `app/services/collection_profile.py` | Owner-confirmed candidate exclusions (World Championship Deck), persisted, reversible (M4) |
+| `app/services/id_metrics.py` | One definition of identification and workflow levels for benchmarks, dashboard and review (M4) |
+| `app/services/review.py` | Review queues, economic priority, per-card questions, undoable actions, stale listing invalidation, sessions, effort metrics, deferred finish (M4) |
+| `app/routers/review.py` | Review API, card and catalog images, catalog search, second pass, supplemental photos (M4) |
+| `app/routers/workspace.py` | Dashboard, AI status, settings (mode, profile, economics, storage), inventory search/move/remove (M4) |
+| `web/src/m4/` | React workspace: Dashboard, Review, Inventory, Settings; legacy scanning views lazy-loaded (M4) |
+| `scripts/demo_fixtures.py`, `scripts/ui_check.py` | Synthetic demo inventory; browser workflow checks and screenshots (M4) |
 
 ## Invariants
 
@@ -68,7 +75,11 @@
 3. Original scans are never moved or modified by the app.
 4. Nothing reaches eBay without: explicit selection, explicit approval after the last edit, a confirmation flag, a matching environment, and (for production) `EBAY_ALLOW_PRODUCTION=true`.
 5. A publish whose outcome is unknown leaves the card in `publishing`, which blocks re-publishing until it is reconciled.
+6. Identification confirmation never sets publishing approval. Any change to identity, printing or condition clears the suggested price, the draft and approval (M4).
+7. A collection-profile exclusion removes candidates but never counts as evidence for the remaining ones (M4).
+8. Re-identification and second passes never overwrite a human-confirmed identity and never create inventory records (M4).
+9. The SKU and inventory UUID are permanent; slots are never reused (M4).
 
 ## Not built yet
 
-Review UI for the new endpoints, condition assessment, orders and sold sync, auth on the main app, AI provider dashboard. See ROADMAP.md.
+Automatic condition assessment, orders and sold sync from eBay, user accounts on the main app (a LAN-only access guard and optional APP_TOKEN exist), camera capture integration beyond photo upload. See ROADMAP.md.

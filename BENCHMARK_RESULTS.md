@@ -1,4 +1,8 @@
-# Benchmark Results (milestone 3)
+# Benchmark Results
+
+<!-- M4 -->
+
+# Milestone 3
 
 All numbers are from Sol (M5 Ultra, 96 GB), local only, zero cloud inference. **No physical fi-7160 scans exist yet**: every query is either an independent card image (pokemontcg.io, English) or a TCGplayer image (Japanese, same source as the references), run both as-is ("clean") and through a scanner simulation ("sim": resolution change, background, skew, rotation, uneven light, colour shift, blur, noise, dust, border clipping, JPEG). Ground truth is the TCGplayer productId. Visual references are TCGplayer images, so for Japanese queries visual matching is same-source and optimistic.
 
@@ -117,8 +121,8 @@ Base names used in no earlier set (verified). Built and run once after the test2
 | Review | 170 (24.3%) | 154 (22.0%) |
 | English independent (558) | 464 (83.2%) | **479 (85.8%)** |
 | Japanese same-source (141) | 64 (45%) | 65 (46%) |
-| Exact product with printing known | 269 | 277 |
-| Exact product, finish to confirm | 258 | 266 |
+| Exact product with printing known | ~~269~~ **256** (corrected, see milestone 4 "Reporting correction") | ~~277~~ **264** (corrected) |
+| Exact product, finish to confirm | 258 (+13 with no printing listed) | 266 (+13 with no printing listed) |
 | Family match, edition to confirm | 1 | 1 |
 | Base identity (name + number) correct | 627 | 628 |
 | Top-3 recall | 89.6% | 89.7% |

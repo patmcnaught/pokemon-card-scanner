@@ -78,3 +78,30 @@ World Championship Deck products are excluded for cards whose back was recognize
 
 ## 2026-12-28 (M3): Held-out sets are used once
 Each fix informed by a held-out set is followed by a new, disjoint held-out set (test, test2, test3). Reported held-out numbers are always from runs made before the fixes they informed; post-hoc replays are labelled as estimates. Dataset and result files are never overwritten.
+
+## 2026-12-28 (M4): Owner-confirmed collection profile instead of back-design inference
+World Championship Deck products are excluded through a reversible collection-profile setting (`EXCLUDE_WORLD_CHAMPIONSHIP`, default true, persisted in settings), because the owner confirmed the collection has none. The M3 rule that treated a paired back as a recognized standard back is removed: pairing only associates images (Codex M3 review). An exclusion never counts as evidence: a candidate made unique by it still needs positive visual support. Rejected: keeping the back inference (wrong premise); building World Championship back detection (owner said not to); deleting catalog records (irreversible).
+
+## 2026-12-28 (M4): One metrics implementation; family matches are not resolved
+`app/services/id_metrics.py` defines every identification and workflow level (base identity, exact product, family, exact printing, finish, edition, review, printing-only confirmation, condition review, draft and approval eligibility) and is used by the benchmark summaries, the dashboard and the review queues. Prompted by the test3 report (264 vs 277 "printing known"): 13 matches whose product lists no or only unpriced printings had no "finish" need and looked resolved; such matches now need a finish confirmation.
+
+## 2026-12-28 (M4): Processing modes change evidence gathering, never acceptance
+Fast (no escalation), Balanced (default, qwen3-vl:32b escalation) and Thorough (Balanced plus a second pass on unresolved cards: every number region at 3x with five preprocessing variants, the title band, twice the visual candidates). All modes use the same gate. A second pass runs on the existing record (job `reidentify`) and never overwrites a human-confirmed identity.
+
+## 2026-12-28 (M4): Defer finish questions that cannot change the outcome
+If the exact product is known, every printing is priced and even the most valuable printing would not reach the minimum net proceeds for an individual listing, the finish question moves to a "finish deferred" queue: the card goes to a lot or bulk either way. The finish is never assumed and an individual draft still needs it. Replay on held-out results: 208 of 279 finish questions in test3, 302 of 635 in test2. Rejected: guessing the cheapest finish (fabrication); auto-bulking on low recognition confidence (could hide valuable cards).
+
+## 2026-12-28 (M4): Review actions are undoable rows; identity changes invalidate listing state
+Every review action stores the card's state before and after (`review_actions`). Undo restores identity fields and removes the confirmed reference added; it is refused if the identity changed again, and never restores a price, draft or approval. Identity, printing or condition changes clear the suggested price, draft and publishing approval and trigger re-pricing. Bulk changes need an explicit card list and `confirm=true`; product selection cannot be applied in bulk.
+
+## 2026-12-28 (M4): SKU is permanent; location is tracked separately
+eBay listings refer to the SKU, so moving a card updates its current box/row/position (with history) and keeps the SKU. Sold or removed cards keep their record and slot; slots are never reused, and the next-slot setting can only move forward.
+
+## 2026-12-28 (M4): LAN-only access guard; no scanner probe by default
+The app has no user accounts, so a middleware rejects clients outside loopback and private networks (LAN, Tailscale; `ALLOWED_NETWORKS`), and requires `APP_TOKEN` from non-loopback clients when it is set. No firewall or network change. The dashboard does not contact the Windows scan service unless `SCANNER_PROBE=1`.
+
+## 2026-12-28 (M4): Synthetic demo inventory for UI tests and screenshots
+`scripts/demo_fixtures.py` draws placeholder card images and uses real catalog metadata, so screenshots in `docs/screenshots/` contain no card art or private scans (card image licences are unclear).
+
+## 2026-12-28 (M4): Evaluation-only models removed
+qwen3-vl:30b and gemma3:27b were removed after checking that no other application, agent or configuration on Sol referenced them (36.1 GB reclaimed). qwen4, qwen3-vl:32b, qwen3.6 and qwen3-coder-next are kept.

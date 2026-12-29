@@ -1,5 +1,12 @@
 # Local AI
 
+## Milestone 4 (2026-12-28)
+
+- **Model cleanup (authorized):** before removal, searched `~/Homelab`, `~/ai-platform`, `~/Projects`, `~/ai-platform-workers`, LaunchDaemons, LaunchAgents and shell profiles for `gemma3` and `qwen3-vl:30b`: the only reference was a status note. Ollama had nothing loaded. `ollama rm qwen3-vl:30b gemma3:27b` reclaimed **36.1 GB** (free disk +36,141,456 KB; `~/.ollama/models` 166.0 GB to 129.8 GB). Kept: qwen4:35b-a3b-nvfp4 (reader, first chooser), qwen3-vl:32b (escalation), qwen3.6:35b-mlx and qwen3-coder-next (coding agents).
+- **Processing modes** (Settings, `PUT /api/settings/processing`, env `PROCESSING_MODE`): Fast = no escalation; Balanced = qwen3-vl:32b escalation when qwen4's choice is not accepted (default); Thorough = Balanced plus a second pass on unresolved cards. The acceptance gate is identical in all modes. Benchmarks in BENCHMARK_RESULTS.md.
+- **Status:** `GET /api/ai/status` reports the mode, models (installed, loaded, resident size from Ollama `/api/ps`), escalation count and rate, average recognition time, queue depth, throughput and ETA; cloud spend is always $0 (cloud inference disabled).
+- No new models pulled; no general model comparison (the brief asks for one only against a specific failure category).
+
 ## Sol inventory (checked 2026-12-28)
 
 Ollama 0.40.23 at 127.0.0.1:11434 (local only). No MLX-LM, no other inference servers found. 96 GB unified memory.
