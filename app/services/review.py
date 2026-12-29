@@ -474,6 +474,7 @@ class ReviewService:
                 "pair_status": card.pair_status, "pair_method": card.pair_method, "has_back": bool(card.back_path),
                 "identity_confirmed": bool(d.get("identity_confirmed")), "prediction_original": d.get("prediction_original"),
                 "invalidations": d.get("invalidations", [])[-5:], "history": hist,
+                "photos": [{"n": i, "kind": ph.get("kind")} for i, ph in enumerate(d.get("supplemental_photos") or [])],
                 "approved": card.approved, "price_cents": card.price_cents, "ebay_status": card.ebay_status}
 
     # ---------------------------------------------------------- writes

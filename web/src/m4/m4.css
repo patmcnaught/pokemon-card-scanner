@@ -1105,3 +1105,13 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+.photos {
+  border-top: 1px dashed var(--line2);
+  padding-top: 6px;
+}
+.photo-thumb {
+  height: 54px;
+  border-radius: 4px;
+  border: 1px solid var(--line2);
+}

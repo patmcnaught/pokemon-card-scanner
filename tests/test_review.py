@@ -264,3 +264,16 @@ def test_finish_deferred_only_when_no_printing_could_be_listed(env):
     assert not finish_deferred(low, unpriced, econ)      # an unpriced printing might be valuable
     from app.services.listing_draft import build_draft
     assert "finish/printing not confirmed" in build_draft(low, cat.get(1), "SKU")["problems"]
+
+
+def test_supplemental_photo_attached_without_deciding_finish(env, tmp_path, monkeypatch):
+    client, db, _ = env
+    monkeypatch.setenv("SUPPLEMENTAL_DIR", str(tmp_path / "sup"))
+    r = client.post("/api/cards/b1-0001/photos?kind=angled_light", files={"file": ("p.jpg", front_bytes(2), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    c = db.get_card("b1-0001")
+    assert c.details["supplemental_photos"][0]["kind"] == "angled_light"
+    assert c.details["needs"] == ["finish"] and c.details.get("printing") is None     # still a human decision
+    assert client.get("/api/cards/b1-0001/photos/0").status_code == 200
+    assert client.post("/api/cards/b1-0001/photos", files={"file": ("x.jpg", b"not an image", "image/jpeg")}).status_code == 400
+    assert client.post("/api/cards/b1-0001/photos?kind=selfie", files={"file": ("p.jpg", front_bytes(2), "image/jpeg")}).status_code == 400

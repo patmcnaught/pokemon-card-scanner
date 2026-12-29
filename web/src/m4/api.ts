@@ -148,6 +148,7 @@ export interface CardDetail extends ReviewItem {
   prediction_original: Record<string, unknown> | null;
   invalidations: { at: number; reason: string; cleared: string[] }[];
   history: HistoryRow[];
+  photos: { n: number; kind: string }[];
   approved: boolean;
   price_cents: number | null;
   ebay_status: string;
@@ -230,6 +231,15 @@ export const review = {
   secondPass: (card_ids: string[], queue?: string) => post<{ queued: number; requested: number }>("/review/second-pass", { card_ids, queue }),
   search: (q: string) => req<CatalogHit[]>(`/review/catalog-search?q=${encodeURIComponent(q)}&limit=40`),
 };
+
+export async function uploadPhoto(id: string, kind: string, file: File) {
+  const fd = new FormData();
+  fd.append("file", file);
+  const r = await fetch(`/api/cards/${encodeURIComponent(id)}/photos?kind=${kind}`, { method: "POST", body: fd });
+  if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({ detail: r.statusText }))).detail);
+  return r.json();
+}
+export const photoUrl = (id: string, n: number) => `/api/cards/${encodeURIComponent(id)}/photos/${n}`;
 
 export const imageUrl = (id: string, side: "front" | "back", raw = false) =>
   `/api/cards/${encodeURIComponent(id)}/image/${side}${raw ? "?raw=true" : ""}`;

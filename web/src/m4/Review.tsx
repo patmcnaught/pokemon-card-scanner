@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { imageUrl, money, productImageUrl, review } from "./api";
+import { imageUrl, money, photoUrl, productImageUrl, review, uploadPhoto } from "./api";
 import type { CardDetail, CatalogHit, Option, ReviewItem, ReviewSession } from "./api";
 import { ACTION_LABELS, OPTION_ACTION, isTyping, keyLabel, loadKeys, resolve } from "./keys";
 import type { ActionName } from "./keys";
@@ -569,6 +569,8 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
           </div>
         )}
 
+        {(qd.kind === "finish" || qd.kind === "edition") && <Photos d={d} />}
+
         {qd.kind === "search" && <SearchBox searchRef={searchRef} onPick={(h) => choose({ key: "", label: h.name, product_id: h.product_id }, "search")} extracted={d.extracted_text} base={d.base_identity} />}
 
         {qd.kind === "image" && <div className="error-box">{qd.prompt}</div>}
@@ -619,6 +621,40 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
         )}
       </details>
       <KeyHints keys={keys} />
+    </div>
+  );
+}
+
+function Photos({ d }: { d: CardDetail }) {
+  const qc = useQueryClient();
+  const [err, setErr] = useState<string | null>(null);
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      await uploadPhoto(d.id, "angled_light", f);
+      setErr(null);
+      qc.invalidateQueries({ queryKey: ["rcard", d.id] });
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <div className="photos">
+      <div className="dim small">
+        Supplemental photo: a phone photo under light at an angle shows foil that a flatbed scan may not.
+      </div>
+      <div className="row">
+        {d.photos.map((p) => (
+          <a key={p.n} href={photoUrl(d.id, p.n)} target="_blank" rel="noreferrer">
+            <img className="photo-thumb" src={photoUrl(d.id, p.n)} alt={p.kind} />
+          </a>
+        ))}
+        <label className="btn ghost sm">
+          Attach photo
+          <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+        </label>
+      </div>
+      {err && <div className="error-box">{err}</div>}
     </div>
   );
 }

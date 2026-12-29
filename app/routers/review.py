@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -191,3 +191,50 @@ def product_image(product_id: int):
     if not path:
         raise HTTPException(404, "no reference image")
     return FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ------------------------------------------------------------------ supplemental photos
+
+PHOTO_KINDS = ("flat", "angled_light", "stamp_closeup", "edge_closeup", "other")
+
+
+@router.post("/cards/{card_id}/photos")
+async def add_photo(card_id: str, kind: str = "angled_light", file: UploadFile = File(...)):
+    """Attach a supplemental photo (e.g. a phone photo under angled light to show foil, or a stamp
+    close-up). Stored locally next to the card; used only by a person reviewing the card. No
+    automatic finish decision is made from it."""
+    import os
+    import time as _t
+    import cv2
+    import numpy as np
+    if kind not in PHOTO_KINDS:
+        raise HTTPException(400, f"kind must be one of {PHOTO_KINDS}")
+    db = get_database()
+    card = db.get_card(card_id)
+    if not card:
+        raise HTTPException(404, "card not found")
+    data = await file.read()
+    if len(data) > 15 * 1024 * 1024:
+        raise HTTPException(413, "photo larger than 15 MB")
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise HTTPException(400, "not a readable image")
+    root = Path(os.getenv("SUPPLEMENTAL_DIR", str(Path(db.db_path).parent / "supplemental")))
+    out = root / card_id / f"{int(_t.time() * 1000)}_{kind}.jpg"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out), img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    d = dict(card.details or {})
+    d.setdefault("supplemental_photos", []).append({"path": str(out), "kind": kind, "at": _t.time(),
+                                                   "width": img.shape[1], "height": img.shape[0]})
+    card.details = d
+    db.update_card(card)
+    return {"card_id": card_id, "photos": len(d["supplemental_photos"]), "kind": kind}
+
+
+@router.get("/cards/{card_id}/photos/{n}")
+def get_photo(card_id: str, n: int):
+    card = get_database().get_card(card_id)
+    photos = ((card.details or {}).get("supplemental_photos") or []) if card else []
+    if not (0 <= n < len(photos)) or not Path(photos[n]["path"]).exists():
+        raise HTTPException(404, "no such photo")
+    return FileResponse(photos[n]["path"])
