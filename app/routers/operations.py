@@ -236,6 +236,11 @@ def notifications_read(req: ReadReq):
     return {"marked": _notifier_or_404().mark_read(req.ids)}
 
 
+@router.get("/inventory/valuation")
+def inventory_valuation():
+    return ops.valuation(get_database(), _catalog)
+
+
 @router.get("/metrics/operations")
 def operations_metrics():
     return ops.operational_metrics(get_database(), _catalog)

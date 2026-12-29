@@ -59,7 +59,7 @@ export interface Location {
   provisional: boolean;
 }
 
-export type QuestionKind = "candidates" | "search" | "edition" | "finish" | "condition" | "image" | "done";
+export type QuestionKind = "candidates" | "search" | "edition" | "finish" | "condition" | "confirm" | "image" | "done";
 
 export interface ReviewItem {
   id: string;
@@ -146,6 +146,10 @@ export interface CardDetail extends ReviewItem {
   has_back: boolean;
   card_box?: { front: [number, number, number, number]; back: [number, number, number, number] };
   image_notes?: { front: string | null; back: string | null };
+  condition_assessment?: ConditionAssessment | null;
+  route?: { route: string; label?: string; reason: string; value?: number | null; expected_net?: number | null; condition_required: boolean } | null;
+  regions?: { number?: [number, number, number, number]; set_code?: [number, number, number, number]; stamp?: [number, number, number, number] };
+  condition_requested?: boolean;
   image_margins_mm?: { front: Record<string, number> | null; back: Record<string, number> | null };
   identity_confirmed: boolean;
   prediction_original: Record<string, unknown> | null;
@@ -349,3 +353,25 @@ export const money = (v: number | null | undefined, dash = "n/a") => {
   const a = Math.abs(v);
   return (v < 0 ? "-$" : "$") + a.toFixed(a >= 100 ? 0 : 2);
 };
+
+export interface ConditionObservation {
+  side: string;
+  region: string;
+  kind: string;
+  severity: string;
+  box?: [number, number, number, number];
+  note?: string;
+}
+
+export interface ConditionAssessment {
+  version: string;
+  suggested: string | null;
+  confidence: "none" | "low" | "medium";
+  observations: ConditionObservation[];
+  regions: { side: string; kind: string; name: string; box: [number, number, number, number]; severity: string }[];
+  reasons: string[];
+  limitations: string[];
+  model: { name?: string; suggested?: string; notes?: string; error?: string } | null;
+  clean_measurements?: boolean;
+  at?: number;
+}

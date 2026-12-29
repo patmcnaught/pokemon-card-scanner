@@ -1171,3 +1171,17 @@ kbd {
 .notice { border-left: 3px solid #4c78c8; background: var(--bg2); padding: 6px 8px; border-radius: 4px; }
 .notice.sev-warning { border-left-color: #d29b2a; } .notice.sev-error { border-left-color: #c2463d; }
 .notice.read { opacity: .6; }
+
+/* milestone 6: overlays, side-by-side inspection, condition panel */
+.viewer-overlay { position: absolute; pointer-events: none; transform-origin: center; transition: transform 0.08s ease-out; }
+.ov { position: absolute; border: 2px solid #4c78c8; border-radius: 3px; }
+.ov span { position: absolute; top: -16px; left: 0; font-size: 10px; background: rgba(0,0,0,.7); padding: 0 4px; white-space: nowrap; border-radius: 3px; }
+.ov-none { border-color: rgba(63,166,107,.55); border-style: dashed; } .ov-minor { border-color: #d29b2a; }
+.ov-moderate { border-color: #e0712c; } .ov-heavy, .ov-inspect { border-color: #c2463d; }
+.dual { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 1; min-height: 0; }
+.dual .viewer { min-height: 260px; }
+.loupes.l12 { grid-template-columns: repeat(6, 1fr); }
+.cond-box { border: 1px solid var(--line2); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 4px; background: var(--bg2); }
+.cond-grade { font-size: 18px; font-weight: 700; }
+.cond-obs li { margin: 1px 0; }
+.value-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }

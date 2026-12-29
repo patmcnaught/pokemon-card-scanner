@@ -76,6 +76,11 @@ export function CardOps({ id, sku, approved, hasBack, draft, name, priceCents, o
             const r = await ops.reprocess([id], "full");
             return r.queued.length ? "Identification queued" : `Not queued: ${r.skipped[id]}`;
           })}>Identify again</button>
+        <button className="btn sm ghost" title="Condition suggestion from the scans (also for bulk or lot cards)"
+          onClick={() => safely(async () => {
+            const r = await ops.assessCondition(id);
+            return r.queued ? "Condition assessment queued" : "Already queued";
+          })}>Assess condition</button>
         {hasBack && <button className="btn sm ghost" onClick={() => setSwapAsk(true)}>Swap front and back…</button>}
       </div>
       {swapAsk && (

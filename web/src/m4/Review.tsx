@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { imageUrl, money, photoUrl, productImageUrl, review, uploadPhoto } from "./api";
-import type { CardDetail, CatalogHit, Option, ReviewItem, ReviewSession } from "./api";
+import type { CardDetail, CatalogHit, ConditionAssessment, Option, ReviewItem, ReviewSession } from "./api";
 import { ACTION_LABELS, OPTION_ACTION, isTyping, keyLabel, loadKeys, resolve } from "./keys";
 import type { ActionName } from "./keys";
 import { Loupe, Viewer } from "./Viewer";
 import { REGIONS, inImage, regionStyle, useViewer } from "./regions";
+import type { Overlay } from "./Viewer";
 import type { Box } from "./regions";
 
 const QUESTION_LABEL: Record<string, string> = {
@@ -68,13 +69,16 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
       return {};
     }
   }, []);
-  const [queue, setQueue] = useState<string>(saved.queue || "unresolved");
-  const [sort, setSort] = useState<string>(saved.sort || "scan_order");
+  const [queue, setQueue] = useState<string>(saved.queue || "actionable");
+  const [sort, setSort] = useState<string>(saved.sort || "priority");
   const [currentId, setCurrentId] = useState<string | null>(saved.current || null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [highlight, setHighlight] = useState(0);
   const [side, setSide] = useState<"front" | "back">("front");
   const [fullRes, setFullRes] = useState(false);
+  const [inspect, setInspect] = useState(() => localStorage.getItem("pcs.review.inspect") === "1");
+  const [overlay, setOverlay] = useState(true);
+  useEffect(() => localStorage.setItem("pcs.review.inspect", inspect ? "1" : "0"), [inspect]);
   const [toast, setToast] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [summary, setSummary] = useState<ReviewSession | null>(null);
@@ -99,6 +103,12 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
   const card = useQuery({ queryKey: ["rcard", cur], queryFn: () => review.card(cur as string), enabled: !!cur });
   const d = card.data;
   const activeMs = useActiveTime(cur);
+  const suggested = d?.question_detail.kind === "condition" ? d.condition_assessment?.suggested ?? null : null;
+  useEffect(() => {
+    if (!suggested || !d) return;
+    const i = d.question_detail.options.findIndex((o) => o.condition === suggested);
+    if (i >= 0) setHighlight(i);
+  }, [d?.id, suggested]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     localStorage.setItem(STORE, JSON.stringify({ queue, sort, current: cur }));
@@ -161,6 +171,7 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
       if (kind === "edition" && o.product_id) return act("edition", { product_id: o.product_id });
       if (kind === "edition" || kind === "finish") return act("printing", { printing: o.printing });
       if (kind === "condition") return act("condition", { condition: o.condition });
+      if (kind === "confirm") return act("accept");
     },
     [act, d],
   );
@@ -212,6 +223,12 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
           break;
         case "fullRes":
           setFullRes((f) => !f);
+          break;
+        case "inspect":
+          setInspect((x) => !x);
+          break;
+        case "overlay":
+          setOverlay((x) => !x);
           break;
         case "skip":
           act("skip");
@@ -277,8 +294,6 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
   const variant = d?.question_detail.kind === "condition" ? "condition" : "listing";
   const src = cur ? imageUrl(cur, side, fullRes, variant) : "";
   const front = cur ? imageUrl(cur, "front", false, variant) : "";
-  // where the card sits inside the shown image (customer images keep a background margin)
-  const cardBox: Box = fullRes ? [0, 0, 1, 1] : (d?.card_box?.[side] ?? [0, 0, 1, 1]);
 
   return (
     <div className="review">
@@ -295,7 +310,7 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
             <option value="scan_order">Scan order</option>
             <option value="value">Highest value</option>
             <option value="spread">Largest price difference</option>
-            <option value="priority">Review priority</option>
+            <option value="priority">Financial impact and uncertainty</option>
             <option value="confidence">Lowest confidence</option>
             <option value="fastest">Fastest to resolve</option>
             <option value="set">Set</option>
@@ -370,6 +385,12 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
               <button className={`chip ${fullRes ? "on" : ""}`} onClick={() => setFullRes((f) => !f)}>
                 Full resolution <kbd>{keyLabel(keys.fullRes)}</kbd>
               </button>
+              <button className={`chip ${inspect ? "on" : ""}`} onClick={() => setInspect((x) => !x)} disabled={!d?.has_back}>
+                Front + back <kbd>{keyLabel(keys.inspect)}</kbd>
+              </button>
+              <button className={`chip ${overlay ? "on" : ""}`} onClick={() => setOverlay((x) => !x)}>
+                Overlays <kbd>{keyLabel(keys.overlay)}</kbd>
+              </button>
               <span className="spacer" />
               <button className="chip" onClick={prev} disabled={idx <= 0}>
                 <kbd>{keyLabel(keys.prev)}</kbd> Prev
@@ -378,18 +399,34 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
                 Next <kbd>{keyLabel(keys.next)}</kbd>
               </button>
             </div>
-            <Viewer
-              src={src}
-              alt={`${side} of ${cur}`}
-              view={viewer.view}
-              setView={viewer.setView}
-              badge={`${side.toUpperCase()}${fullRes ? " · original scan" : variant === "condition" ? " · condition view" : ""}`}
-            />
-            <div className="loupes">
-              {REGIONS.map((r) => (
-                <Loupe key={r.id} src={side === "front" ? front : src} box={r.box} cardBox={cardBox} label={r.label}
-                  onClick={() => viewer.focus(inImage(r.box, cardBox))} />
-              ))}
+            {(inspect || d?.question_detail.kind === "condition") && d?.has_back && !fullRes ? (
+              <div className="dual">
+                {(["front", "back"] as const).map((sd) => (
+                  <Viewer key={sd} src={cur ? imageUrl(cur, sd, false, variant) : ""} alt={`${sd} of ${cur}`}
+                    view={viewer.view} setView={viewer.setView}
+                    badge={`${sd.toUpperCase()}${variant === "condition" ? " · condition view" : ""}`}
+                    overlays={overlay ? overlaysFor(d, sd) : undefined} />
+                ))}
+              </div>
+            ) : (
+              <Viewer
+                src={src}
+                alt={`${side} of ${cur}`}
+                view={viewer.view}
+                setView={viewer.setView}
+                badge={`${side.toUpperCase()}${fullRes ? " · original scan" : variant === "condition" ? " · condition view" : ""}`}
+                overlays={overlay && !fullRes ? overlaysFor(d, side) : undefined}
+              />
+            )}
+            <div className="loupes l12">
+              {loupesFor(d).map((l) => {
+                const cb: Box = d?.card_box?.[l.side] ?? [0, 0, 1, 1];
+                const lsrc = cur ? imageUrl(cur, l.side, false, variant) : "";
+                return (
+                  <Loupe key={l.id} src={lsrc} box={l.box} cardBox={cb} label={l.label}
+                    onClick={() => { if (!inspect || !d?.has_back) setSide(l.side); viewer.focus(inImage(l.box, cb)); }} />
+                );
+              })}
             </div>
           </>
         )}
@@ -580,6 +617,17 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
           </div>
         )}
 
+        {qd.kind === "condition" && <ConditionSuggestion a={d.condition_assessment ?? null} />}
+        {qd.kind === "confirm" && (
+          <div className="opts">
+            {qd.options.map((o) => (
+              <button key={o.key} className="opt hl" onClick={() => act("accept")}>
+                <kbd>{keyLabel(keys.accept)}</kbd>
+                <span className="opt-label">{o.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {(qd.kind === "finish" || qd.kind === "edition" || qd.kind === "condition") && (
           <div className="opts">
             {qd.options.map((o, i) => (
@@ -881,6 +929,70 @@ function SummaryDialog({ s, onClose }: { s: ReviewSession; onClose: () => void }
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ inspection helpers
+
+type Side = "front" | "back";
+// corner regions as fractions of the card (about 7 x 7 mm on a 63 x 88 mm card)
+const CORNERS: { id: string; label: string; box: Box }[] = [
+  { id: "tl", label: "TL", box: [0, 0, 0.11, 0.08] },
+  { id: "tr", label: "TR", box: [0.89, 0, 1, 0.08] },
+  { id: "bl", label: "BL", box: [0, 0.92, 0.11, 1] },
+  { id: "br", label: "BR", box: [0.89, 0.92, 1, 1] },
+];
+
+function pad(b: Box, px = 0.03, py = 0.02): Box {
+  return [Math.max(0, b[0] - px), Math.max(0, b[1] - py), Math.min(1, b[2] + px), Math.min(1, b[3] + py)];
+}
+
+/** Magnifiers: the eight corners (front and back), then the regions found on this card (collector
+ * number and set code from OCR, anniversary logo from the detector). Fixed positions are used
+ * only for the number when OCR did not locate it. */
+function loupesFor(d: CardDetail | undefined): { id: string; side: Side; label: string; box: Box }[] {
+  const out: { id: string; side: Side; label: string; box: Box }[] = [];
+  for (const sd of (d?.has_back ? ["front", "back"] : ["front"]) as Side[])
+    for (const c of CORNERS) out.push({ id: `${sd}-${c.id}`, side: sd, label: `${sd === "front" ? "Front" : "Back"} ${c.label}`, box: c.box });
+  const r = d?.regions ?? {};
+  if (r.number) out.push({ id: "num", side: "front", label: "Number", box: pad(r.number) });
+  else out.push({ id: "num", side: "front", label: "Number (usual place)", box: REGIONS.find((x) => x.id === "num_r")!.box });
+  if (r.set_code && JSON.stringify(r.set_code) !== JSON.stringify(r.number)) out.push({ id: "code", side: "front", label: "Set code", box: pad(r.set_code) });
+  if (r.stamp) out.push({ id: "stamp", side: "front", label: "Anniversary logo", box: pad(r.stamp, 0.02, 0.015) });
+  return out;
+}
+
+/** Condition overlays for one side: measured regions (boxes are fractions of the condition/listing image). */
+function overlaysFor(d: CardDetail | undefined, sd: Side): Overlay[] {
+  const a = d?.condition_assessment;
+  if (!a) return [];
+  return a.regions
+    .filter((r) => r.side === sd && (r.severity !== "none" || r.kind === "corner"))
+    .map((r) => ({ box: r.box, label: `${r.kind} ${r.name}${r.severity !== "none" ? `: ${r.severity}` : ""}`, severity: r.severity }));
+}
+
+function ConditionSuggestion({ a }: { a: ConditionAssessment | null }) {
+  if (!a) return <div className="cond-box dim small">Condition suggestion pending (computed in the background for cards worth listing).</div>;
+  const issues = a.observations.filter((o) => o.severity !== "none");
+  return (
+    <div className="cond-box">
+      <div className="row">
+        <span className="dim small">Suggested condition</span>
+        <span className="cond-grade">{a.suggested ?? "no suggestion"}</span>
+        <span className={`state ${a.confidence === "medium" ? "st-info" : "st-warn"}`}>confidence {a.confidence}</span>
+        <span className="spacer" />
+        <span className="dim small" title={a.version}>{a.model?.name ? `model ${a.model.name}` : "measurements only"}</span>
+      </div>
+      {issues.length > 0 && (
+        <ul className="cond-obs small">
+          {issues.slice(0, 6).map((o, i) => <li key={i}><b>{o.side}</b> {o.region}: {o.kind} ({o.severity})</li>)}
+        </ul>
+      )}
+      <ul className="cond-obs small dim">
+        {a.reasons.slice(-3).map((r, i) => <li key={i}>{r}</li>)}
+      </ul>
+      <div className="dim small">A suggestion from the scans, not a grade: confirm or correct with 1 to 5 (Enter accepts the highlighted one).</div>
     </div>
   );
 }

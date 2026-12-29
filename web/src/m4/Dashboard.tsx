@@ -175,10 +175,54 @@ export function DashboardView({ onQueue }: { onQueue: (queue: string) => void })
           </div>
         </section>
 
+        <ValuePanel />
         <ScannerPanel />
         <OpsMetricsPanel />
       </div>
     </div>
+  );
+}
+
+function ValuePanel() {
+  const v = useQuery({ queryKey: ["valuation"], queryFn: ops.valuation, refetchInterval: 30_000 });
+  const x = v.data;
+  return (
+    <section className="box span2">
+      <h4>Inventory value</h4>
+      {!x ? <div className="dim small">Loading…</div> : (
+        <div className="value-grid">
+          <table className="kvt small">
+            <tbody>
+              <tr><td>Total reference market value</td><td><b>{money(x.reference_value_usd)}</b> <span className="dim">({x.reference_value_cards} of {x.cards} cards priced)</span></td></tr>
+              <tr><td>Estimated realizable net</td><td><b>{money(x.estimated_realizable_net_usd)}</b> <span className="dim">estimate</span></td></tr>
+              <tr><td>Individual listings</td><td>{x.individual_listing.cards} cards · {money(x.individual_listing.reference_value)} reference · {money(x.individual_listing.expected_net)} est. net</td></tr>
+              <tr><td>Lots</td><td>{x.lot.cards} cards · {money(x.lot.reference_value)} reference · {money(x.lot.realizable)} est.</td></tr>
+              <tr><td>Bulk</td><td>{x.bulk.cards} cards · {money(x.bulk.reference_value)} reference · {money(x.bulk.realizable)} est.</td></tr>
+              <tr><td>Held (needs a decision)</td><td>{x.held.cards} {Object.keys(x.held.by_reason).length ? <span className="dim">({Object.entries(x.held.by_reason).map(([k, n]) => `${k}: ${n}`).join(", ")})</span> : null}</td></tr>
+              <tr><td>Cards requiring attention</td><td>{x.cards_requiring_attention}</td></tr>
+              <tr><td>Processing complete</td><td>{x.processing_complete_pct ?? "-"}%</td></tr>
+              <tr><td>Estimated remaining human effort</td><td title={x.estimate_basis}>{x.estimated_remaining_human_minutes} min <span className="dim">estimate</span></td></tr>
+              <tr><td>eBay valuation · realized proceeds</td><td className="dim">{x.ebay_valuation_usd ?? "none yet"} · {x.realized_proceeds_usd ?? "none yet"}</td></tr>
+            </tbody>
+          </table>
+          <div>
+            <div className="dim small">By value (reference)</div>
+            <table className="kvt small">
+              <tbody>
+                {Object.entries(x.value_bands).map(([k, n]) => <tr key={k}><td>{k}</td><td>{n}</td></tr>)}
+              </tbody>
+            </table>
+            <div className="dim small" style={{ marginTop: 8 }}>By set (reference value)</div>
+            <table className="kvt small">
+              <tbody>
+                {x.by_set.slice(0, 6).map((s) => <tr key={s.set}><td>{s.set}</td><td>{s.cards} · {money(s.reference_value)}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {x && <div className="dim small">{x.notes.reference}. {x.notes.realizable}. {x.notes.ebay}.</div>}
+    </section>
   );
 }
 
@@ -200,7 +244,7 @@ function ScannerPanel() {
       <div className="row wrap">
         <button className="btn sm ghost" onClick={() => guard(async () => {
           const s = await ops.scannerStatus();
-          setStatus(s.connected ? `connected${s.device ? `: ${s.device}` : ""}${s.ready ? ", ready" : ""}` : `not connected${s.error ? ` (${s.error})` : ""}`);
+          setStatus(s.available ? `connected${s.device ? `: ${s.device}` : ""}${s.ready ? ", ready" : ""}` : `not connected${s.error ? ` (${s.error})` : ""}`);
           return "";
         })}>Check scanner</button>
         <input className="sm-in" placeholder="sheets" value={sheets} onChange={(e) => setSheets(e.target.value.replace(/[^0-9]/g, ""))}

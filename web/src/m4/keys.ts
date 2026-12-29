@@ -24,7 +24,9 @@ export type ActionName =
   | "highlightUp"
   | "highlightDown"
   | "search"
-  | "fullRes";
+  | "fullRes"
+  | "inspect"
+  | "overlay";
 
 export const ACTION_LABELS: Record<ActionName, string> = {
   accept: "Accept highlighted choice",
@@ -50,6 +52,8 @@ export const ACTION_LABELS: Record<ActionName, string> = {
   highlightDown: "Highlight next option",
   search: "Focus catalog search",
   fullRes: "Full-resolution original",
+  inspect: "Front and back side by side",
+  overlay: "Show or hide condition overlays",
 };
 
 export const DEFAULT_KEYS: Record<ActionName, string> = {
@@ -76,6 +80,8 @@ export const DEFAULT_KEYS: Record<ActionName, string> = {
   highlightDown: "ArrowDown",
   search: "/",
   fullRes: "o",
+  inspect: "i",
+  overlay: "d",
 };
 
 // semantic option codes from the API -> action

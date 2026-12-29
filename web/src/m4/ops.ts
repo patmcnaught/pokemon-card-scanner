@@ -131,6 +131,26 @@ export interface OpsMetrics {
   bulk_recommended_pct: number | null;
 }
 
+export interface Valuation {
+  cards: number;
+  reference_value_usd: number;
+  reference_value_cards: number;
+  estimated_realizable_net_usd: number;
+  individual_listing: { cards: number; reference_value: number; expected_net: number };
+  bulk: { cards: number; reference_value: number; realizable: number };
+  lot: { cards: number; reference_value: number; realizable: number };
+  held: { cards: number; by_reason: Record<string, number> };
+  cards_requiring_attention: number;
+  processing_complete_pct: number | null;
+  estimated_remaining_human_minutes: number;
+  estimate_basis: string;
+  by_set: { set: string; cards: number; reference_value: number }[];
+  value_bands: Record<string, number>;
+  ebay_valuation_usd: number | null;
+  realized_proceeds_usd: number | null;
+  notes: Record<string, string>;
+}
+
 export const ops = {
   batches: () => req<BatchProgress[]>("/batches/progress"),
   batchCards: (id: string) => req<BatchCard[]>(`/batches/${enc(id)}/cards`),
@@ -147,7 +167,12 @@ export const ops = {
   notifications: () => req<{ unread: number; items: Notice[] }>("/notifications"),
   markRead: (ids?: number[]) => post<{ marked: number }>("/notifications/read", { ids: ids ?? null }),
   metrics: () => req<OpsMetrics>("/metrics/operations"),
-  scannerStatus: () => req<{ connected: boolean; device: string | null; ready: boolean; error: string | null }>("/scanner/status"),
+  valuation: () => req<Valuation>("/inventory/valuation"),
+  routing: () => req<Record<string, number | Record<string, string> | string>>("/settings/routing"),
+  setRouting: (body: Record<string, number>) => req("/settings/routing", { method: "PUT", body: JSON.stringify(body) }),
+  applyRouting: () => post<{ queued: number }>("/settings/routing/apply", {}),
+  assessCondition: (id: string) => post<{ queued: boolean }>(`/cards/${enc(id)}/condition/assess`, {}),
+  scannerStatus: () => req<{ available: boolean; device: string | null; ready: boolean; error: string | null }>("/scanner/status"),
   startScan: (expected_sheets: number | null) => post<{ batch_id?: string }>("/scanner/scan", { dpi: 600, duplex: true, expected_sheets }),
   cancelScan: () => post("/scanner/scan/cancel", {}),
   transferNow: () => post("/transfer/now", {}),

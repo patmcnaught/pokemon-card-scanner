@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ops } from "./ops";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { workspace } from "./api";
 import { ACTION_LABELS, DEFAULT_KEYS, eventKey, keyLabel, loadKeys, saveKeys } from "./keys";
@@ -9,6 +10,7 @@ export function SettingsPanel() {
     <div className="settings">
       <AiSettings />
       <ProfileSettings />
+      <RoutingSettings />
       <EconomicsSettings />
       <StorageSettings />
       <ShortcutSettings />
@@ -106,6 +108,65 @@ const ECON_LABELS: Record<string, string> = {
   manual_pricing_usd: "Manual pricing review from",
   unknown_value_usd: "Priority assumed when value is unknown",
 };
+
+const ROUTING_LABELS: Record<string, string> = {
+  bulk_below_usd: "Automatic bulk below ($)",
+  lot_below_usd: "Lot consideration below ($)",
+  individual_below_usd: "Individual listing (if profitable) below ($)",
+  detailed_review_from_usd: "Mandatory detailed review from ($)",
+  min_individual_net_usd: "Minimum expected net for an individual listing ($)",
+  bulk_value_per_card_usd: "Bulk realizable value per card ($, estimate)",
+  lot_realization: "Lot realization (share of reference value, 0 to 1)",
+};
+
+function RoutingSettings() {
+  const qc = useQueryClient();
+  const r = useQuery({ queryKey: ["routing"], queryFn: ops.routing });
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const nums = Object.entries(r.data ?? {}).filter(([, v]) => typeof v === "number") as [string, number][];
+  const save = async () => {
+    try {
+      await ops.setRouting(Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, parseFloat(v)])));
+      setDraft({});
+      setMsg("Saved. Apply to existing cards to re-route them.");
+      qc.invalidateQueries({ queryKey: ["routing"] });
+    } catch (err) {
+      setMsg((err as Error).message);
+    }
+  };
+  const apply = async () => {
+    try {
+      const x = await ops.applyRouting();
+      setMsg(`${x.queued} cards queued for re-pricing and routing`);
+    } catch (err) {
+      setMsg((err as Error).message);
+    }
+  };
+  return (
+    <section className="box">
+      <h4>Inventory routing (USD, TCGplayer market reference)</h4>
+      <p className="dim small">
+        Cards with an unresolved identity, an unknown finish that could be valuable, or no reliable price are never bulked
+        automatically. Confirmed reverse holos stay bulk (collection profile). Bulk and lot cards keep their record and photos and
+        need no individual condition review unless you ask for one.
+      </p>
+      <div className="form-grid">
+        {nums.map(([k, v]) => (
+          <label key={k}>
+            <span>{ROUTING_LABELS[k] ?? k}</span>
+            <input type="number" step="0.01" min="0" value={draft[k] ?? String(v)} onChange={(ev) => setDraft({ ...draft, [k]: ev.target.value })} />
+          </label>
+        ))}
+      </div>
+      <div className="row">
+        <button className="btn sm" disabled={!Object.keys(draft).length} onClick={save}>Save</button>
+        <button className="btn sm ghost" onClick={apply}>Apply to existing cards</button>
+        {msg && <span className="dim small">{msg}</span>}
+      </div>
+    </section>
+  );
+}
 
 function EconomicsSettings() {
   const qc = useQueryClient();

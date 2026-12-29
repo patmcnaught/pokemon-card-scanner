@@ -102,3 +102,25 @@ def test_routing_settings_api(tmp_path, monkeypatch):
     assert c.put("/api/settings/routing", json={"bulk_below_usd": 0.5}).json()["bulk_below_usd"] == 0.5
     assert c.put("/api/settings/routing", json={"lot_below_usd": 100}).status_code == 400      # above individual
     assert c.put("/api/settings/routing", json={"nonsense": 1}).status_code == 400
+
+
+def test_valuation_separates_reference_estimates_and_ebay(tmp_path, monkeypatch):
+    from app.services import operations as ops
+    from app.services.database import DatabaseService
+    from app.models import Card, Session
+    from app.models.catalog import CatalogEntry
+    db = DatabaseService(tmp_path / "v.db")
+    def mk(i, route, value, net=None):
+        return Card(id=f"b-{i:04d}", filename="f.jpg", path="", batch_id="b", status=CardStatus.MATCHED,
+                    catalog_entry=CatalogEntry(product_id=i, set_name="SV01", product_name="X", number="1"),
+                    details={"route": {"route": route, "label": route, "reason": "", "value": value, "expected_net": net,
+                                       "condition_required": route in ("individual", "priority")}})
+    cards = [mk(1, "bulk", 0.5), mk(2, "lot", 2.0), mk(3, "priority", 20.0, 14.0),
+             Card(id="b-0004", filename="f.jpg", path="", batch_id="b", status=CardStatus.REVIEW, details={})]
+    db.create_session(Session(id="b", folder=str(tmp_path), cards=cards))
+    v = ops.valuation(db, None)
+    assert v["reference_value_usd"] == 22.5 and v["reference_value_cards"] == 3
+    assert v["bulk"]["cards"] == 1 and v["lot"]["realizable"] == 1.0 and v["individual_listing"]["expected_net"] == 14.0
+    assert v["estimated_realizable_net_usd"] == round(R.bulk_value_per_card_usd + 1.0 + 14.0, 2)
+    assert v["held"]["cards"] == 1 and v["ebay_valuation_usd"] is None and v["realized_proceeds_usd"] is None
+    assert v["value_bands"]["under $1"] == 1 and v["value_bands"]["$10 to $50"] == 1

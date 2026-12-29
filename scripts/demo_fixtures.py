@@ -249,6 +249,16 @@ def main():
             if kind == "draft_ready":
                 card.details["listing_draft"] = build_draft(card, p, card.sku, "sandbox")
         cards[bid].append(card)
+    # condition suggestions (measurements on the synthetic scans; no model) for some cards awaiting
+    # a condition review, so the review screen shows the suggestion panel and overlays
+    from app.services.condition import assess
+    shown = 0
+    for cs in cards.values():
+        for c in cs:
+            if shown < 12 and c.status == CardStatus.MATCHED and not c.details.get("condition_reviewed") \
+                    and not c.details.get("needs") and c.back_path:
+                c.details["condition_assessment"] = assess(c.path, c.back_path, 252, model=None)   # drawn cards: ~252 DPI
+                shown += 1
     # one quarantined sheet in the last batch: its two images could not be paired with certainty
     # (exercises quarantine resolution in the browser checks)
     last = cards[list(cards)[-1]][-1]
