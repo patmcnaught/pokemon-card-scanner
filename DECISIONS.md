@@ -69,3 +69,12 @@ qwen4 receives the card, an enlarged number strip and the listed candidates, and
 
 ## 2026-12-28 (M3): Acceptance gates are a pure function of recorded signals
 Every decision stores its signals (pools, visual scores, model choice). Thresholds are chosen by replaying the gates on the calibration split for a precision target, then fixed and evaluated once on the held-out test split.
+
+## 2026-12-28 (M3): qwen4 first, qwen3-vl:32b escalation
+qwen3-vl:32b made a quarter of qwen4's wrong candidate choices but is about 28 times slower; it is asked only when qwen4's choice is not accepted. A new gate accepts when both models choose the same candidate and both visual engines rank it first (calibration +21 / 0 wrong; test3 14 accepted / 0 wrong). Rejected: "two models agree" without visual (calibration +30 / 2 wrong); qwen3-vl as the only chooser (too slow for every card).
+
+## 2026-12-28 (M3): Physical evidence before more models
+World Championship Deck products are excluded for cards whose back was recognized as standard during pairing (assumption to verify). Stamped and theme-deck variants require model agreement even as the only candidate. Single-candidate visual confirmation uses calibrated thresholds (an earlier hand-set value silently cut Japanese coverage on test3: every threshold is now calibrated or justified by a recorded error).
+
+## 2026-12-28 (M3): Held-out sets are used once
+Each fix informed by a held-out set is followed by a new, disjoint held-out set (test, test2, test3). Reported held-out numbers are always from runs made before the fixes they informed; post-hoc replays are labelled as estimates. Dataset and result files are never overwritten.

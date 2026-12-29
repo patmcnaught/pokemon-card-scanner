@@ -9,6 +9,9 @@ Ollama 0.40.23 at 127.0.0.1:11434 (local only). No MLX-LM, no other inference se
 | qwen4:35b-a3b-nvfp4 | 35 GB | completion, vision, tools, thinking | Default card reader (`LOCAL_VISION_MODEL`) |
 | qwen3.6:35b-mlx | 23 GB | completion, vision, tools, thinking | Alternative reader, not yet compared |
 | qwen3-coder-next | 51 GB | completion, tools (no vision) | Not suitable for images |
+| qwen3-vl:32b (pulled 2026-12-28) | 20 GB | completion, vision, tools, thinking | Escalation chooser for unresolved candidates (`ESCALATE_MODEL`) |
+| qwen3-vl:30b (pulled 2026-12-28) | 19 GB | completion, vision, tools, thinking | Evaluated; not used (more wrong choices) |
+| gemma3:27b (pulled 2026-12-28) | 17 GB | completion, vision | Evaluated; not used (most wrong choices) |
 
 Shared host: during this session qwen4 was resident with `size_vram` about 90 GB at 16k context, serving other workloads (`~/Homelab/ai-worker`, an hourly Codex job). Loading a second large model alongside it risks evicting those workloads, so the app defaults to the model that is already loaded, one request at a time (`OLLAMA_MAX_CONCURRENCY=1`).
 
@@ -59,3 +62,14 @@ Not built yet: per-task provider routing table, result cache, AI dashboard (ROAD
 2. Image-embedding retrieval (for example a SigLIP or CLIP model via PyTorch MPS, about 1 to 2 GB) against TCGplayer catalog images would give ranked candidates without a language model and would help with old sets where small print is hard to read. Cost: the catalog image download (tens of thousands of small images). Worth it only if M2 shows the text-plus-catalog path leaves too many cards in review.
 3. Done: Apple Vision OCR via PyObjC is now the primary reader (40x faster than qwen4 per card).
 4. First real-scan benchmark after the physical test: rerun the benchmark harness on manually verified fi-7160 scans; until then all accuracy figures are catalog-photo baselines.
+
+
+## Milestone 3: models for constrained candidate choice
+
+Measured on the same 147 hard calibration pools (BENCHMARK_RESULTS.md): qwen3-vl:32b right 96 / wrong 9 / cannot tell 42 at 16 s per call; qwen4 83 / 32 / 32 at 0.6 s; qwen3.6 85 / 39 / 23; qwen3-vl:30b 87 / 27 / 33 at 6 s; gemma3:27b 84 / 40 / 23 at 2.4 s. Production uses qwen4 first and escalates to qwen3-vl:32b only when qwen4's choice is not accepted (11.6% of cards on test3). No model answer is ever accepted alone: it must agree with the visual winner, or both models must agree and both visual engines rank that candidate first.
+
+Memory: with `num_ctx` 8192 qwen4 is resident at about 32 GB (75 GB at the 262k default); qwen3-vl:32b at 22.7 GB. Both fit together on Sol. Loading qwen3.6 alongside an externally loaded 67 GB qwen4 caused Ollama to unload that qwen4 instance during one experiment; later experiments loaded one model at a time and unloaded it afterwards.
+
+Throughput: qwen3-vl:32b is compute-bound (17.3 s sequential, 14.6 s effective at 2 concurrent requests, no gain at 4); per-model request caps are configurable (`ESCALATE_CONCURRENCY`, default 2). Smaller images (768 px) did not speed it up and reduced accuracy slightly.
+
+Not evaluated: qwen2.5vl:72b (48.7 GB download), llama3.2-vision:90b, llama4:scout; CLIP/OpenCLIP/DINOv2/SigLIP embeddings (PyTorch install plus model download; the built-in Apple feature print and SIFT were used instead).

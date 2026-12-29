@@ -26,7 +26,7 @@
                    with CLAHE/sharpen/invert variants; OCR confusion handling; Japanese pass
                 C  candidates: number + total (+ language); one-digit corrections; fuzzy name (+ HP)
                 D  visual: Apple feature print + SIFT vs TCGplayer references and confirmed scans
-                E  qwen4 constrained choice among candidates (or "cannot tell")
+                E  qwen4 constrained choice; escalation to qwen3-vl:32b when not accepted
                 F  calibrated gates -> matched (exact product) | needs printing/finish | review
    price     -> eBay price from TCGplayer reference, fees/shipping/supplies -> individual | lot | bulk
    draft     -> local eBay listing draft (no eBay call)

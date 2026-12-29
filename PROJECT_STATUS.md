@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-28 (sol), after recovery from a power outage. Branch `dev/sol-phase0-1` (not merged).
+Last updated: 2026-12-28 (sol), milestone 3 (identification accuracy). Branch `dev/sol-phase0-1` (not merged).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
@@ -18,7 +18,8 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 | Visual front/back classification | Local OpenCV features + learned back library; no LLM | simulated; thresholds need calibration on real scans |
 | Inventory: permanent UUID, SKU, batch, scan order, box/row/divider/position, labels | Implemented; every physical sheet (incl. quarantined and skipped) keeps its slot | simulated + software-tested end to end |
 | Persistent job queue (transfer, ingest, identify, price, draft, backup) | Implemented; restart recovery, retries, pause/cancel, NAS retry | simulated + software-tested end to end |
-| Local identification (Apple Vision OCR, catalog index, qwen4 fallback) | Implemented | software-tested on 133 catalog images: 67 correct, 1 low-value false positive, rest to review |
+| Local identification (milestone 3 recognizer: region OCR, catalog, visual matching, qwen4 + qwen3-vl:32b escalation, calibrated gates) | Implemented; three decision levels (base identity, exact product, printing) | software-tested on independent held-out sets: test2 77.8% correct / 0.21% wrong (1,401 cards); test3 77.8% / 0.14% with escalation (699 cards), English 85.8% |
+| Manual corrections and confirmed-reference library | Implemented (API) | simulated |
 | TCGCSV catalog (English + Japanese) | Downloaded and indexed on Sol (59,564 cards) | software-tested |
 | Pricing (eBay price from TCGplayer reference, fees, shipping, supplies, individual/lot/bulk) | Implemented; all costs are settings | simulated; fee defaults unverified |
 | Local eBay listing drafts | Implemented; never claims unknown finish or unreviewed condition | simulated + software-tested |

@@ -1,5 +1,9 @@
 # Test Results
 
+## 2026-12-28 (milestone 3), branch dev/sol-phase0-1
+
+`.venv/bin/python -m pytest -q`: **163 passed** (new: tests/test_recognizer.py, tests/test_corrections.py; regression tests for every wrong automatic match found on dev, test, test2 and test3). Identification benchmarks (software-tested on Sol, simulated scans, no physical scans): see BENCHMARK_RESULTS.md. Headline held-out results: test2 (1,401 cards) 77.8% correct, 0.21% wrong; test3 (699 cards) 75.5% correct without escalation and 77.8% with escalation, 0.14% wrong.
+
 Labels used everywhere in this repo:
 - **hardware-tested**: run on the real fi-7160 or against real eBay. *Nothing is hardware-tested yet.*
 - **software-tested**: real code on Sol with real software (real OCR, real catalog, real local model, real HTTP services), with simulated inputs where hardware is missing.
