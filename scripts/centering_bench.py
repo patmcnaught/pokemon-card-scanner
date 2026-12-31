@@ -98,9 +98,13 @@ def make_set(a):
 def _measure_one(args):
     card, dpi = args
     import cv2
-    from app.services import centering, print_layout
+    from app.services import centering
     rec = {"id": card["id"], "position": card["position"], "name": card.get("name")}
-    pl = print_layout.classify_image(card.get("catalog_image")) if card.get("catalog_image") else None
+    try:
+        from app.services import print_layout
+        pl = print_layout.classify_image(card.get("catalog_image")) if card.get("catalog_image") else None
+    except ImportError:         # an older checkout without print_layout
+        pl = None
     rec["print_layout"] = (pl or {}).get("layout", "unknown")
     for side in SIDES:
         p = card.get(side)
@@ -110,7 +114,10 @@ def _measure_one(args):
         t = time.perf_counter()
         img = cv2.imread(p)
         t_read = time.perf_counter() - t
-        m = centering.measure(img, dpi, side, card.get("layout") or "standard", pl)
+        try:
+            m = centering.measure(img, dpi, side, card.get("layout") or "standard", pl)
+        except TypeError:           # an older algorithm (git worktree) without the catalog layout
+            m = centering.measure(img, dpi, side, card.get("layout") or "standard")
         rec[side] = m
         rec[f"{side}_seconds"] = round(time.perf_counter() - t, 3)
         rec[f"{side}_read_seconds"] = round(t_read, 3)
