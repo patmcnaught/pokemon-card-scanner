@@ -37,11 +37,22 @@ def listing_problems(card: Card) -> list[str]:
         p.append("high value: confirm identity and printing in detailed review")
     if (card.details or {}).get("bulk_route"):
         p.append((card.details or {})["bulk_route"])
-    if ((card.details or {}).get("grading_decision") or {}).get("action") == "set_aside":
+    if _reserved(card):
         p.append("reserved for grading: release it in Grading Candidates before listing raw")
     if card.ebay_listing_id or card.ebay_status in LISTED_STATES:
         p.append(f"already listed ({card.ebay_status})")
     return p
+
+
+def _reserved(card: Card) -> bool:
+    """Reservations live in their own table (never in the card row), read fresh on every check.
+    If the check itself fails the card is treated as reserved: publishing must not proceed on an
+    unreadable safeguard."""
+    try:
+        from app.services.database import get_database
+        return get_database().get_reservation(card.id) is not None
+    except Exception:
+        return True
 
 
 def publish_problems(card: Card) -> list[str]:

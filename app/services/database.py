@@ -210,6 +210,29 @@ class DatabaseService:
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_queued_status ON queued_images(status)")
 
+            # Grading reservations (milestone 9): a table of their own, so no job, edit or
+            # reprocessing that rewrites a card row can drop one; only release() removes it.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS grading_reservations (
+                    card_id TEXT PRIMARY KEY,
+                    reserved_at REAL NOT NULL,
+                    note TEXT,
+                    source TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS grading_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    card_id TEXT NOT NULL,
+                    event TEXT NOT NULL,
+                    at REAL NOT NULL,
+                    note TEXT,
+                    source TEXT
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_grading_events_card ON grading_events(card_id, id)")
+        self._migrate_set_aside_decisions()
+
     # Session operations
 
     def create_session(self, session: Session) -> Session:
@@ -455,7 +478,8 @@ class DatabaseService:
                     back_path = ?,
                     pair_status = ?,
                     pair_method = ?,
-                    approved = ?,""" + "".join(f" {c} = ?," for c, _ in self.EXTRA) + """
+                    approved = CASE WHEN EXISTS (SELECT 1 FROM grading_reservations r WHERE r.card_id = cards.id)
+                                    THEN 0 ELSE ? END,""" + "".join(f" {c} = ?," for c, _ in self.EXTRA) + """
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
             """, (
@@ -484,7 +508,8 @@ class DatabaseService:
                 *[self._extra_value(card, a) for _, a in self.EXTRA],
                 card.id,
             ))
-
+        if card.approved and self.get_reservation(card.id):
+            card.approved = False          # reserved for grading: the database refused the approval
         return card
 
     def delete_card(self, card_id: str) -> bool:
@@ -852,6 +877,91 @@ class DatabaseService:
             rows = conn.execute(q + " ORDER BY created_at, id", args).fetchall()
         return [{**dict(r), "files": json.loads(r["files"])} for r in rows]
 
+    # Grading reservations ----------------------------------------------
+
+    def _migrate_set_aside_decisions(self) -> int:
+        """Milestone 9 first stored a reservation as details.grading_decision = set_aside, which
+        any later decision overwrote. Each such card becomes a row in grading_reservations (with
+        a 'migrated' event), its approval is withdrawn and the old key removed. Idempotent; the
+        database file is backed up first when there is anything to migrate."""
+        import time as _t
+        with self._get_conn() as conn:
+            rows = conn.execute(
+                "SELECT id, details FROM cards WHERE json_extract(details, '$.grading_decision.action') = 'set_aside' "
+                "AND id NOT IN (SELECT card_id FROM grading_reservations)").fetchall()
+            stale = conn.execute(
+                "SELECT id FROM cards WHERE json_extract(details, '$.grading_decision.action') = 'set_aside' "
+                "AND id IN (SELECT card_id FROM grading_reservations)").fetchall()
+        if not rows and not stale:
+            return 0
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = self.db_path.with_name(f"{self.db_path.name}.bak-{stamp}-reservations")
+        src = sqlite3.connect(str(self.db_path))
+        try:
+            with sqlite3.connect(str(dest)) as out:
+                src.backup(out)
+        finally:
+            src.close()
+        print(f"Database backup before migrating grading reservations: {dest}")
+        now = _t.time()
+        with self._get_conn() as conn:
+            for r in rows:
+                dec = (json.loads(r["details"] or "{}").get("grading_decision") or {})
+                conn.execute("INSERT OR IGNORE INTO grading_reservations (card_id, reserved_at, note, source) VALUES (?, ?, ?, ?)",
+                             (r["id"], float(dec.get("at") or now), dec.get("note"), "migrated"))
+                conn.execute("INSERT INTO grading_events (card_id, event, at, note, source) VALUES (?, 'migrated', ?, ?, 'migration')",
+                             (r["id"], now, "reservation from the earlier set_aside decision"))
+            for r in list(rows) + list(stale):
+                conn.execute("UPDATE cards SET approved = 0, details = json_remove(details, '$.grading_decision') WHERE id = ?",
+                             (r["id"],))
+        self.last_reservation_backup = dest
+        return len(rows)
+
+    def get_reservation(self, card_id: str) -> Optional[dict]:
+        with self._get_conn() as conn:
+            r = conn.execute("SELECT * FROM grading_reservations WHERE card_id = ?", (card_id,)).fetchone()
+        return dict(r) if r else None
+
+    def reservations(self) -> dict:
+        with self._get_conn() as conn:
+            return {r["card_id"]: dict(r) for r in conn.execute("SELECT * FROM grading_reservations")}
+
+    def grading_event(self, card_id: str, event: str, note: Optional[str] = None, source: Optional[str] = None) -> None:
+        import time as _t
+        with self._get_conn() as conn:
+            conn.execute("INSERT INTO grading_events (card_id, event, at, note, source) VALUES (?, ?, ?, ?, ?)",
+                         (card_id, event, _t.time(), note, source))
+
+    def reserve_for_grading(self, card_id: str, note: Optional[str] = None, source: Optional[str] = None) -> bool:
+        """Reserve (idempotent). Withdraws any listing approval in the same transaction.
+        Returns True when a new reservation was created."""
+        import time as _t
+        now = _t.time()
+        with self._get_conn() as conn:
+            cur = conn.execute("INSERT OR IGNORE INTO grading_reservations (card_id, reserved_at, note, source) VALUES (?, ?, ?, ?)",
+                               (card_id, now, note, source))
+            created = cur.rowcount == 1
+            conn.execute("UPDATE cards SET approved = 0 WHERE id = ?", (card_id,))
+            conn.execute("INSERT INTO grading_events (card_id, event, at, note, source) VALUES (?, ?, ?, ?, ?)",
+                         (card_id, "reserved" if created else "reserve_repeated", now, note, source))
+        return created
+
+    def release_reservation(self, card_id: str, event: str = "released", note: Optional[str] = None,
+                            source: Optional[str] = None) -> bool:
+        """The only way a reservation is removed. Returns True when one existed."""
+        import time as _t
+        with self._get_conn() as conn:
+            cur = conn.execute("DELETE FROM grading_reservations WHERE card_id = ?", (card_id,))
+            if cur.rowcount:
+                conn.execute("INSERT INTO grading_events (card_id, event, at, note, source) VALUES (?, ?, ?, ?, ?)",
+                             (card_id, event, _t.time(), note, source))
+            return cur.rowcount > 0
+
+    def grading_events(self, card_id: str) -> list[dict]:
+        with self._get_conn() as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT event, at, note, source FROM grading_events WHERE card_id = ? ORDER BY id", (card_id,))]
+
     # Approval -----------------------------------------------------------
 
     def set_approved(self, card_ids: list[str], approved: bool) -> int:
@@ -860,7 +970,8 @@ class DatabaseService:
         marks = ",".join("?" * len(card_ids))
         with self._get_conn() as conn:
             cur = conn.execute(
-                f"UPDATE cards SET approved = ?, updated_at = CURRENT_TIMESTAMP WHERE id IN ({marks})",
+                f"UPDATE cards SET approved = CASE WHEN EXISTS (SELECT 1 FROM grading_reservations r "
+                f"WHERE r.card_id = cards.id) THEN 0 ELSE ? END, updated_at = CURRENT_TIMESTAMP WHERE id IN ({marks})",
                 [1 if approved else 0, *card_ids],
             )
             return cur.rowcount

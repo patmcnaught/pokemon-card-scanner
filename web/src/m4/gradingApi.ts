@@ -112,6 +112,7 @@ export interface Candidate {
   condition_source: string | null;
   condition_suggested: string | null;
   decision: { action: string; note?: string; at: number } | null;
+  reservation: { card_id: string; reserved_at: number; note?: string | null; source?: string | null } | null;
   ebay_status: string;
   measured: boolean;
   box: number | null;
@@ -201,8 +202,16 @@ export const grading = {
     req<CenteringData>(`/cards/${enc(id)}/centering/manual/${side}`, { method: "PUT", body: JSON.stringify({ outer, inner, layout }) }),
   resetManual: (id: string, side: "front" | "back") =>
     req<CenteringData>(`/cards/${enc(id)}/centering/manual/${side}`, { method: "DELETE" }),
-  decide: (id: string, action: string | null, note?: string) =>
-    req<Candidate>(`/cards/${enc(id)}/grading/decision`, { method: "POST", body: JSON.stringify({ action, note }) }),
+  decide: (id: string, action: "sell_raw" | "review_later" | null, opts: { releaseReservation?: boolean; confirm?: boolean; note?: string } = {}) =>
+    req<Candidate>(`/cards/${enc(id)}/grading/decision`, { method: "POST", body: JSON.stringify({
+      action, note: opts.note, release_reservation: !!opts.releaseReservation, confirm: !!opts.confirm }) }),
+  reserve: (id: string, note?: string) =>
+    req<Candidate>(`/cards/${enc(id)}/grading/reserve`, { method: "POST", body: JSON.stringify({ note }) }),
+  release: (id: string, note?: string) =>
+    req<Candidate>(`/cards/${enc(id)}/grading/release`, { method: "POST", body: JSON.stringify({ confirm: true, note }) }),
+  history: (id: string) =>
+    req<{ reservation: Candidate["reservation"]; events: { event: string; at: number; note?: string | null; source?: string | null }[] }>(
+      `/cards/${enc(id)}/grading/history`),
   finance: (id: string) => req<Finance>(`/cards/${enc(id)}/grading/finance`),
   saveFinance: (id: string, b: Record<string, unknown>) =>
     req<Finance>(`/cards/${enc(id)}/grading/finance`, { method: "PUT", body: JSON.stringify(b) }),

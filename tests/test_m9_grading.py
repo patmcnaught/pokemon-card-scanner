@@ -351,11 +351,12 @@ def test_set_aside_blocks_listing_until_released(env):
     assert not db.get_card("s1-0000").approved
     r = client.post("/api/ebay/sessions/s1/publish", json={"card_ids": ["s1-0000"], "environment": "sandbox", "confirm": True})
     assert fake.count("publish") == 0
-    # released: the reservation problem disappears
+    # clearing the decision does not release; only an explicit, confirmed release does
     client.post("/api/cards/s1-0000/grading/decision", json={"action": None})
+    assert any("reserved for grading" in p for p in listing_problems(db.get_card("s1-0000")))
+    assert client.post("/api/cards/s1-0000/grading/release", json={"confirm": True}).status_code == 200
     assert not any("reserved for grading" in p for p in listing_problems(db.get_card("s1-0000")))
-    hist = db.get_card("s1-0000").details["grading_decision_history"]
-    assert [h["action"] for h in hist] == ["set_aside", "released"]
+    assert [e["event"] for e in db.grading_events("s1-0000")] == ["reserved", "decision_cleared", "released"]
 
 
 def test_sell_raw_and_review_later_do_not_block(env):

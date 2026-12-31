@@ -42,7 +42,17 @@ def _threshold(db) -> float:
     return Economics.load(db).grading_usd
 
 
-def _summary(card, profiles, settings, threshold) -> dict:
+def _decision(d: dict) -> Optional[dict]:
+    """The review decision (sell raw, review later). A reservation is never a decision: it lives
+    in its own table (database.grading_reservations)."""
+    dec = d.get("grading_decision")
+    return dec if dec and dec.get("action") in ("sell_raw", "review_later") else None
+
+
+_QUERY = object()
+
+
+def _summary(card, profiles, settings, threshold, reservation=_QUERY) -> dict:
     d = card.details or {}
     g = grading.classify(card, profiles, settings, threshold)
     eff = grading.effective_centering(d)
@@ -64,7 +74,8 @@ def _summary(card, profiles, settings, threshold) -> dict:
             "checks": g["checks"], "centering": sides, "target": {"company": settings.company, "grade": settings.target_grade,
                                                                   "verdict": tgt.get("verdict"), "label": tgt.get("label")},
             "best_pass": g["centering"]["best_pass"], "condition_source": src or None,
-            "condition_suggested": (cond or {}).get("suggested"), "decision": d.get("grading_decision"),
+            "condition_suggested": (cond or {}).get("suggested"), "decision": _decision(d),
+            "reservation": get_database().get_reservation(card.id) if reservation is _QUERY else reservation,
             "ebay_status": card.ebay_status, "measured": bool(d.get("centering")),
             "measured_at": (d.get("centering") or {}).get("at"), "box": card.box, "row": card.row, "position": card.position}
 
@@ -76,22 +87,26 @@ def candidates(cls: Optional[str] = None, decision: Optional[str] = None, sort: 
     from app.services.review import ReviewService
     db = get_database()
     profiles, settings, thr = grading.load_profiles(db), grading.GradingSettings.load(db), _threshold(db)
+    reserved = db.reservations()
     rows = []
     for c in ReviewService(db, _catalog()).all_cards():
         d = c.details or {}
         if d.get("removed") or not c.path:
             continue
-        r = _summary(c, profiles, settings, thr)
+        r = _summary(c, profiles, settings, thr, reservation=reserved.get(c.id))
         if q and not all(w in " ".join(str(x or "") for x in (r["sku"], r["name"], r["set"], r["number"])).lower()
                          for w in q.lower().split()):
             continue
         rows.append(r)
     counts = {k: sum(1 for r in rows if r["class"] == k) for k in grading.CLASSES}
-    dcounts = {k: sum(1 for r in rows if (r["decision"] or {}).get("action") == k) for k in grading.DECISIONS}
+    dcounts = {k: sum(1 for r in rows if (r["decision"] or {}).get("action") == k) for k in ("sell_raw", "review_later")}
+    dcounts["set_aside"] = sum(1 for r in rows if r["reservation"])
     if cls:
         rows = [r for r in rows if r["class"] == cls]
     if decision == "none":
-        rows = [r for r in rows if not r["decision"]]
+        rows = [r for r in rows if not r["decision"] and not r["reservation"]]
+    elif decision in ("set_aside", "reserved"):
+        rows = [r for r in rows if r["reservation"]]
     elif decision:
         rows = [r for r in rows if (r["decision"] or {}).get("action") == decision]
     order = {k: i for i, k in enumerate(grading.CLASSES)}
@@ -309,33 +324,84 @@ def reset_manual(card_id: str, side: str):
 # ------------------------------------------------------------------ decisions and finance
 
 class Decision(BaseModel):
-    action: Optional[str] = None      # set_aside | sell_raw | review_later | None (release)
+    action: Optional[str] = None      # sell_raw | review_later | set_aside (= reserve) | None (clear the decision)
     note: Optional[str] = None
+    release_reservation: bool = False  # sell_raw on a reserved card: release it (also needs confirm)
+    confirm: bool = False
+
+
+class Release(BaseModel):
+    confirm: bool = False
+    note: Optional[str] = None
+
+
+class Reserve(BaseModel):
+    note: Optional[str] = None
+
+
+def _reserve(card, note, source) -> None:
+    if card.ebay_listing_id or card.ebay_status in ("published", "publishing"):
+        raise HTTPException(409, f"card is already {card.ebay_status} on eBay: end the listing first")
+    db = get_database()
+    db.reserve_for_grading(card.id, note, source)
+    dec = (card.details or {}).get("grading_decision") or {}
+    if dec.get("action") == "sell_raw":     # a reservation contradicts "sell raw": that decision ends
+        db.merge_details(card.id, pop_keys=("grading_decision",))
+        db.grading_event(card.id, "decision_cleared", "sell raw ended by the reservation", source)
+
+
+@router.post("/cards/{card_id}/grading/reserve")
+def reserve(card_id: str, body: Reserve):
+    """Set aside for grading: blocks approval and every publishing path until released."""
+    c = _card(card_id)
+    _reserve(c, body.note, "api")
+    return card_centering(card_id)["summary"]
+
+
+@router.post("/cards/{card_id}/grading/release")
+def release(card_id: str, body: Release):
+    """The only way to remove a reservation; needs confirm=true."""
+    _card(card_id)
+    if not body.confirm:
+        raise HTTPException(400, "releasing a grading reservation needs confirm=true")
+    if not get_database().release_reservation(card_id, "released", body.note, "api"):
+        raise HTTPException(409, "card is not reserved for grading")
+    return card_centering(card_id)["summary"]
+
+
+@router.get("/cards/{card_id}/grading/history")
+def history(card_id: str):
+    _card(card_id)
+    db = get_database()
+    return {"reservation": db.get_reservation(card_id), "events": db.grading_events(card_id)}
 
 
 @router.post("/cards/{card_id}/grading/decision")
 def decide(card_id: str, body: Decision):
-    """Set aside for grading (blocks eBay listing until released), sell raw, review later, or
-    release (action null). Setting aside also withdraws any listing approval."""
-    if body.action is not None and body.action not in grading.DECISIONS:
-        raise HTTPException(400, f"action must be one of {', '.join(grading.DECISIONS)} or null")
+    """Review decision. review_later and clearing (null) never touch a reservation; sell_raw on a
+    reserved card is refused unless release_reservation and confirm are both true (the release is
+    recorded); set_aside reserves (same as /grading/reserve)."""
+    allowed = ("set_aside", "sell_raw", "review_later")
+    if body.action is not None and body.action not in allowed:
+        raise HTTPException(400, f"action must be one of {', '.join(allowed)} or null")
     c = _card(card_id)
-    if body.action == "set_aside" and c.ebay_status in ("published", "publishing"):
-        raise HTTPException(409, f"card is already {c.ebay_status} on eBay: end the listing first")
-    d = c.details or {}
-    hist = list(d.get("grading_decision_history") or [])
-    entry = {"action": body.action or "released", "note": body.note, "at": time.time()}
-    hist.append(entry)
     db = get_database()
+    if body.action == "set_aside":
+        _reserve(c, body.note, "api:decision")
+        return card_centering(card_id)["summary"]
+    reserved = db.get_reservation(card_id) is not None
+    if body.action == "sell_raw" and reserved:
+        if not (body.release_reservation and body.confirm):
+            raise HTTPException(409, "card is reserved for grading: selling raw needs release_reservation=true "
+                                     "and confirm=true (the reservation is released and recorded)")
+        db.release_reservation(card_id, "released_for_sell_raw", body.note, "api:decision")
+    now = time.time()
     if body.action:
-        db.merge_details(card_id, {"grading_decision": {"action": body.action, "note": body.note, "at": entry["at"]},
-                                   "grading_decision_history": hist[-20:]})
+        db.merge_details(card_id, {"grading_decision": {"action": body.action, "note": body.note, "at": now}})
+        db.grading_event(card_id, f"decision:{body.action}", body.note, "api")
     else:
-        db.merge_details(card_id, {"grading_decision_history": hist[-20:]}, pop_keys=("grading_decision",))
-    if body.action == "set_aside" and c.approved:
-        card = db.get_card(card_id)
-        card.approved = False
-        db.update_card(card)
+        db.merge_details(card_id, pop_keys=("grading_decision",))
+        db.grading_event(card_id, "decision_cleared", body.note, "api")
     return card_centering(card_id)["summary"]
 
 

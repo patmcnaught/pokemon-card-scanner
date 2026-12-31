@@ -1469,3 +1469,23 @@ kbd {
   background: var(--bg2);
   font-size: 12px;
 }
+.gr-res {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.gr-confirm {
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+  padding: 8px;
+  margin: 6px 0;
+  background: var(--bg2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gr-hist ul {
+  margin: 4px 0;
+  padding-left: 16px;
+}

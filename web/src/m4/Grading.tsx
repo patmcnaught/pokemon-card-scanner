@@ -10,7 +10,9 @@ import type { Candidate, CandidateSide, Finance } from "./gradingApi";
 import { isTyping, keyLabel, loadKeys } from "./keys";
 
 const CLASS_ORDER = ["strong", "borderline", "unlikely", "insufficient"] as const;
-const DECISION_KEYS: Record<string, string> = { a: "set_aside", w: "sell_raw", t: "review_later" };
+type Act = "reserve" | "sell_raw" | "review_later" | "release" | "clear";
+const ACTION_KEYS: Record<string, Act> = { a: "reserve", w: "sell_raw", t: "review_later", u: "release" };
+interface Pending { id: string; act: "release" | "sell_raw" }
 
 export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const qc = useQueryClient();
@@ -32,10 +34,33 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
   const sel = items.find((i) => i.id === selId) ?? items[0] ?? null;
   const refresh = () => qc.invalidateQueries({ queryKey: ["grading"] });
 
-  const decide = async (c: Candidate, action: string | null) => {
+  const [pending, setPending] = useState<Pending | null>(null);
+  // Release and "sell raw" on a reserved card need an explicit confirmation (Enter or the
+  // button); the server refuses them without it as well.
+  const act = async (c: Candidate, a: Act, confirmed = false) => {
+    const who = c.sku || c.id;
     try {
-      await grading.decide(c.id, action);
-      setMsg(action ? `${c.sku || c.id}: ${list.data?.decisions[action]}` : `${c.sku || c.id}: released`);
+      if (a === "reserve") {
+        if (c.reservation) return setMsg(`${who}: already reserved for grading`);
+        await grading.reserve(c.id);
+        setMsg(`${who}: reserved for grading (blocked from eBay until released)`);
+      } else if (a === "review_later") {
+        await grading.decide(c.id, "review_later");
+        setMsg(`${who}: review later${c.reservation ? " (still reserved for grading)" : ""}`);
+      } else if (a === "clear") {
+        await grading.decide(c.id, null);
+        setMsg(`${who}: decision cleared${c.reservation ? " (still reserved for grading)" : ""}`);
+      } else if (a === "sell_raw") {
+        if (c.reservation && !confirmed) return setPending({ id: c.id, act: "sell_raw" });
+        await grading.decide(c.id, "sell_raw", { releaseReservation: !!c.reservation, confirm: confirmed });
+        setMsg(`${who}: sell raw${c.reservation ? " (reservation released)" : ""}`);
+      } else if (a === "release") {
+        if (!c.reservation) return setMsg(`${who}: not reserved`);
+        if (!confirmed) return setPending({ id: c.id, act: "release" });
+        await grading.release(c.id);
+        setMsg(`${who}: reservation released`);
+      }
+      setPending(null);
       refresh();
     } catch (e) {
       setMsg(String((e as Error).message));
@@ -45,6 +70,13 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (inspect || isTyping(e) || e.metaKey || e.ctrlKey) return;
+      if (pending) {                     // a confirmation is open: only Enter or Esc
+        e.preventDefault();
+        const c = items.find((x) => x.id === pending.id);
+        if (e.key === "Enter" && c) act(c, pending.act, true);
+        else if (e.key === "Escape") { setPending(null); setMsg("cancelled"); }
+        return;
+      }
       const i = sel ? items.findIndex((x) => x.id === sel.id) : -1;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (k === "ArrowDown" || k === "j") {
@@ -56,12 +88,9 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
       } else if (sel && k === keys.centering) {
         e.preventDefault();
         setInspect(sel.id);
-      } else if (sel && DECISION_KEYS[k]) {
+      } else if (sel && ACTION_KEYS[k]) {
         e.preventDefault();
-        decide(sel, DECISION_KEYS[k]);
-      } else if (sel && k === "u") {
-        e.preventDefault();
-        decide(sel, null);
+        act(sel, ACTION_KEYS[k]);
       } else if (sel && k === "Enter") {
         onOpenCard(sel.id);
       }
@@ -88,7 +117,9 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
           <select value={decision} onChange={(e) => setDecision(e.target.value)}>
             <option value="">Any decision</option>
             <option value="none">No decision yet</option>
-            {Object.entries(list.data?.decisions ?? {}).map(([k, v]) => <option key={k} value={k}>{v} ({dcounts[k] ?? 0})</option>)}
+            <option value="set_aside">Reserved for grading ({dcounts.set_aside ?? 0})</option>
+            <option value="sell_raw">Sell raw ({dcounts.sell_raw ?? 0})</option>
+            <option value="review_later">Review later ({dcounts.review_later ?? 0})</option>
           </select>
           <select value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="class">Sort: class, then value</option>
@@ -135,7 +166,9 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
                   <td>{c.target.verdict ? <span className={`vd ${c.target.verdict}`}>{VERDICT_LABEL[c.target.verdict]}</span> : "n/a"}</td>
                   <td className="small">{condText(c)}</td>
                   <td><span className={`cls ${c.class}`}>{c.label.replace(" candidate", "")}</span></td>
-                  <td className="small">{c.decision ? list.data?.decisions[c.decision.action] : ""}</td>
+                  <td className="small">
+                    {c.reservation && <span className="tag warn">reserved</span>} {c.decision ? list.data?.decisions[c.decision.action] : ""}
+                  </td>
                 </tr>
               ))}
               {!items.length && (
@@ -145,7 +178,8 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
           </table>
         </div>
       </section>
-      {sel && <Detail c={sel} onInspect={() => setInspect(sel.id)} onDecide={(a) => decide(sel, a)} onOpen={() => onOpenCard(sel.id)} centeringKey={keys.centering} />}
+      {sel && <Detail c={sel} onInspect={() => setInspect(sel.id)} onAct={(a, ok) => act(sel, a, ok)} onOpen={() => onOpenCard(sel.id)}
+        centeringKey={keys.centering} pending={pending?.id === sel.id ? pending.act : null} onCancel={() => setPending(null)} />}
       {inspect && (
         <CenteringInspector cardId={inspect} title={items.find((i) => i.id === inspect)?.name ?? undefined}
           onClose={() => { setInspect(null); refresh(); }} />
@@ -177,9 +211,11 @@ function condText(c: Candidate) {
   return <span className={bad.some((b) => b.status === "fail") ? "err-t" : "warn-t"}>{bad[0].detail.slice(0, 60)}</span>;
 }
 
-function Detail({ c, onInspect, onDecide, onOpen, centeringKey }: {
-  c: Candidate; onInspect: () => void; onDecide: (a: string | null) => void; onOpen: () => void; centeringKey: string;
+function Detail({ c, onInspect, onAct, onOpen, centeringKey, pending, onCancel }: {
+  c: Candidate; onInspect: () => void; onAct: (a: Act, confirmed?: boolean) => void; onOpen: () => void; centeringKey: string;
+  pending: "release" | "sell_raw" | null; onCancel: () => void;
 }) {
+  const hist = useQuery({ queryKey: ["ghist", c.id, c.reservation?.reserved_at, c.decision?.at], queryFn: () => grading.history(c.id) });
   return (
     <aside className="box gr-detail">
       <div className="row">
@@ -197,14 +233,37 @@ function Detail({ c, onInspect, onDecide, onOpen, centeringKey }: {
         <button className="btn sm" onClick={onInspect}>Centering inspector <kbd>{keyLabel(centeringKey)}</kbd></button>
         <button className="btn sm ghost" onClick={onOpen}>Card details <kbd>Enter</kbd></button>
       </div>
+      <h4>Grading reservation</h4>
+      {c.reservation ? (
+        <div className="gr-res">
+          <span className="warn-t small">Reserved for grading since {new Date(c.reservation.reserved_at * 1000).toLocaleString()}: it cannot be approved or published on eBay until released. Review later keeps the reservation.</span>
+          <button className="btn sm ghost" onClick={() => onAct("release")}>Release <kbd>U</kbd></button>
+        </div>
+      ) : (
+        <div className="row"><button className="btn sm ghost" onClick={() => onAct("reserve")}>Set aside for grading <kbd>A</kbd></button></div>
+      )}
+      {pending && (
+        <div className="gr-confirm" role="alertdialog">
+          <b>{pending === "release" ? "Release the grading reservation?" : "This card is reserved for grading. Release the reservation and mark it sell raw?"}</b>
+          <span className="dim small">The card can then be approved and listed on eBay. Recorded in the history.</span>
+          <div className="row">
+            <button className="btn sm" onClick={() => onAct(pending, true)}>{pending === "release" ? "Release" : "Release and sell raw"} <kbd>Enter</kbd></button>
+            <button className="btn sm ghost" onClick={onCancel}>Cancel <kbd>Esc</kbd></button>
+          </div>
+        </div>
+      )}
       <h4>Decision</h4>
       <div className="row">
-        <button className={`btn sm ${c.decision?.action === "set_aside" ? "" : "ghost"}`} onClick={() => onDecide("set_aside")}>Set aside for grading <kbd>A</kbd></button>
-        <button className={`btn sm ${c.decision?.action === "sell_raw" ? "" : "ghost"}`} onClick={() => onDecide("sell_raw")}>Sell raw <kbd>W</kbd></button>
-        <button className={`btn sm ${c.decision?.action === "review_later" ? "" : "ghost"}`} onClick={() => onDecide("review_later")}>Review later <kbd>T</kbd></button>
-        {c.decision && <button className="btn sm ghost" onClick={() => onDecide(null)}>Release <kbd>U</kbd></button>}
+        <button className={`btn sm ${c.decision?.action === "sell_raw" ? "" : "ghost"}`} onClick={() => onAct("sell_raw")}>Sell raw <kbd>W</kbd></button>
+        <button className={`btn sm ${c.decision?.action === "review_later" ? "" : "ghost"}`} onClick={() => onAct("review_later")}>Review later <kbd>T</kbd></button>
+        {c.decision && <button className="btn sm ghost" onClick={() => onAct("clear")}>Clear decision</button>}
       </div>
-      {c.decision?.action === "set_aside" && <div className="warn-t small">Reserved for grading: this card cannot be approved or published on eBay until released.</div>}
+      {!!hist.data?.events.length && (
+        <details className="small gr-hist">
+          <summary>History ({hist.data.events.length})</summary>
+          <ul>{hist.data.events.slice().reverse().map((e, i) => <li key={i}>{new Date(e.at * 1000).toLocaleString()}: {e.event.replace("decision:", "decision ").replace(/_/g, " ")}{e.note ? ` (${e.note})` : ""}</li>)}</ul>
+        </details>
+      )}
       <h4>Evidence</h4>
       <table className="gr-checks">
         <tbody>

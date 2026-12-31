@@ -250,7 +250,7 @@ def classify(card, profiles: dict, settings: GradingSettings, grading_threshold_
               "centering within tolerance is required for a grade, never a guarantee of one"]
     return {"class": cls, "label": CLASS_LABELS[cls], "reasons": reasons, "checks": checks,
             "missing": missing, "centering": cen, "condition_source": src or None, "limitations": limits,
-            "decision": d.get("grading_decision")}
+            "decision": d.get("grading_decision") if (d.get("grading_decision") or {}).get("action") in ("sell_raw", "review_later") else None}
 
 
 def _side_text(sv: dict) -> str:
