@@ -199,3 +199,31 @@ Rejected: client-side canvas convolution of a 1,700 x 2,300 image on every mode 
 Why: storing the reservation as the card's single decision let "Review later" and "Sell raw" overwrite it, making a reserved card publishable again (found on the 8422 preview). A separate table cannot be overwritten by decisions or by any job that rewrites the card row; an events table keeps the audit trail; the database refuses to store an approval for a reserved card, and the publish guard reads the table on every check and fails closed. Existing set_aside decisions migrate at startup after a backup.
 Rejected: keeping the reservation in the details JSON with a separate key (still exposed to stale whole-row writes, the M7 lost-update class); a client-only confirmation (direct API requests would bypass it).
 
+## 2026-12-31: Centering text screening per strip, not per edge (milestone 10)
+Why: milestone 9 abstained on the whole bottom edge of almost every modern front because the copyright line sits in the middle of it. The line leaves both ends of the border clear, so each strip is screened on its own (a mark that returns to the border colour and stays there is text) and only the clean strips are used, with at least 3 agreeing strips in each half of the edge. A mark that merely passes near the border colour on the way into the artwork is not a return.
+Rejected: masking the copyright line from the catalog image (catalog renders are not aligned to the physical print to a fraction of a millimetre, and the per-strip test needs no catalog); lowering the step thresholds.
+
+## 2026-12-31: A second, independent edge method that must agree (milestone 10)
+Why: cross-scan agreement cannot catch a detector that consistently picks the wrong feature. A gradient line-support estimate (pixel gradients of the used strips projected along the deskewed edge) is compared with the strip estimate; a disagreement beyond 0.10 mm or 2.5 sigma abstains and reports both. It found the "Basic Energy" banner and a Delcatty art line as wrong candidates on held-out cards.
+Rejected: averaging the two methods (hides a wrong feature); Hough on the whole card (art frames).
+
+## 2026-12-31: Edge-definition uncertainty instead of picking one feature on the blue back (milestone 10)
+Why: the back's swirl prints a dark outline up to about 0.13 mm inside the blue border where the art is dark, and none where it is light, so its inner edge is ambiguous; a median jumped between the two by up to 1.6 points as the strip set changed. Widths are now a trimmed mean and the uncertainty includes the spread of the middle 60% of strips, which does not shrink with more strips. Owner references will decide which feature graders use.
+Rejected: forcing the dark-outline or the light-art definition without evidence of what graders measure.
+
+## 2026-12-31: Catalog image decides only whether a printed border exists (milestone 10)
+Why: the brief allows the catalog to inform feature detection but never the measurement. Catalog renders' border sums differ from the physical cards by up to 0.3 mm, too loose to choose between features, but the uniformity of the band just inside the edge (smoothed over 4 mm so glitter and cracked-ice textures average out) separates printed borders from full art clearly; full-art fronts abstain automatically. Local cache only.
+Rejected: catalog border sums as a check (too imprecise); aligning the catalog render to the scan (heavy, and renders are not exact).
+
+## 2026-12-31: Human-verified references in their own table with a fixed split (milestone 10)
+Why: references must survive reprocessing, re-measurement and upgrades, and tuning must not leak into validation. References store guides with the image geometry they refer to and the scan hash, live apart from card details, and get a development or validation split once from the scan hash (30% validation). Re-running the detector against them never writes card data. Export and import use JSON without images, matched by hash.
+Rejected: marking the card's manual guides as verified (re-measurement and edits would change them); random splits per run (leakage).
+
+## 2026-12-31: Grading standards from the companies' own pages; CGC 10 enabled, BGS not (milestone 10)
+Why: PSA 9 and 8 were found on PSA's own article (via search-engine page text, since psacard.com refuses automated fetches) and are now verified with URLs and dates. CGC's grading scale page was read directly: Gem Mint 10 is 55/45 front, 75/25 back (enabled); its Mint 9 figures are stated for sports and non-sports cards only (recorded, unverified for trading cards). Beckett refused fetches and secondary copies conflict, so BGS stays disabled. Pristine 10 (50/50) is not offered: no measurement with an uncertainty can confirm 50/50.
+Rejected: entering remembered BGS figures.
+
+## 2026-12-31: Condition corners near the limit are "inspect", not wear (milestone 10)
+Why: two scans of the same 22 cards differ by up to 0.03 in corner "missing" (p95), so a corner just over the 0.10 minor limit flipped a card between no suggestion and Lightly Played; a dark corner at contrast 39 crossed the silhouette's fixed threshold and read as Heavily Played. Dark corners are now outlined at half their own contrast, and corners within the measured repeat noise of the limit block Near Mint and ask for a look without making a grade.
+Rejected: raising the minor limit (would hide real wear just above it).
+

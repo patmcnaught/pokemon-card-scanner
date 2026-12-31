@@ -1,5 +1,100 @@
 # Validation Handoff
 
+# Milestone 10 (2026-12-31): real-world centering accuracy and grading calibration
+
+Branch `dev/sol-phase0-1`, commits `f973d31` (centering-v2, standards), `d1af773` (calibration workspace, grading polish), `3832836` (condition-v3), `cf5b7e4` (CENTERING_CALIBRATION.md) and the docs commit after them. The milestone 9 reservation fix is unchanged (its 25 tests and the browser reservation flows pass). Nothing was deployed to 8420 or 8421; the 8422 preview was left running untouched; a new isolated preview runs on **8423**. No scans were initiated, nothing was published, no scanner setting or connection was changed. Real scans were only read; sets, runs, audit sheets and card-level results are in `~/pcs-private/m10-centering/` (outside Git). Committed screenshots use synthetic scans only. Full method and limitations: `CENTERING_CALIBRATION.md`.
+
+## 1. What changed
+
+- **Centering-v2** (`app/services/centering.py`): adaptive silhouette and sub-pixel outer edges (dark blue backs and dark full-art frames on the black background); per-strip text screening, so the copyright line in the middle of modern bottom borders no longer blocks the whole edge; a "returns and stays" text test; a running-median texture floor (foil sheen is not texture); half-departure edge placement (thin rule lines on silver borders); trimmed-mean widths with an edge-definition uncertainty; a second, independent detection method (gradient line support) that must agree or the edge abstains; per-axis widths in px and mm, method, supporting samples, confidence score; per-strip diagnostics.
+- **Catalog layout** (`app/services/print_layout.py`): the cached catalog image (local only) says whether the design prints a border; full-art fronts abstain automatically. The catalog never supplies a measurement.
+- **Re-measurement:** measurements carry `centering-v2`; "Measure unmeasured or outdated" queues only those; saved manual guides follow a re-measurement into its new image geometry.
+- **Calibration workspace:** `V` in the inspector stores a human-verified reference (reason required) in its own table, kept across rewrites, re-measurement, restarts and upgrades; development and validation splits; Calibration tab (`g c`) with comparison, re-run (no writes to cards), private export and import matched by scan hash.
+- **Grading workspace:** measured-axes column and "needs you" reasons, completeness and confidence filters, Inspect next (`N`), `N` in the inspector to jump to the next unmeasured edge (zoomed, guide selected), manual guides drawn in their own colours with faint automatic guides behind. Synchronized zoom, loupe, modes and 1 px guides are unchanged.
+- **Standards:** PSA 10 (55/45, 75/25), 9 (60/40, 90/10) and 8 (65/35, 90/10) read from PSA's own pages (via search-engine page text; psacard.com refuses automated fetches), CGC Gem Mint 10 (55/45, 75/25) read directly and enabled, CGC Mint 9 recorded but unverified for trading cards (CGC states it for sports and non-sports cards), BGS left disabled (beckett.com refused fetches and copies conflict). Every grade has a source URL and verification date (2026-12-31). Verdicts stay "centering within tolerance", never a grade.
+- **Condition-v3:** a dark corner just above the contrast minimum is outlined at half its own contrast (Mew ex read 0.615 missing card, Heavily Played, on one scan); a worst corner within measured repeat-scan noise (0.03) of the minor limit asks for a look instead of making a grade.
+
+## 2. Before and after
+
+Coverage (axes measured automatically):
+
+| Set | Baseline `5b17d4b` (v1) | v2 |
+|---|---|---|
+| Development, original scan (22 cards) | 57/88 | 66/88 |
+| Development, rescan (same 22 cards) | 45/88 | 68/88 |
+| Validation, held out (16 eligible cards in 3 batches) | 51/64 | 56/64 |
+| Validation, hardware-cropped batch (2 cards, no visible edge) | 0/8 | 0/8 |
+
+| Axis | Dev v1 | Dev v2 | Validation v1 | Validation v2 | Target |
+|---|---|---|---|---|---|
+| Back left/right | 34/44 (77%) | 41/44 (93%) | 15/16 | 16/16 (100%) | 95% |
+| Back top/bottom | 38/44 (86%) | 44/44 (100%) | 16/16 | 16/16 (100%) | 95% |
+| Front left/right | 25/44 (57%) | 31/44 (70%) | 15/16 | 13/16 (81%) | 90% |
+| Front top/bottom | 5/44 (11%) | 18/44 (41%) | 5/16 | 11/16 (69%) | 85% |
+| All eligible (excluding the full-art Mewtwo ex front) | 102/172 (59%) | 134/172 (78%) | 51/64 (80%) | 56/64 (88%) | 90% |
+
+Accuracy and repeatability:
+
+| Measure | v1 | v2 |
+|---|---|---|
+| Synthetic, 900 axes (3 seeds, identical cards) | 853 measured; error mean 0.29, p95 0.66 to 0.68, max 0.93 | 856 measured; mean 0.07, p95 0.13 to 0.16, max 2.08 |
+| Synthetic measured outside the stated uncertainty | 0 | 0 |
+| Synthetic full art abstained | 30/30 | 30/30 |
+| Cross-scan, development (axes on both scans) | 44/44 agree, mean 0.23, max 0.95 | 65/65 agree, mean 0.13, p95 0.34, max 1.16 |
+| Known confidently wrong real measurements (visual audit) | none found | none found |
+| Error against human-verified references | not available | not available (none exist yet) |
+
+- The acceptance targets are met for backs, not for fronts. Front top/bottom on modern cards is the remaining gap (section 4). No abstention threshold was loosened to reach a number; the new second method and the catalog layout check add abstentions.
+- Two validation front axes that v1 measured now abstain (Solgaleo left: strips disagree; Delcatty left: the two methods disagree by 1.8 mm). 21 blue back left/right values moved by 0.55 to 1.73 points from v1: the back's inner edge is ambiguous by about 0.13 mm (dark swirl outline versus light art); both versions average about 50 over the population, and v2's stated uncertainty (about 1 point there) covers the ambiguity. Owner references will settle which feature graders use.
+- Mean error below 0.5 and p95 below 1.5 against independently verified references **cannot be reported yet**: no human-verified references exist. The synthetic figures (truth known) meet them; the real-scan evidence is precision (cross-scan) and the visual audit.
+
+## 3. Tests and performance
+
+- pytest 513 passed (new `tests/test_m10_centering.py` 16: copyright line mid-border, full-width text still abstains, dark borders on a pure black background, silver rule line, foil sheen, diamond pattern border, full art from the catalog layout (front only; outer edges kept for manual guides), layout classifier, the catalog never changes a measurement, per-axis reporting, method disagreement abstains, manual guides carried across a new crop and rotation, remap round trip, selective re-measurement keeps manual guides; `tests/test_m10_calibration.py` 10: verify rules, reference contents, manual references with reasons and splits, survival across rewrites, re-measurement and restart, re-run writes nothing, export and import by hash, split share, candidate completeness and confidence filters, condition dark corner, repeat-noise band). Profile test updated for the verified standards.
+- Browser (Playwright 1.65.3, synthetic demo copies, scratch frontend build): `ui_check_grading.py` 52/52 on 4 consecutive runs (10 new M10 checks: needs column and filter, Inspect next, N focus, manual versus automatic guides, V and Enter verification, Calibration tab, re-run, export), `ui_check.py` 25/25, `ui_check_ops.py` 24/24. Against the 8423 preview: 52/52, 25/25, 24/24; pytest in the preview clone 510 passed, 3 skipped (physical fixtures need private files).
+- Grading reservations: all milestone 9 reservation tests and keyboard flows pass unchanged; approval and publishing safeguards unchanged.
+- Performance (Sol, one process): 0.34 s per side median (p95 0.38), 0.03 s to read a PNG, about 0.7 s per card (v1 0.5 s); peak about 600 MB per process (113 MB after imports). The 22-card batch takes 3.4 s with 8 processes. Grading jobs run one at a time at low priority.
+- Condition repeatability (22 cards scanned twice, measurements only): corner missing differs by p95 0.03, max 0.057; edge whitening p95 0.016; suggestions now agree on 22/22 (2 disagreements with condition-v2).
+
+## 4. Remaining failure modes
+
+- Front top/bottom on silver Scarlet & Violet cards: the bottom inner edge is a weak step from grey silver into a dark info band.
+- Energy cards: the "Basic Energy" banner gives two candidate top edges (abstains; the methods disagree by 1.5 mm).
+- Strips covered by copyright text, set symbols or illustrator text leave too few clean strips on some bottoms.
+- Black-bordered full art on the black background (Arceus V): no visible outer edge.
+- Hardware-cropped scans: no background, nothing to measure.
+- Blue back inner edge ambiguity (about 0.13 mm, reported in the uncertainty).
+- Condition: no card of known condition yet; thresholds remain provisional; hidden scratches, dents and surface defects need angled light and are not claimed.
+
+## 5. Recommended physical validation
+
+1. Scan the cards listed in CENTERING_CALIBRATION.md section 6 (about 85 cards, each twice on different days, normal 600 DPI overscan, never hardware crop).
+2. On the 8423 preview or after deployment: Grading tab, "Needs a person" filter, `N` for the next card, place guides, `V` with a reason, Enter. Verify at least 60 sides, including cards the automatic measurement got right ("automatic guides were correct").
+3. Calibration tab: Re-run current detector, then Export (keep the file private, outside Git).
+4. The next milestone reports error against development references, tunes only on those, and reports validation references once.
+
+## 6. Isolated preview (8423)
+
+- URL from the Windows PC: `http://192.168.1.18:8423/?token=<token>` (token in `~/pcs-private/preview-m10/preview.env` on Sol). Without the token the API returns 401.
+- Isolated clone at `cf5b7e4` in `~/pcs-private/preview-m10/app`, its own synthetic demo database and frontend build; catalog read through a symlink; no scanner token, no eBay credentials, no condition model, processing on its own copy only. Started by `~/pcs-private/preview-m10/run.sh` (not supervised: start again after a Sol reboot). The 8422 preview (milestone 9) still runs unchanged.
+- The demo has synthetic grading cards seeded by the browser check, one verified reference on a synthetic card, and the calibration re-run.
+
+## 7. Deployment for Codex (scanner-connected 8421, only when the owner says so)
+
+1. Pull `dev/sol-phase0-1` at the docs commit after `cf5b7e4` or later; build the frontend to the folder 8421 serves (never while it is serving from it, see milestone 7); restart 8421.
+2. Startup creates the `centering_references` table; nothing else migrates. Existing centering measurements stay `centering-v1` until "Measure unmeasured or outdated" is clicked in the Grading tab (about 0.7 s per card, one at a time); saved manual guides are carried into the new geometry.
+3. Check after restart: Grading tab shows the Measured column; `C` opens the inspector with "Needs you"; `V` on a card stores a reference and the Calibration tab lists it; reservations still block approval.
+4. Grading settings may now select CGC as the company (Gem Mint 10 only verified).
+
+## 8. Decisions for the owner
+
+- Whether to deploy to 8421 now or after the reference cards are verified on the 8423 preview.
+- Which inner edge graders use on the blue back (dark outline or light art edge): one look at a few verified backs settles it.
+- Whether CGC should appear as a selectable company (enabled now, Gem Mint 10 only).
+- Owner confirmation still open from milestone 8: position 12 (Eevee) variant.
+
+---
+
 # Milestone 9 (2026-12-30): grading candidate detection and the centering inspector
 
 Branch `dev/sol-phase0-1`, commits `bbe9168` (backend), `71d4102` (UI) and the docs commit after them. Nothing was deployed; the owner's 8421 instance, 8420 and production were not touched; no scans were initiated and nothing was published. Real scans were read only, from isolated copies of the milestone 8 replay databases; card-specific results are in `~/pcs-private/m9-grading/` (outside Git). Committed screenshots use synthetic scans only.

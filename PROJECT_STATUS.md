@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-30 (sol), milestone 9 grading candidate detection and centering inspector (centering from the 600 DPI originals with uncertainty and abstention, PSA profile, grading candidate classes with reasons, Grading tab with set aside / sell raw / review later and a profitability calculator, centering inspector on C; synthetic 864/900 axes measured all within the reported uncertainty, real scans cross-scan agreement 44/44 axes) after milestone 8 physical rescan reliability. Branch `dev/sol-phase0-1` (not merged). Codex deploys to 8421: VALIDATION_HANDOFF.md "Milestone 9" section 6.
+Last updated: 2026-12-31 (sol), milestone 10 real-world centering accuracy and grading calibration (centering-v2: development coverage 102/172 to 134/172 eligible axes, held-out validation 51/64 to 56/64, cross-scan agreement 65/65, synthetic error mean 0.07 points with none outside the stated uncertainty; calibration workspace with human-verified references; condition-v3 repeat-scan suggestions agree 22/22) after milestone 9. Branch `dev/sol-phase0-1` (not merged). Isolated preview on 8423. Codex deploys to 8421: VALIDATION_HANDOFF.md "Milestone 10" section 7.
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
@@ -20,6 +20,13 @@ Codex validated two dashboard-initiated physical batches end to end: **27 cards,
 - Recovery after a Windows reboot mid-batch or between batches (startup at login is configured; a reboot with work in flight has not been exercised).
 - Interruptions: paper jam or double feed mid-batch, cancel during a batch, network or tunnel loss during transfer, Sol restart during transfer or processing.
 - Sol side: the port 8421 server was started from an SSH session and is not supervised by launchd, so it does not restart after a Sol reboot (and may stop if that session ends). A LaunchDaemon like the preview's (`deploy/preview/install-preview.sh`) needs the owner's sudo.
+
+## Centering accuracy and calibration (milestone 10)
+
+- **Software-tested:** centering-v2 on synthetic cards (856 of 900 axes, error mean 0.07, p95 at most 0.16, none outside the stated uncertainty; full art abstains), each corrected failure mode as a regression test, calibration references (storage, survival across rewrites and restarts, re-run, export and import), grading workspace (52 browser checks).
+- **Real scans, read only (hardware scans):** development (22 cards twice) 57 and 45 of 88 axes to 66 and 68 of 88; held-out validation (16 cards) 51 to 56 of 64; backs 93 to 100%, fronts 41 to 81% depending on axis; cross-scan agreement 65/65; visual audit found no confidently wrong measurement.
+- **Unverified:** error against human-verified references (none yet: the workflow is ready, cards to scan are listed in CENTERING_CALIBRATION.md); which inner edge graders use on the blue back; real e-Reader cards.
+- Details: CENTERING_CALIBRATION.md and VALIDATION_HANDOFF.md "Milestone 10".
 
 ## Grading candidates and centering (milestone 9)
 

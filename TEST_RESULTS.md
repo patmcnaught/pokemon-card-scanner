@@ -1,5 +1,14 @@
 # Test Results
 
+## 2026-12-31 (milestone 10: real-world centering accuracy and grading calibration)
+
+- pytest 513 passed (new tests/test_m10_centering.py 16 and tests/test_m10_calibration.py 10; profile test updated). Software-tested.
+- Synthetic centering, 3 seeds of 150 cards on identical cards for both versions: v1 853 of 900 axes, error mean 0.29, max 0.93; v2 856 of 900, mean 0.07, p95 0.13 to 0.16, max 2.08; none outside the stated uncertainty in either; full art abstained 30 of 30. Simulated.
+- Real scans (hardware-tested scans, read only): development 57 and 45 of 88 axes (v1) to 66 and 68 of 88 (v2); held-out validation 51 to 56 of 64 eligible axes (hardware-cropped batch 0 of 8 in both); cross-scan 65 of 65 agree, mean difference 0.13 points; visual audit of newly measured axes found no misplaced edge. No human-verified references exist yet.
+- Condition repeatability (22 cards twice, measurements only): suggestions agree 22 of 22 with condition-v3 (20 of 22 with condition-v2).
+- Browser (playwright 1.65.3, synthetic demo copies, scratch build): ui_check_grading 52 of 52 on 4 runs, ui_check 25 of 25, ui_check_ops 24 of 24; the same against the 8423 preview; pytest in the preview clone 510 passed, 3 skipped.
+- Performance: 0.34 s per side median, about 0.7 s per card, about 600 MB peak per process.
+
 ## 2026-12-31 (milestone 9 grading reservation fix)
 
 - pytest 487 passed (new tests/test_m9_reservations.py 25 covering decisions, confirmations, every approval and publishing path, persistence through rewrites, jobs, edits, reprocessing and restart, and migration). Browser: ui_check_grading 42 of 42 on 4 consecutive runs (keyboard reservation flows), ui_check 25 of 25, ui_check_ops 24 of 24. Preview 8422 redeployed: migration of a reservation made under a2e0347 verified, browser 42 of 42 against it. Software-tested.

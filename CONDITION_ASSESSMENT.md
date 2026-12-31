@@ -124,3 +124,23 @@ All 7 Heavily Played suggestions traced to measurement failures (outline, contra
 ### Provisional versus validated
 
 The dashboard reports provisional suggestions (by grade), conditions confirmed by the owner, and conditions validated against cards of known condition (0 until the physical calibration plan above is run). Every individual listing still needs the owner's condition.
+
+
+## Milestone 10: repeat-scan consistency (2026-12-31)
+
+Data: the 22 cards of milestone 8 scanned twice (development data; condition not independently known). Measurements only (no model), `scripts/condition_repeat.py`, results in `~/pcs-private/m10-centering/condition-v3/` (private).
+
+| | condition-v2 | condition-v3 |
+|---|---|---|
+| Suggestion differs between the two scans | 2 (Pikachu: none vs LP; Mew ex: none vs HP) | 0 |
+| Corner "missing" difference between scans | p95 0.03, max 0.057 | same |
+| Edge whitening difference | p95 0.016, max 0.028 | same |
+
+Findings and changes:
+
+- **Dark artwork mistaken for corner damage (Mew ex):** a dark corner (contrast 39 against the black background, just above the minimum of 35) crossed the silhouette's fixed threshold of 40 in places; those pixels read as missing card (0.615, Heavily Played) on one scan, while the other scan measured contrast 33 and left the corner unmeasured. Corners with contrast below 80 are now outlined at half their own contrast, with background found by connectivity from outside the corner, so dark artwork inside stays card (0.044 now). Bright corners keep the fixed threshold, so their baseline is unchanged.
+- **Threshold flips from repeat-scan noise (Pikachu, back corner 0.046 vs 0.101):** a worst corner less than 0.03 (the measured p95 difference between scans) above the minor limit no longer makes Lightly Played; it blocks Near Mint and asks for a look.
+- **Scanner streaks, dust and exposure:** streak columns were already excluded (milestone 6); no further artifact changed a suggestion between the two scans. Exposure changes moved the blue backs' contrast against the background (see the centering outer edge fix) but not the condition suggestions.
+- **Edge wear versus background:** edge whitening stays limited to coloured or dark borders; its repeat difference (p95 0.016) is about the size of the minor limit (0.015), so a single-scan edge reading near that limit should be treated as unconfirmed until cards of known condition calibrate it.
+- **Local models** are unchanged and never override deterministic evidence (milestone 7 rules). Hidden scratches, dents and surface defects need angled light; flatbed scans are not claimed to detect them. Grading candidates remain candidates, never predicted grades.
+
