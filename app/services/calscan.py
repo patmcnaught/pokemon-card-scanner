@@ -48,7 +48,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-VERSION = "calscan-v1"
+VERSION = "calscan-v2"
 MARKER = ".pcs-calibration"
 SIFT_SAME = 25            # front SIFT inliers: same artwork
 PHASH_NEAR = 18           # perceptual hash distance considered for unidentified cards
@@ -505,7 +505,7 @@ def _inventory_items(db, store: CalStore) -> list[dict]:
                      **geometry(cen), "axes": _axes(cen)}
                 store.put_inv_feature(c.id, key, f)
             items.append({"ref": f"inv:{c.id}", "physical": f"inv:{c.id}", "kind": "inventory", "card_id": c.id, "sku": c.sku,
-                          "path": c.path,
+                          "path": c.path, "back_path": c.back_path, "dpi": d.get("scan_dpi"),
                           "name": c.identification.name if c.identification else None,
                           "set": c.identification.set_name if c.identification else None,
                           "number": c.identification.number if c.identification else None, "product_id": pid,
@@ -523,6 +523,7 @@ def _cal_item(c: dict) -> dict:
     f = dict(c.get("features") or {})
     f["axes"] = _axes(c.get("centering"))
     return {"ref": f"cal:{c['id']}", "kind": "calibration", "card_id": c["id"], "path": c["front_path"],
+            "back_path": c.get("back_path"), "dpi": c.get("dpi"),
             "name": (p.get("name") or "").split(" - ")[0] or None, "set": p.get("set_name"), "number": p.get("number"),
             "product_id": p.get("product_id"), "run": c["run"], "position": c["position"], "features": f}
 
@@ -543,9 +544,15 @@ def _sf(path):
     return sift_features(img) if img is not None else None
 
 
-def score_pair(c: dict, p: dict, sift: _Sift) -> Optional[dict]:
+def _surface(c: dict, p: dict) -> dict:
+    from app.services import fingerprint
+    return fingerprint.compare_backs(c.get("back_path"), p.get("back_path"), c.get("dpi"), p.get("dpi"))
+
+
+def score_pair(c: dict, p: dict, sift: _Sift, surface=_surface) -> Optional[dict]:
     """Evidence that calibration card c is pool card p, or None when they cannot be the same
-    physical card (different product, different artwork, or a different cut)."""
+    physical card for identity reasons (different product and artwork). A different cut or a
+    clearly different back surface marks the pair rejected: another physical copy."""
     same_product = bool(c["product_id"] and p["product_id"] and c["product_id"] == p["product_id"])
     same_number = bool(c["number"] and p["number"] and _norm_number(c["number"]) == _norm_number(p["number"])
                        and (c["set"] or "") == (p["set"] or ""))
@@ -557,16 +564,46 @@ def score_pair(c: dict, p: dict, sift: _Sift) -> Optional[dict]:
     if not (same_product or same_number) and inl < SIFT_SAME:
         return None
     geo = compare_geometry(c["features"] or {}, p["features"] or {})
+    surf = surface(c, p) if surface else {"verdict": "unavailable", "score": None}
     ev = {"same_product": same_product, "same_set_number": same_number, "sift_inliers": inl, "phash_distance": ph,
-          "geometry": geo}
+          "geometry": geo, "surface": {k: surf.get(k) for k in ("verdict", "score", "flipped")}}
     if geo["verdict"] == "different":
         ev["rejected"] = "different cut: another physical copy"
         return ev
-    score = 3.0 * same_product + 2.0 * same_number + min(1.0, inl / 100) + (4.0 if geo["verdict"] == "match" else 0.0)
+    if surf.get("verdict") == "different":
+        ev["rejected"] = "different back surface: another physical copy"
+        return ev
+    score = (3.0 * same_product + 2.0 * same_number + min(1.0, inl / 100) + (4.0 if geo["verdict"] == "match" else 0.0)
+             + (3.0 if surf.get("verdict") == "match" else 0.0))
     if geo["max"] is not None:
         score -= min(1.0, geo["max"])
     ev["score"] = round(score, 3)
     return ev
+
+
+def _strong_id(e: dict) -> bool:
+    return bool(e["same_product"] or e["same_set_number"] or e["sift_inliers"] >= SIFT_SAME)
+
+
+def _physical_ok(e: Optional[dict]) -> bool:
+    """Independent physical evidence that two scans are one card (feed position never counts):
+    the cut and borders agree over enough borders, or over fewer borders together with a
+    matching back surface."""
+    if not e or e.get("rejected"):
+        return False
+    geo, surf = e["geometry"], (e.get("surface") or {}).get("verdict")
+    if geo["verdict"] != "match":
+        return False
+    return geo["n"] >= GEO_MIN_HIGH or (geo["n"] >= GEO_MIN_MATCH and surf == "match")
+
+
+def _positive(e: Optional[dict]) -> bool:
+    """Some positive physical evidence (borders or back surface agree)."""
+    return bool(e and not e.get("rejected") and (e["geometry"]["verdict"] == "match"
+                                                 or (e.get("surface") or {}).get("verdict") == "match"))
+
+
+ORDER_BONUS = 0.5   # feed-order consistency: a tie-break between candidates, never proof
 
 
 def _hungarian(score: list[list[float]]) -> list[int]:
@@ -627,20 +664,48 @@ def reconcile(db, store: CalStore) -> dict:
     of earlier runs. Writes only the calibration store."""
     inv = _inventory_items(db, store)
     cards = [c for c in store.cards() if c["status"] == "paired" and c.get("features")]
-    res_by = store.resolutions()
-    sift = _Sift()
+    runs = {}
+    for c in cards:
+        runs.setdefault(c["run"], []).append(_cal_item(c))
+    rows = reconcile_items(inv, runs, store.resolutions())
+    store.put_reconcile(rows)
+    return rows
+
+
+def _order_consistent(items, pool, assign, ok) -> dict:
+    """Candidate pairs (i, k) whose earlier feed position fits the order of the confident
+    matches around card i (forward or reversed stack, cards missing or added in between)."""
+    anchors = sorted((items[i]["position"], pool[j]["position"], pool[j].get("run"))
+                     for i, j in enumerate(assign) if j >= 0 and ok[i] and pool[j]["kind"] == "calibration")
+    out = {}
+    if len(anchors) < 2:
+        return out
+    for i, c in enumerate(items):
+        for k, p in enumerate(pool):
+            if p["kind"] != "calibration" or p.get("position") is None:
+                continue
+            same_run = [a for a in anchors if a[2] == p.get("run") and a[0] != c["position"]]
+            lo = [a for a in same_run if a[0] < c["position"]]
+            hi = [a for a in same_run if a[0] > c["position"]]
+            if not lo or not hi:
+                continue
+            a, b = lo[-1][1], hi[0][1]
+            if min(a, b) < p["position"] < max(a, b):
+                out[(i, k)] = True
+    return out
+
+
+def reconcile_items(inv: list, runs: dict, res_by: dict, sift=None, surface=_surface) -> dict:
+    """The reconciliation itself, on prepared items (pure: no store access), so that offline
+    rehearsals can run it. Runs are processed in order; each run's cards join the pool as
+    candidates for later runs and stand for their physical card."""
+    sift = sift or _Sift()
     pool = list(inv)
     rows = {}
-    for run in sorted({c["run"] for c in cards}):
-        items = [_cal_item(c) for c in cards if c["run"] == run]
-        ev = [[score_pair(c, p, sift) for p in pool] for c in items]
-        for i, c in enumerate(items):     # a repeat scan in the same physical order: same feed position
-            for k, p in enumerate(pool):
-                e = ev[i][k]
-                if e and not e.get("rejected") and p["kind"] == "calibration" and p.get("position") == c["position"]:
-                    e["same_position"] = True
-                    e["score"] = round(e["score"] + 2.5, 3)
-        S = [[(e or {}).get("score", 0) if e and not e.get("rejected") else 0 for e in row] for row in ev]
+    for run in sorted(runs):
+        items = runs[run]
+        ev = [[score_pair(c, p, sift, surface) for p in pool] for c in items]
+        S = [[e["score"] if e and not e.get("rejected") else 0 for e in row] for row in ev]
         # a person's decisions are fixed before the automatic assignment
         forced = {}
         for i, c in enumerate(items):
@@ -652,62 +717,76 @@ def reconcile(db, store: CalStore) -> dict:
                     forced[i] = j
             if r and r["decision"] in ("unseen", "unresolved"):
                 forced[i] = -1
-        for i, j in forced.items():
-            for jj in range(len(pool)):
-                S[i][jj] = (10.0 if jj == j else 0.0)
-        assign = _hungarian(S) if items and pool else [-1] * len(items)
-        taken = {}
-        for i, j in enumerate(assign):
-            if j >= 0:
-                taken.setdefault(j, []).append(i)
+
+        def solve(S):
+            S = [row[:] for row in S]
+            for i, j in forced.items():
+                for jj in range(len(pool)):
+                    S[i][jj] = (10.0 if jj == j else 0.0)
+            return _hungarian(S) if items and pool else [-1] * len(items)
+        assign = solve(S)
+        # feed order only breaks ties: a small bonus for candidates that fit the order of the
+        # matches already supported by independent evidence, then assign again
+        ok = [assign[i] >= 0 and _physical_ok(ev[i][assign[i]]) and _strong_id(ev[i][assign[i]]) for i in range(len(items))]
+        order = _order_consistent(items, pool, assign, ok)
+        if order:
+            for (i, k) in order:
+                if S[i][k] > 0:
+                    S[i][k] += ORDER_BONUS
+                    ev[i][k]["order_consistent"] = True
+            assign = solve(S)
         new_pool = []
         for i, c in enumerate(items):
             j = assign[i]
             cands = sorted([(pool[k], e) for k, e in enumerate(ev[i]) if e], key=lambda x: -(x[1].get("score") or -1))
             competing = [{"ref": p["ref"], "sku": p.get("sku"), "name": p.get("name"), **_brief(e)} for p, e in cands
                          if j < 0 or p["ref"] != pool[j]["ref"]][:4]
-            row = {"id": c["card_id"], "run": run, "name": c["name"], "product_id": c["product_id"], "set": c["set"],
-                   "number": c["number"], "competing": competing}
+            row = {"id": c["card_id"], "run": run, "position": c.get("position"), "name": c["name"],
+                   "product_id": c["product_id"], "set": c["set"], "number": c["number"], "competing": competing}
             r = res_by.get(c["card_id"])
             if j >= 0:
                 p, e = pool[j], ev[i][j]
                 if e is None:          # a person's match the automatic evidence did not propose
                     e = {"same_product": False, "same_set_number": False, "sift_inliers": 0, "phash_distance": None,
-                         "geometry": {"verdict": "insufficient", "n": 0, "mean": None, "max": None, "cut": None, "flipped": False}}
+                         "geometry": {"verdict": "insufficient", "n": 0, "mean": None, "max": None, "cut": None, "flipped": False},
+                         "surface": {"verdict": "unavailable", "score": None}}
+                # margin: how far the chosen candidate's score is ahead of the best other physical card
+                others = [e2["score"] for k, e2 in enumerate(ev[i]) if k != j and e2 and not e2.get("rejected")
+                          and pool[k].get("physical") != p.get("physical")]
+                margin = round((e.get("score") or 0) - max(others), 3) if others else None
                 row.update(match=p["ref"], match_kind=p["kind"], match_card=p["card_id"], match_sku=p.get("sku"),
-                           match_name=p.get("name"), match_slot=p.get("slot"), evidence=_brief(e))
-                # another pool card or another scan in this run that fits as well
-                # (earlier scans of the same physical card are not rivals)
-                rivals = [k for k, e2 in enumerate(ev[i]) if k != j and e2 and not e2.get("rejected")
-                          and pool[k].get("physical") != p.get("physical")
-                          and e2["geometry"]["verdict"] != "different" and (e2["geometry"]["verdict"] == "match" or
-                                                                           e["geometry"]["verdict"] != "match")]
-                twins = [ii for ii in range(len(items)) if ii != i and ev[ii][j] and not ev[ii][j].get("rejected")
-                         and ev[ii][j]["geometry"]["verdict"] == "match"]
-                geo = e["geometry"]
-                strong_id = e["same_product"] or e["same_set_number"] or e["sift_inliers"] >= SIFT_SAME
+                           match_name=p.get("name"), match_slot=p.get("slot"), evidence={**_brief(e), "margin": margin})
+                # another pool card with positive physical evidence of its own (earlier scans of
+                # the same physical card are not rivals), or another scan in this run that fits
+                rivals = [k for k, e2 in enumerate(ev[i]) if k != j and pool[k].get("physical") != p.get("physical")
+                          and _positive(e2)]
+                twins = [ii for ii in range(len(items)) if ii != i and _positive(ev[ii][j])]
+                geo, surf = e["geometry"], (e.get("surface") or {})
                 if i in forced:
                     row["class"], row["why"] = "existing", "confirmed by a person"
-                elif e.get("same_position") and geo["verdict"] == "match" and strong_id and not rivals and not twins:
-                    row["class"] = "existing"
-                    row["why"] = (f"same card as the run {p['run']} scan at the same feed position ({p['card_id']}), "
-                                  f"{geo['n']} borders agree (mean {geo['mean']} mm, largest {geo['max']} mm)")
-                elif geo["verdict"] == "match" and geo["n"] >= GEO_MIN_HIGH and strong_id and not rivals and not twins:
+                elif _physical_ok(e) and _strong_id(e) and not rivals and not twins:
                     row["class"] = "existing"
                     row["why"] = (f"same {'product' if e['same_product'] else 'set and number' if e['same_set_number'] else 'artwork'}"
                                   f", {geo['n']} borders agree (mean {geo['mean']} mm, largest {geo['max']} mm)"
-                                  + (f", cut within {geo['cut']} mm" if geo["cut"] is not None else ""))
+                                  + (f", cut within {geo['cut']} mm" if geo["cut"] is not None else "")
+                                  + (f", back surface agrees ({surf.get('score')})" if surf.get("verdict") == "match" else ""))
                 else:
-                    row["class"] = "possible"
-                    row["why"] = ("borders agree but too few were measured" if geo["verdict"] == "match" else
-                                  "borders not measurable enough to tell copies apart" if geo["verdict"] == "insufficient" else "")
+                    why = []
+                    if geo["verdict"] == "match" and not _physical_ok(e):
+                        why.append("borders agree but too few were measured" +
+                                   (" and the back surface does not confirm it" if surf.get("verdict") != "match" else ""))
+                    elif geo["verdict"] == "insufficient":
+                        why.append("borders not measurable enough to tell copies apart"
+                                   + ("; back surface agrees" if surf.get("verdict") == "match" else ""))
                     if rivals:
-                        row["why"] += "; another record fits as well"
+                        why.append("another record fits as well")
                     if twins:
-                        row["why"] += "; another scan in this run fits the same record"
-                    if not strong_id:
-                        row["why"] += "; identity not confirmed"
-                    row["why"] = row["why"].strip("; ")
+                        why.append("another scan in this run fits the same record")
+                    if not _strong_id(e):
+                        why.append("identity not confirmed")
+                    row["class"], row["why"] = "possible", "; ".join(why)
+                if e.get("order_consistent"):
+                    row["why"] += "; feed order consistent (supporting only)"
                 row["physical_id"] = (p.get("physical") or p["ref"]) if row["class"] == "existing" else None
             else:
                 if r and r["decision"] == "unseen":
@@ -719,18 +798,16 @@ def reconcile(db, store: CalStore) -> dict:
                 elif c["product_id"]:
                     row["class"] = "unseen"
                     rej = [e for _, e in cands if e.get("rejected")]
-                    row["why"] = ("same product in inventory, but a different cut: another physical copy" if rej else
-                                  "no inventory record or earlier scan of this card")
+                    row["why"] = (f"same product in inventory, but {rej[0]['rejected'].split(':')[0]}: another physical copy"
+                                  if rej else "no inventory record or earlier scan of this card")
                 else:
                     row["class"], row["why"] = "unresolved", "not identified and no image match"
                 row["physical_id"] = c["ref"] if row["class"] == "unseen" else None
             row["decision"] = r
             row.update(_dataset(row, rows))
             rows[c["card_id"]] = row
-            # later runs can match this scan (its repeat); it stands for its physical card
             new_pool.append({**c, "physical": row.get("physical_id") or c["ref"]})
         pool.extend(new_pool)
-    store.put_reconcile(rows)
     return rows
 
 
@@ -740,7 +817,9 @@ def _brief(e: Optional[dict]) -> dict:
     g = e.get("geometry") or {}
     return {"score": e.get("score"), "same_product": e.get("same_product"), "same_set_number": e.get("same_set_number"),
             "sift_inliers": e.get("sift_inliers"), "phash_distance": e.get("phash_distance"),
-            "geometry": {k: g.get(k) for k in ("verdict", "n", "mean", "max", "cut", "flipped")}, "rejected": e.get("rejected")}
+            "geometry": {k: g.get(k) for k in ("verdict", "n", "mean", "max", "cut", "flipped")},
+            "surface": {k: (e.get("surface") or {}).get(k) for k in ("verdict", "score")},
+            "order_consistent": bool(e.get("order_consistent")), "rejected": e.get("rejected")}
 
 
 def _dataset(row: dict, earlier: dict) -> dict:

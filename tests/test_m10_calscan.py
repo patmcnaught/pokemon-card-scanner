@@ -41,7 +41,11 @@ def _pages(card, seed, flip=False):
     front = make_card(_w(card[0]), seed=seed, art=True)
     # every back shows the same design (fixed artwork seed); only the borders (the cut) differ
     back = make_card(_w(card[1]), style="blue_back", seed=999, noise=0)
-    back = np.clip(back.astype(np.float32) + np.random.default_rng(seed).normal(0, 3, back.shape), 0, 255).astype(np.uint8)
+    # each physical card carries its own fine surface detail (halftone registration, paper, specks:
+    # measured on real backs, app/services/fingerprint.py); every scan adds its own sensor noise
+    phys = int(sum(v * 1000 * (k + 1) for k, v in enumerate(card[1]))) % (2 ** 31)
+    tex = cv2.GaussianBlur(np.random.default_rng(phys).normal(0, 7, back.shape).astype(np.float32), (0, 0), 0.8)
+    back = np.clip(back.astype(np.float32) + tex + np.random.default_rng(seed).normal(0, 2, back.shape), 0, 255).astype(np.uint8)
     if flip:
         front, back = cv2.rotate(front, cv2.ROTATE_180), cv2.rotate(back, cv2.ROTATE_180)
     return front, back
