@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-31 (sol), milestone 10 real-world centering accuracy and grading calibration (centering-v2: development coverage 102/172 to 134/172 eligible axes, held-out validation 51/64 to 56/64, cross-scan agreement 65/65, synthetic error mean 0.07 points with none outside the stated uncertainty; calibration workspace with human-verified references; condition-v3 repeat-scan suggestions agree 22/22) after milestone 9. Branch `dev/sol-phase0-1` (not merged). Isolated preview on 8423. Codex deploys to 8421: VALIDATION_HANDOFF.md "Milestone 10" section 7.
+Last updated: 2026-12-31 (sol), milestone 10 deployed to the scanner-connected 8421 at `c3ca327` (centering-v2, calibration workspace with references split by physical card, condition-v3; backups and rollback in VALIDATION_HANDOFF.md "Milestone 10" section 0); ready for physical testing once the fi-7160 and PaperStream are on. Branch `dev/sol-phase0-1` (not merged). Isolated previews on 8422 (M9) and 8423 (M10).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
@@ -37,7 +37,7 @@ Codex validated two dashboard-initiated physical batches end to end: **27 cards,
 
 ## Instances
 
-- **Scanner-connected instance (primary, in use by the owner):** port 8421 on Sol (localhost; reached from Windows through the SSH tunnel), database `~/pcs-private/scanner-link-test/scanner.db`, unattended mode. Preserve it and its inventory; it serves `web/dist` from this checkout (build development frontends elsewhere with `FRONTEND_DIST`).
+- **Scanner-connected instance (primary, in use by the owner):** port 8421 on Sol (localhost; reached from Windows through the SSH tunnel), database `~/pcs-private/scanner-link-test/scanner.db`, unattended mode, started and restarted by the Windows-side supervisor over the tunnel session (stopping it makes the supervisor restart it from this checkout within about 10 s). Preserve it and its inventory; it serves `web/dist` from this checkout (build development frontends elsewhere with `FRONTEND_DIST`).
 - **Preview (older development records, not the primary application):** port 8420, below.
 
 ## Preview access (milestone 5)
