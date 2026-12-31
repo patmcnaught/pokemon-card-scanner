@@ -132,7 +132,7 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
                   <td className="num">{money(c.market)}</td>
                   <td><CenText s={c.centering.front} /></td>
                   <td><CenText s={c.centering.back} /></td>
-                  <td>{c.target.verdict ? <span className={`vd ${c.target.verdict}`}>{VERDICT_LABEL[c.target.verdict]}</span> : "–"}</td>
+                  <td>{c.target.verdict ? <span className={`vd ${c.target.verdict}`}>{VERDICT_LABEL[c.target.verdict]}</span> : "n/a"}</td>
                   <td className="small">{condText(c)}</td>
                   <td><span className={`cls ${c.class}`}>{c.label.replace(" candidate", "")}</span></td>
                   <td className="small">{c.decision ? list.data?.decisions[c.decision.action] : ""}</td>
@@ -161,7 +161,7 @@ function CenText({ s }: { s: CandidateSide }) {
     <span className="mono small">
       {ax.map(([k, a]) => (
         <span key={k} className="cen" title={a.why || ""}>
-          {axisLabel(k)} {a.status === "measured" ? `${a.ratio} ±${(a.uncertainty_pts ?? 0).toFixed(1)}` : "–"}
+          {axisLabel(k)} {a.status === "measured" ? `${a.ratio} ±${(a.uncertainty_pts ?? 0).toFixed(1)}` : "n/a"}
         </span>
       ))}
       {s.source === "manual" && <span className="tag warn">manual</span>}
@@ -186,7 +186,7 @@ function Detail({ c, onInspect, onDecide, onOpen, centeringKey }: {
         <img className="gr-big" src={imageUrl(c.id, "front", false, "thumb")} alt="" />
         <div className="grow">
           <h3>{c.name ?? "unidentified"}</h3>
-          <div className="dim small">{c.set} {c.number} · <span className="mono">{c.sku}</span> · box {c.box ?? "–"} row {c.row ?? "–"} pos {c.position ?? "–"}</div>
+          <div className="dim small">{c.set} {c.number} · <span className="mono">{c.sku}</span> · box {c.box ?? "n/a"} row {c.row ?? "n/a"} pos {c.position ?? "n/a"}</div>
           <div className={`cls big ${c.class}`}>{c.label}</div>
         </div>
       </div>

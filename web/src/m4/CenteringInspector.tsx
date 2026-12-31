@@ -491,15 +491,15 @@ function Panel(p: {
               const k = `${a}_${b}`;
               const ax = shownAxes[k];
               const bord = (s: SideName) => {
-                if (changed) return live.widths[s] != null && keepLive.has(`inner.${s}`) && keepLive.has(`outer.${s}`) ? (live.widths[s] as number).toFixed(2) : "–";
+                if (changed) return live.widths[s] != null && keepLive.has(`inner.${s}`) && keepLive.has(`outer.${s}`) ? (live.widths[s] as number).toFixed(2) : "n/a";
                 const bb = eff?.borders?.[s];
-                return bb?.width_mm != null && bb.measured ? bb.width_mm.toFixed(2) : "–";
+                return bb?.width_mm != null && bb.measured ? bb.width_mm.toFixed(2) : "n/a";
               };
               const valid = !changed || [a, b].every((s) => keepLive.has(`inner.${s}`) && keepLive.has(`outer.${s}`));
               return (
                 <tr key={k}>
                   <td>{axisLabel(k)}</td>
-                  <td className="mono">{valid && ax?.status === "measured" ? ax.ratio : "–"}</td>
+                  <td className="mono">{valid && ax?.status === "measured" ? ax.ratio : "n/a"}</td>
                   <td className="mono">{valid && ax?.status === "measured" ? ax.uncertainty_pts?.toFixed(1) : ""}</td>
                   <td className="mono">{a[0].toUpperCase()} {bord(a)} · {b[0].toUpperCase()} {bord(b)}</td>
                   {grades.map(([g, ge]) => {
@@ -539,14 +539,14 @@ function StopReadout({ data, stop }: { data: CenteringData; stop: (typeof STOPS)
           return (
             <span key={f}>
               {f}: {v?.measurable === false ? `not measurable (${v.why})` :
-                `wear ${v?.wear?.toFixed(3) ?? "–"} (missing ${v?.missing?.toFixed(3) ?? "–"}, whitening ${v?.whitening == null ? "not assessable" : v.whitening.toFixed(3)})`}
+                `wear ${v?.wear?.toFixed(3) ?? "n/a"} (missing ${v?.missing?.toFixed(3) ?? "n/a"}, whitening ${v?.whitening == null ? "not assessable" : v.whitening.toFixed(3)})`}
             </span>
           );
         }
         const v = s.edges[stop.name];
         return (
           <span key={f}>
-            {f}: {v?.assessable ? `whitening ${v.whitening?.toFixed(3)}` : "whitening not assessable on this border"}, nicks {v?.nicks == null ? "–" : v.nicks.toFixed(3)}
+            {f}: {v?.assessable ? `whitening ${v.whitening?.toFixed(3)}` : "whitening not assessable on this border"}, nicks {v?.nicks == null ? "n/a" : v.nicks.toFixed(3)}
           </span>
         );
       })}

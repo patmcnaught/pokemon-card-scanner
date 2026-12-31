@@ -1,5 +1,12 @@
 # Test Results
 
+## 2026-12-30 (milestone 9: grading candidates and centering inspector)
+
+- pytest 462 passed (new tests/test_m9_grading.py 51: synthetic centering with known ratios for five border styles, rotation, uneven light, extreme and perfect centering; abstention on full art, text in the border, no DPI, hardware crop, excessive rotation; manual guides and e-Reader pairing; inspector image geometry; PSA verdicts with uncertainty; classification and reasons, missing evidence never strong; profitability; reservation blocks approval and publishing until released; API and grading job). Software-tested.
+- Synthetic centering accuracy (3 random sets of 150 cards): 864 of 900 axes measured, mean absolute error 0.18 points, 95th percentile 0.52, max 0.81, all inside the reported uncertainty; text in the bottom border abstained 40 of 40; full art abstained 30 of 30. Simulated.
+- Real scans (hardware-tested scans, isolated copies, development data): 57 of 88 and 45 of 88 axes measured; cross-scan agreement 44 of 44 axes within uncertainty, mean difference 0.23 points; visual audit of measured borders found no misplaced edge.
+- Browser: scripts/ui_check_grading.py 33 of 33 (4 clean repeats), ui_check.py 25 of 25, ui_check_ops.py 24 of 24, against a scratch frontend build and a copy of the synthetic demo inventory (playwright 1.65.3).
+
 ## 2026-12-29 (milestone 8: physical rescan reliability)
 
 - pytest 411 passed (new tests/test_m8_recognition_reliability.py 42: Energy symbol read as punctuation, digit, letter or missing; generic "Energy"; image type conflicting with the collector number; title type word conflicting; number alone never accepting; genuine R Energy and Double Turbo Energy; fuzzy score not inflated; support-first order; region set codes parsed anywhere in a crop and adopted only when crops agree; oversized and standard logo layouts, upside down, near misses (no ears, swapped or wrong digits, misplaced ears), plain card; glyph classifier, colour conflict, no glyph, unavailable. Updated: tests/test_set_codes.py Energy cases now need the image type and gain unknown, conflict and unavailable cases; tests/test_physical_fixtures.py passes the real reference glyphs.) Browser 25 of 25 and 24 of 24 against a scratch frontend build (playwright 1.65.3).

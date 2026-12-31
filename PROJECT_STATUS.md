@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-29 (sol), milestone 8 physical rescan reliability (Basic Energy type from the card image, no inflated name fallback, oversized anniversary logo, printed codes from region crops; both 22-card physical batches 21 correct / 0 wrong / 0 unresolved, cross-scan agreement 22/22) after milestone 7 review findings. Branch `dev/sol-phase0-1` (not merged). Codex deploys to 8421: VALIDATION_HANDOFF.md "Milestone 8" section 8.
+Last updated: 2026-12-30 (sol), milestone 9 grading candidate detection and centering inspector (centering from the 600 DPI originals with uncertainty and abstention, PSA profile, grading candidate classes with reasons, Grading tab with set aside / sell raw / review later and a profitability calculator, centering inspector on C; synthetic 864/900 axes measured all within the reported uncertainty, real scans cross-scan agreement 44/44 axes) after milestone 8 physical rescan reliability. Branch `dev/sol-phase0-1` (not merged). Codex deploys to 8421: VALIDATION_HANDOFF.md "Milestone 9" section 6.
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
@@ -20,6 +20,13 @@ Codex validated two dashboard-initiated physical batches end to end: **27 cards,
 - Recovery after a Windows reboot mid-batch or between batches (startup at login is configured; a reboot with work in flight has not been exercised).
 - Interruptions: paper jam or double feed mid-batch, cancel during a batch, network or tunnel loss during transfer, Sol restart during transfer or processing.
 - Sol side: the port 8421 server was started from an SSH session and is not supervised by launchd, so it does not restart after a Sol reboot (and may stop if that session ends). A LaunchDaemon like the preview's (`deploy/preview/install-preview.sh`) needs the owner's sudo.
+
+## Grading candidates and centering (milestone 9)
+
+- **Software-tested:** centering measurement (synthetic cards with known ratios: 864 of 900 axes measured, mean error 0.18 points, worst 0.81, all within the reported uncertainty; text in the border and full art abstain), grading candidate classification, reservation safeguard (set aside blocks approval and publishing until released), profitability arithmetic, centering inspector (33 browser checks).
+- **Real scans, read from isolated copies (hardware scans, development data):** 22 cards scanned twice: 57 of 88 and 45 of 88 axes measured automatically; the 44 axes measured on both scans agree within uncertainty (mean difference 0.23 points). Front top/bottom on modern cards is rarely automatic (text in the bottom border): those cards need the inspector.
+- **Unverified:** accuracy against professionally graded centering (no graded reference cards); PSA 9 and 8 tolerances (secondary sources); BGS and CGC (not configured); automatic detection on real e-Reader cards.
+- Details, limitations and deployment: VALIDATION_HANDOFF.md "Milestone 9".
 
 ## Instances
 

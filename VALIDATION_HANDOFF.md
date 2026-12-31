@@ -1,5 +1,107 @@
 # Validation Handoff
 
+# Milestone 9 (2026-12-30): grading candidate detection and the centering inspector
+
+Branch `dev/sol-phase0-1`, commits `bbe9168` (backend), `71d4102` (UI) and the docs commit after them. Nothing was deployed; the owner's 8421 instance, 8420 and production were not touched; no scans were initiated and nothing was published. Real scans were read only, from isolated copies of the milestone 8 replay databases; card-specific results are in `~/pcs-private/m9-grading/` (outside Git). Committed screenshots use synthetic scans only.
+
+## 1. What was built
+
+- **Centering measurement** (`app/services/centering.py`) from the original 600 DPI scans, both sides, during normal ingestion: a new `grading` job runs after pricing for every identified card (about 1 s per card on Sol's CPU, no model). It stores `details.centering` and, when no condition assessment exists, the deterministic corner and edge measurements (`details.grading_condition`, condition-v2 with no model). A card whose centering is within the target tolerance and whose value is at or above the grading threshold also gets the full condition assessment (with the local vision model) queued.
+- **Grading standards** (`app/resources/grading_profiles.json`, overridable through the `grading_profiles` setting): PSA 10 front 55/45, back 75/25 (**verified**: psacard.com/gradingstandards, read through search result text because the page refuses automated fetches); PSA 9 front 60/40, back 90/10 and PSA 8 front 65/35, back 90/10 (**not verified**: secondary sources quoting PSA; marked with * in the UI). BGS and CGC profiles exist but are disabled until someone enters their published tolerances. Each axis is reported as pass (worst share plus its uncertainty within the limit), fail (worst share minus its uncertainty beyond it), borderline (the uncertainty straddles the limit) or insufficient evidence. Never a predicted grade.
+- **Grading candidate classification** (`app/services/grading.py`, computed when read): strong, borderline, unlikely or insufficient evidence, each with its reasons and the checks behind it (identity, printing, value, centering at the target grade and the next grade down, corners, edges, surface notes from the local model, condition suggestion, a person's condition). Missing evidence is never read as good condition: any core piece missing gives "insufficient", never "strong". The value threshold is the existing owner setting `Economics.grading_usd` ($75, Settings, Review priorities).
+- **Grading workspace** (new **Grading** tab): thumbnails, SKU and location, raw market value, front and back centering with uncertainty and source (automatic or manual), the target-grade verdict, condition findings, confidence, class, decision; class and decision filters, sorting (class then value, value, best centering, SKU), text filter, "Measure unmeasured cards". Keys: arrows or J/K select, **C** centering inspector, **A** set aside for grading, **W** sell raw, **T** review later, **U** release, Enter card details.
+- **Reservation safeguard:** "Set aside for grading" adds a listing problem in `publish_guard.listing_problems` (used by approval, the drafts list and the eBay publisher immediately before any eBay call) and withdraws an existing approval; a card already published must be ended first. Release removes it. Every decision is kept in `grading_decision_history`.
+- **Profitability calculator** (detail panel): raw value (TCGplayer market prefilled, editable), PSA 10/9/8 sale prices, grading fee, shipping and insurance, marketplace fee % (prefilled from the pricing settings, an assumption to verify) and per-order fee. Shows net at each grade, profit against selling raw and the break-even graded sale price. Graded prices and fees are the owner's inputs only (blank until entered); no graded market value or grade probability is ever estimated. Inputs are stored per card in the local database.
+- **Centering inspector** (**C** in Review and in Grading; keys configurable in Settings, "Centering inspector shortcuts"), an original implementation that runs entirely on Sol (no external service, no upload), using the JoshBeeTCG centering calculator only as a functional reference:
+  - front and back side by side from the full-resolution original, cropped and rotated exactly as measured; synchronized zoom from fit to **24x** and pan (wheel zooms around the pointer, drag pans, `=` `-` `0`);
+  - eight independent guides per side (outer card edge in cyan, inner printed border in amber), 1 screen pixel at every zoom (non-scaling strokes), drawn only along the middle 84% of each edge so they never cross a corner; `1` outer, `2` inner, `[` `]` previous/next guide, arrows move the selected guide 1 scan pixel (Shift 10, Alt 0.1), drag with the mouse; the ratios, border widths and PSA verdicts recalculate live and are saved per card (manual guides take precedence; "Auto" (`A`) runs the automatic detection again and clears that side's manual guides);
+  - automatic guides where detection succeeded; where it abstained the guides are dashed placeholders and are never saved as a measurement unless a person moves them;
+  - all numbers in a table below each image, never on the card; `D` hides or shows the guides instantly;
+  - loupe on `L` (2x to 8x, follows the pointer, shows the guides);
+  - image modes Normal, Grayscale, Edges (gradient magnitude) and Sharpened (unsharp mask), computed by OpenCV on Sol at full resolution (`M` cycles);
+  - edge and corner review (`R` next, `E` previous): steps through the four corners and four edges at 8x or more, with the corner wear, whitening and edge measurements for both sides;
+  - view presets (image mode, loupe, layout, zoom) saved in the browser and applied with one click;
+  - Standard (L/R, T/B) and e-Reader (L/B, T/R) layouts.
+
+## 2. Centering method and abstention rules
+
+1. The condition view (an axis-aligned crop of the original pixels with scanner background around the card). No valid DPI or no visible background: abstain. When the shared card detector rejects a dark back on the black background, the whole scan is used if the silhouette has background on every side.
+2. Outer edge: the silhouette is sampled every 0.5 mm along the middle 72% of each edge, a line is fitted to each edge with outlier rejection, and the rotation (median edge angle) is corrected before measuring (bilinear). More than 5 degrees, an outline that is not 63 x 88 mm (±2.5) and filled, or an edge deviating more than 0.25 mm from straight: abstain.
+3. Inner edge: 16 strips per edge; in each, the colour profile (CIELAB) from the outer edge inward is averaged across the strip. The edge is first found on the median profile of all 16 strips (the first colour step between 0.6 and 7 mm), then refined in each strip within 0.5 mm of it. At least 8 strips must agree within 3 robust sigma and their spread must stay under 0.18 mm.
+4. Guards that make a side or axis abstain, each with its reason: text or a symbol inside the border before the edge (a mark that returns to the border colour; thin printed rule lines under 0.3 mm still count as the edge); two candidate edges on a textured border (a weak step within the texture noise of the border, measured across strips after removing the lighting trend, and a stronger one further in); opposite borders of different colour; opposite edges whose contrast differs more than 2.5x; uncertainty above 4 points.
+5. Uncertainty: standard error of the agreeing strips plus half a pixel for each edge, propagated to the ratio and reported at about 95% (2 sigma). Manual guides: one scan pixel per guide.
+
+## 3. Validation
+
+**Synthetic cards with known border ratios** (`tests/synthetic_cards.py`): 600 DPI, rounded corners on the black background, five border styles (yellow, silver, the blue back, textured glitter, white vintage), random off-centering up to about 30/70, rotation up to ±2.5 degrees, illumination falling up to 30% across the card, scanner blur and noise.
+
+| Set | Axes measured | Mean abs error | 95th percentile | Max | Inside reported ± |
+|---|---|---|---|---|---|
+| 3 random sets of 150 cards | 864 / 900 | 0.18 pts | 0.52 pts | 0.81 pts | 864 / 864 |
+| Copyright-style text in the bottom border (40 cards) | top/bottom abstained 40 / 40 | | | | |
+| Full art with no border (30 cards) | every axis abstained 30 / 30 | | | | |
+
+Rotation was recovered to within 0.025 degrees. The 36 synthetic abstentions are textured or silver borders where the guards fired (never a wrong measurement).
+
+**Real scans** (the 22 milestone 8 cards scanned twice, 88 sides, 600 DPI, isolated copies):
+
+| Axis (automatic) | Original batch | Rescan |
+|---|---|---|
+| Front left/right | 12 / 22 | 13 / 22 |
+| Front top/bottom | 3 / 22 | 2 / 22 |
+| Back left/right | 20 / 22 | 14 / 22 |
+| Back top/bottom | 22 / 22 | 16 / 22 |
+| All axes | 57 / 88 | 45 / 88 |
+
+- **Cross-scan agreement** (the same physical card scanned twice; the best available measure of real error, since no graded reference exists): 44 axes measured on both scans, **44 / 44 agree within the combined uncertainty**, mean difference 0.23 points, largest 0.95. 14 axes were measured on one scan only, 30 abstained on both.
+- **Visual audit:** every measured border on the original batch fronts and the rescan backs was checked by eye on zoomed crops with the detected lines. No measured axis had a misplaced edge. During development the audit found three confident wrong answers, each now an abstention with a test: the copyright line in the bottom border of a modern front (Eevee read 71/29, Meowth 30/70), a weak first step inside a textured border, and a silver rule line on Eevee's left border.
+- **Abstention reasons on real scans:** text or symbols inside the front bottom (or top) border on most modern cards; full-art fronts whose dark border merges with the black scanner background (the three Mega Gardevoir ex and Arceus V: "card outline unreliable"); rescan backs where the scanner exposure made the dark blue border too close to the background (outline not straight or not card-sized); edges with too few agreeing strips.
+- **Grading candidate classes on these 22 cards** (catalog market price filled in on the copies because the replays never ran the price job): all 22 are below the $75 threshold, so 21 are unlikely (value) and 1 insufficient (no price), identically on both scans. With the value threshold set to 0, to exercise the evidence paths: original 19 insufficient (front top/bottom not measurable automatically, printing not confirmed, front outline unreliable) and 3 borderline (Mew front 45/55 at the PSA 10 limit; Lucario front 59/41 within PSA 9 only); rescan 18 insufficient, 2 borderline, 2 unlikely. The two rescan "unlikely" cards come from the existing uncalibrated condition measurements (heavy corner wear on Mew ex's dark border, a Lightly Played suggestion on a Pikachu) that do not reproduce on the original scan: measurement noise in condition-v2, conservative in direction.
+- **Runtime:** centering about 0.25 s per side; the grading job (both sides plus corner and edge measurements) about 1.0 s per card; the inspector image about 0.3 s per side, cached.
+
+## 4. Tests
+
+- pytest 462 passed (411 before; new `tests/test_m9_grading.py` 51: known ratios for each border style, rotation, uneven light, extreme and perfect centering, reported uncertainty, full art, text in the border, no DPI, hardware crop, excessive rotation, manual guides, e-Reader pairing, the inspector image matching the measurement geometry, PSA profile and verified flags, pass/borderline/fail/insufficient with uncertainty, manual precedence, every class and its reasons, missing evidence never strong, profitability arithmetic and missing inputs, reservation blocking approval and publishing until released, withdrawal of an approval, the API for measuring, the image, manual guides, candidates, finance and settings, and the grading job queueing condition only for centred valuable cards).
+- Browser (Playwright 1.65.3, headless, against a scratch frontend build and a copy of the synthetic demo inventory): new `scripts/ui_check_grading.py` 33 / 33 (4 clean repeats after fixing a lost-input race in the calculator that a repeat run exposed); existing `ui_check.py` 25 / 25 and `ui_check_ops.py` 24 / 24.
+- Screenshots (synthetic scans): `docs/screenshots/m9-grading-candidates.png`, `m9-grading-detail-calculator.png`, `m9-inspector-fit.png`, `m9-inspector-loupe.png`, `m9-inspector-edges-zoom.png`, `m9-inspector-corner-review.png`.
+
+## 5. Known limitations
+
+- **Front top/bottom on modern cards** is mostly not measured automatically (text in the bottom border): those cards stay "insufficient" until a person places the guides in the inspector (`C`, then `2`, select the bottom guide, drag or nudge). This is deliberate: every confident automatic answer there during development was wrong.
+- **Full-art fronts with a dark border** on the black background and some **rescan backs** abstain (outline unreliable). A lighter scanner background, or an outline from edge gradients instead of the background-colour mask, would recover them (not attempted).
+- **No graded ground truth:** accuracy on real cards is shown by cross-scan agreement and a visual audit, not against professionally measured centering. PSA 9 and 8 tolerances are unverified.
+- **Condition evidence** comes from the condition-v2 measurements (thresholds provisional, not calibrated) and the local vision model when it answers. Flatbed scans cannot show surface scratches or dents on glossy and holo areas, so every candidate, including "strong", carries that limitation; a "strong" candidate should be inspected under angled light before submission.
+- The e-Reader layout changes the axis pairing only; automatic detection on e-Reader cards was not validated on a real e-Reader scan.
+- Curved or bowed edges are not modelled (a bowed edge abstains as "not straight").
+
+## 6. Deployment instructions for Codex (8421)
+
+Do not build into `web/dist` while the owner's 8421 instance serves it except as part of the upgrade itself.
+
+1. Check out `dev/sol-phase0-1` at or after the Milestone 9 docs commit (code commits `bbe9168` and `71d4102`) in the checkout 8421 runs from.
+2. No new Python or npm dependency (OpenCV and NumPy are already required), no database migration (all new data lives in the card `details` JSON and two new settings keys), no model change. The milestone 8 Energy reference glyphs stay as they are.
+3. Build the frontend into `web/dist` and restart the 8421 server together, at a quiet moment. The job runner gains a `grading` job kind (concurrency 1).
+4. New cards are measured automatically after pricing. Existing cards are measured only when someone clicks "Measure unmeasured cards" in the Grading tab (or `POST /api/grading/measure-all`); it writes only the `centering` and `grading_condition` detail keys, about 1 s per card, and queues the local-model condition assessment only for cards within PSA 10 centering tolerance at or above the $75 threshold. Leave that to the owner.
+5. Check after restart: the Grading tab lists cards; `C` on a card opens the inspector with front and back; setting a card aside makes its approval show "reserved for grading"; Release clears it.
+6. Optional settings: Settings, Review priorities "Potential grading candidate from" ($75) is the value threshold; grading fee, shipping and insurance defaults can be stored with `PUT /api/grading/settings`.
+
+## 7. Commands
+
+```
+# synthetic accuracy (any seed)
+.venv/bin/python -m pytest -q tests/test_m9_grading.py
+# real scans on an isolated copy (output must be outside Git), and the cross-scan comparison
+python scripts/grading_eval.py run --db ~/pcs-private/m8-physical-regression/after/m8-695da8d-batch-20261229-141349-r1/scanner.db \
+    --out ~/pcs-private/m9-grading/batch-141349 --batch batch-20261229-141349 --fill-market
+python scripts/grading_eval.py compare ~/pcs-private/m9-grading/batch-141349/grading.json \
+    ~/pcs-private/m9-grading/batch-165012/grading.json --md ~/pcs-private/m9-grading/compare.md
+# browser checks: copy data/demo, start a server on it with FRONTEND_DIST=<scratch build>, then
+uv run --no-project --with playwright==1.65.3 --with-requirements requirements.txt \
+    python scripts/ui_check_grading.py --db <copy>/scanner.db --shots docs/screenshots
+```
+
+---
+
 # Milestone 8 (2026-12-29): physical rescan reliability
 
 The same 22 cards scanned twice (`batch-20261229-141349` before milestone 7, `batch-20261229-165012` after). Both frozen at `9ec16f0` before any change (`~/pcs-private/m8-physical-regression/frozen/`, SHA-256 of all 88 images and manifests, catalog and thresholds re-verified in place this session). The owner's 8421 and 8420 instances were not touched; the rescan database was read only through the frozen snapshot. Scans, truth set and card-level results stay in `~/pcs-private/m8-physical-regression/` (outside Git).

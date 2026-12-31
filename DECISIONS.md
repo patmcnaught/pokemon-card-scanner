@@ -178,3 +178,20 @@ Rejected: lowering the stamp thresholds or dropping the missing-logo rule (the b
 
 ## 2026-12-29: Printed set codes from region crops only when the crops agree (milestone 8)
 Why: Mega Gardevoir ex (position 16) failed on the original scan because the full-card OCR missed "MEP EN 032"; nine region crops read it, but the parser only accepts lines in the bottom fifth of the image, which excludes them. Region crops now parse codes anywhere in the crop, and the code is used only when every crop that read one agrees.
+
+## 2026-12-30: Centering from a shared edge on the median strip profile, with abstention guards (milestone 9)
+Why: per-scanline edge detection on real scans locked onto the copyright line in the bottom border of modern fronts and onto texture in glitter borders, giving confident wrong ratios that repeated on both scans (so cross-scan agreement alone could not catch them). The edge is now found once on the median colour profile of 16 strips, refined per strip near it, and the side abstains when text or a symbol sits inside the border, when a weak step could be border texture and a stronger one follows, when opposite borders differ in colour or contrast, or when the uncertainty is large. Validated on synthetic cards with known ratios (all measurements within the reported uncertainty) and by a visual audit and cross-scan agreement on real scans.
+Rejected: Hough lines or contour fitting on the whole card (they find art frames as readily as borders); a learned model (no labelled centering data); reporting front top/bottom anyway with a warning (every automatic answer there during development was wrong, so it abstains and the inspector covers it).
+
+## 2026-12-30: Grading standards carry a verified flag; only PSA 10 is verified (milestone 9)
+Why: PSA's standards page refuses automated fetches; its PSA 10 wording (front about 55/45, reverse 75/25) was read through search result text from psacard.com. PSA 9 and 8 figures come from secondary sources and are marked unverified in the profile and the UI. BGS and CGC profiles exist but stay disabled until their published tolerances are entered. Verdicts use the measurement uncertainty (pass, borderline, fail, insufficient) and are never presented as a grade.
+Rejected: hardcoding remembered tolerances for other companies; a single pass/fail without uncertainty.
+
+## 2026-12-30: Missing grading evidence is "insufficient", never good condition; value uses the existing threshold (milestone 9)
+Why: a card must have centering on both sides, measurable corners and edges, confirmed identity and printing and a value before it can be "strong"; anything missing gives "insufficient evidence" with what to do next. Definite evidence against (wear, crease, centering outside the next grade down, a person's condition below NM, value below the owner's `grading_usd` threshold) gives "unlikely". The profitability calculator uses only entered graded prices and fees.
+Rejected: a weighted score (hides which evidence is missing); estimating graded prices from raw prices (invented values).
+
+## 2026-12-30: Inspector image modes computed on Sol, not by browser filters (milestone 9)
+Why: CSS and SVG filters run at the element's layout resolution, so edge enhancement and sharpening would lose the detail that matters at 15x to 24x. OpenCV computes grayscale, gradient-magnitude edges and an unsharp mask at the full 600 DPI on Sol, cached per card; nothing leaves the machine.
+Rejected: client-side canvas convolution of a 1,700 x 2,300 image on every mode change (slow on the review PC).
+
