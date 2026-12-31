@@ -26,7 +26,8 @@ export type ActionName =
   | "search"
   | "fullRes"
   | "inspect"
-  | "overlay";
+  | "overlay"
+  | "centering";
 
 export const ACTION_LABELS: Record<ActionName, string> = {
   accept: "Accept highlighted choice",
@@ -54,6 +55,7 @@ export const ACTION_LABELS: Record<ActionName, string> = {
   fullRes: "Full-resolution original",
   inspect: "Front and back side by side",
   overlay: "Show or hide condition overlays",
+  centering: "Centering inspector (front and back)",
 };
 
 export const DEFAULT_KEYS: Record<ActionName, string> = {
@@ -82,6 +84,7 @@ export const DEFAULT_KEYS: Record<ActionName, string> = {
   fullRes: "o",
   inspect: "i",
   overlay: "d",
+  centering: "c",
 };
 
 // semantic option codes from the API -> action
@@ -135,6 +138,80 @@ export function resolve(e: KeyboardEvent, keys: Record<ActionName, string>): Act
   const k = eventKey(e);
   for (const [a, v] of Object.entries(keys) as [ActionName, string][]) {
     if (v === k || (v.length === 1 && v === k.toLowerCase())) return a;
+  }
+  return null;
+}
+
+// Centering inspector shortcuts (their own set: the inspector is a modal over Review and
+// Grading). Arrow keys always move the selected guide (Shift: 10 px, Alt: 0.1 px) or pan.
+export type InspectorAction =
+  | "guides"
+  | "loupe"
+  | "zoomIn"
+  | "zoomOut"
+  | "zoomFit"
+  | "outerSet"
+  | "innerSet"
+  | "nextGuide"
+  | "prevGuide"
+  | "switchSide"
+  | "mode"
+  | "reviewNext"
+  | "reviewPrev"
+  | "autoDetect";
+
+export const INSPECTOR_LABELS: Record<InspectorAction, string> = {
+  guides: "Show or hide guides",
+  loupe: "Magnifying loupe",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  zoomFit: "Fit whole card",
+  outerSet: "Select outer (card edge) guides",
+  innerSet: "Select inner (printed border) guides",
+  nextGuide: "Next guide",
+  prevGuide: "Previous guide",
+  switchSide: "Switch active side (front / back)",
+  mode: "Image mode (normal, grayscale, edges, sharpened)",
+  reviewNext: "Edge and corner review: next stop",
+  reviewPrev: "Edge and corner review: previous stop",
+  autoDetect: "Automatic detection again (clears this side's manual guides)",
+};
+
+export const INSPECTOR_DEFAULTS: Record<InspectorAction, string> = {
+  guides: "d",
+  loupe: "l",
+  zoomIn: "=",
+  zoomOut: "-",
+  zoomFit: "0",
+  outerSet: "1",
+  innerSet: "2",
+  nextGuide: "]",
+  prevGuide: "[",
+  switchSide: " ",
+  mode: "m",
+  reviewNext: "r",
+  reviewPrev: "e",
+  autoDetect: "a",
+};
+
+const ISTORE = "pcs.inspector.keys.v1";
+
+export function loadInspectorKeys(): Record<InspectorAction, string> {
+  try {
+    return { ...INSPECTOR_DEFAULTS, ...JSON.parse(localStorage.getItem(ISTORE) || "{}") };
+  } catch {
+    return { ...INSPECTOR_DEFAULTS };
+  }
+}
+
+export function saveInspectorKeys(k: Record<InspectorAction, string>) {
+  localStorage.setItem(ISTORE, JSON.stringify(k));
+}
+
+export function resolveIn<T extends string>(e: KeyboardEvent, keys: Record<T, string>): T | null {
+  const k = eventKey(e);
+  for (const [a, v] of Object.entries(keys) as [T, string][]) {
+    if (v === k || (v.length === 1 && v === k.toLowerCase()) || (v === "=" && k === "+")) return a;
   }
   return null;
 }

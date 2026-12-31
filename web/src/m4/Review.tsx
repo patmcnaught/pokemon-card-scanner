@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { imageUrl, money, photoUrl, productImageUrl, review, uploadPhoto } from "./api";
 import type { CardDetail, CatalogHit, ConditionAssessment, Option, ReviewItem, ReviewSession } from "./api";
+import { CenteringInspector } from "./CenteringInspector";
 import { ACTION_LABELS, OPTION_ACTION, isTyping, keyLabel, loadKeys, resolve } from "./keys";
 import type { ActionName } from "./keys";
 import { Loupe, Viewer } from "./Viewer";
@@ -78,6 +79,7 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
   const [fullRes, setFullRes] = useState(false);
   const [inspect, setInspect] = useState(() => localStorage.getItem("pcs.review.inspect") === "1");
   const [overlay, setOverlay] = useState(true);
+  const [centering, setCentering] = useState(false);
   useEffect(() => localStorage.setItem("pcs.review.inspect", inspect ? "1" : "0"), [inspect]);
   const [toast, setToast] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -193,6 +195,7 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
   // keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (centering) return;            // the centering inspector has the keyboard
       if (bulkOpen || summary) {
         if (e.key === "Escape") {
           setBulkOpen(false);
@@ -230,6 +233,9 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
         case "overlay":
           setOverlay((x) => !x);
           break;
+        case "centering":
+          if (cur) setCentering(true);
+          break;
         case "skip":
           act("skip");
           break;
@@ -265,7 +271,7 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keys, options, highlight, choose, act, next, prev, undo, viewer, d, bulkOpen, summary]);
+  }, [keys, options, highlight, choose, act, next, prev, undo, viewer, d, bulkOpen, summary, centering, cur]);
 
   const startSession = async () => {
     const s = await review.startSession(queue, sort);
@@ -297,6 +303,7 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
 
   return (
     <div className="review">
+      {centering && cur && <CenteringInspector cardId={cur} title={d?.name ?? undefined} onClose={() => setCentering(false)} />}
       <aside className="rq">
         <div className="rq-head">
           <select value={queue} onChange={(e) => setQueue(e.target.value)} aria-label="Review queue">
@@ -390,6 +397,9 @@ export function ReviewWorkspace({ onOpenCard }: { onOpenCard?: (id: string) => v
               </button>
               <button className={`chip ${overlay ? "on" : ""}`} onClick={() => setOverlay((x) => !x)}>
                 Overlays <kbd>{keyLabel(keys.overlay)}</kbd>
+              </button>
+              <button className="chip" onClick={() => setCentering(true)}>
+                Centering <kbd>{keyLabel(keys.centering)}</kbd>
               </button>
               <span className="spacer" />
               <button className="chip" onClick={prev} disabled={idx <= 0}>

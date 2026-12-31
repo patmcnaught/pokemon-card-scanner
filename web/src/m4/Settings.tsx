@@ -2,8 +2,7 @@ import { useState } from "react";
 import { ops } from "./ops";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { workspace } from "./api";
-import { ACTION_LABELS, DEFAULT_KEYS, eventKey, keyLabel, loadKeys, saveKeys } from "./keys";
-import type { ActionName } from "./keys";
+import { ACTION_LABELS, DEFAULT_KEYS, INSPECTOR_DEFAULTS, INSPECTOR_LABELS, eventKey, keyLabel, loadInspectorKeys, loadKeys, saveInspectorKeys, saveKeys } from "./keys";
 
 export function SettingsPanel() {
   return (
@@ -254,31 +253,46 @@ function StorageSettings() {
 }
 
 function ShortcutSettings() {
-  const [keys, setKeys] = useState(loadKeys);
-  const [listening, setListening] = useState<ActionName | null>(null);
-  const capture = (a: ActionName) => {
+  return (
+    <>
+      <KeyEditor title="Review shortcuts" note="Single keys so each can be mapped to a Razer Naga button or a Stream Deck key. Click a key to change it."
+        labels={ACTION_LABELS} defaults={DEFAULT_KEYS} load={loadKeys} save={saveKeys} />
+      <KeyEditor title="Centering inspector shortcuts" note="Inside the centering inspector (opened with the centering key in Review and Grading). Arrow keys move the selected guide by 1 scan pixel (Shift 10, Alt 0.1) or pan; Esc closes."
+        labels={INSPECTOR_LABELS} defaults={INSPECTOR_DEFAULTS} load={loadInspectorKeys} save={saveInspectorKeys} />
+    </>
+  );
+}
+
+function KeyEditor<T extends string>({ title, note, labels, defaults, load, save }: {
+  title: string; note: string; labels: Record<T, string>; defaults: Record<T, string>;
+  load: () => Record<T, string>; save: (k: Record<T, string>) => void;
+}) {
+  const [keys, setKeys] = useState(load);
+  const [listening, setListening] = useState<T | null>(null);
+  const capture = (a: T) => {
     setListening(a);
     const on = (e: KeyboardEvent) => {
       e.preventDefault();
       if (e.key !== "Escape") {
         const k = { ...keys, [a]: eventKey(e) };
         setKeys(k);
-        saveKeys(k);
+        save(k);
       }
       setListening(null);
       window.removeEventListener("keydown", on, true);
     };
     window.addEventListener("keydown", on, true);
   };
-  const dupes = new Set(Object.values(keys).filter((v, i, arr) => arr.indexOf(v) !== i));
+  const vals = Object.values(keys) as string[];
+  const dupes = new Set(vals.filter((v, i, arr) => arr.indexOf(v) !== i));
   return (
     <section className="box span2">
-      <h4>Review shortcuts</h4>
-      <p className="dim small">Single keys so each can be mapped to a Razer Naga button or a Stream Deck key. Click a key to change it.</p>
+      <h4>{title}</h4>
+      <p className="dim small">{note}</p>
       <div className="keys">
-        {(Object.keys(ACTION_LABELS) as ActionName[]).map((a) => (
+        {(Object.keys(labels) as T[]).map((a) => (
           <div key={a} className="keyrow">
-            <span>{ACTION_LABELS[a]}</span>
+            <span>{labels[a]}</span>
             <button className={`keybtn ${dupes.has(keys[a]) ? "dupe" : ""}`} onClick={() => capture(a)}>
               {listening === a ? "press a key…" : keyLabel(keys[a])}
             </button>
@@ -288,8 +302,8 @@ function ShortcutSettings() {
       <button
         className="btn sm ghost"
         onClick={() => {
-          setKeys({ ...DEFAULT_KEYS });
-          saveKeys({ ...DEFAULT_KEYS });
+          setKeys({ ...defaults });
+          save({ ...defaults });
         }}
       >
         Reset to defaults

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BatchesView } from "./Batches";
 import { DashboardView } from "./Dashboard";
 import { DraftsView } from "./Drafts";
+import { GradingView } from "./Grading";
 import { NotificationBell } from "./Notifications";
 import { CardDrawer, InventoryView } from "./Inventory";
 import { ReviewWorkspace } from "./Review";
@@ -12,13 +13,14 @@ import "./m4.css";
 const Legacy = lazy(() => import("../App"));
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
-type Route = "dashboard" | "batches" | "review" | "drafts" | "inventory" | "settings" | "legacy";
+type Route = "dashboard" | "batches" | "review" | "drafts" | "inventory" | "grading" | "settings" | "legacy";
 const ROUTES: { id: Route; label: string; key: string }[] = [
   { id: "dashboard", label: "Dashboard", key: "g d" },
   { id: "batches", label: "Batches", key: "g b" },
   { id: "review", label: "Review", key: "g r" },
   { id: "drafts", label: "Drafts", key: "g a" },
   { id: "inventory", label: "Inventory", key: "g i" },
+  { id: "grading", label: "Grading", key: "g g" },
   { id: "settings", label: "Settings", key: "g s" },
   { id: "legacy", label: "Scanning (legacy)", key: "" },
 ];
@@ -80,6 +82,7 @@ export default function Shell() {
           {route === "review" && <ReviewWorkspace key={reviewKey} onOpenCard={setDrawer} />}
           {route === "drafts" && <DraftsView onOpenCard={setDrawer} />}
           {route === "inventory" && <InventoryView onOpenCard={setDrawer} />}
+          {route === "grading" && <GradingView onOpenCard={setDrawer} />}
           {route === "settings" && <SettingsPanel />}
           {route === "legacy" && (
             <Suspense fallback={<div className="empty big">Loading…</div>}>
