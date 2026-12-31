@@ -231,3 +231,11 @@ Rejected: raising the minor limit (would hide real wear just above it).
 Why: the first calibration version chose each reference's split from its own scan hash, so the front and back of one card, or a card and its rescan, could fall in different splits: tuning on one would leak into the validation of the other. References now carry a group (catalog product by default, else the inventory record, or a name a person gives when identity is uncertain), a group always has exactly one split (moved as a whole), mixed groups found at startup or on import go to development, and the database reports any group in two splits (tests assert none).
 Rejected: grouping by image similarity (uncertain matches would silently merge or split cards); a split per inventory record only (a rescan is a new record).
 
+## 2026-12-31: Calibration scans in their own store, refused by inventory at every layer (milestone 10)
+Why: the owner's stack mixes the 22 inventory cards with about 40 unseen cards; scanning it through the normal flow would allocate SKUs and slots, create drafts and duplicate inventory. A calibration scan is registered by batch id when 8421 starts it (before it can finish), routed by the transfer job into its own folder with a marker, and processed by separate jobs that write only the calibration store; inventory ingest skips it and the database refuses any session from it. The Windows scan server is unchanged.
+Rejected: a separate calibration instance (both would pull the same batches from the scan server); a flag on normal inventory cards (they would still consume SKUs and could reach drafts).
+
+## 2026-12-31: Physical identity from border geometry, one to one, never from product alone (milestone 10)
+Why: two copies of one product share the artwork and the catalog identity; the cut differs. Repeat scans of the same 22 cards agree within 0.127 mm per border (0.03 mm mean) while three copies of Mega Gardevoir ex differ by 0.199 mm or more; product or artwork must agree as well, since geometry alone matches different cards in 7% of pairs. A Hungarian assignment over the whole run prevents two scans claiming one record; cards with too few measurable borders go to a person.
+Rejected: perceptual hash or SIFT alone (cannot tell copies apart); greedy matching (order dependent).
+

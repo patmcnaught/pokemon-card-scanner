@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-31 (sol), milestone 10 deployed to the scanner-connected 8421 at `c3ca327` (centering-v2, calibration workspace with references split by physical card, condition-v3; backups and rollback in VALIDATION_HANDOFF.md "Milestone 10" section 0); ready for physical testing once the fi-7160 and PaperStream are on. Branch `dev/sol-phase0-1` (not merged). Isolated previews on 8422 (M9) and 8423 (M10).
+Last updated: 2026-12-31 (sol), physical calibration scan mode deployed to 8421 at `30faf6d` (calibration batches isolated from inventory at transfer, ingest and database; one-to-one reconciliation with the 22 inventory cards; rehearsal with 32 real sheets: 0 wrong matches) on top of milestone 10. Owner procedure: VALIDATION_HANDOFF.md "physical calibration scans" section 5. Branch `dev/sol-phase0-1` (not merged). Isolated previews on 8422 (M9) and 8423 (M10).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 

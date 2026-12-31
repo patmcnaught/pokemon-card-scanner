@@ -1,5 +1,103 @@
 # Validation Handoff
 
+# Milestone 10 (2026-12-31): physical calibration scans, isolated from inventory
+
+Branch `dev/sol-phase0-1`, commit `30faf6d` (implementation) and the docs commit after it; **running on the scanner-connected 8421 since 13:56**. Nothing was scanned on the real scanner and nothing was published. 8420, 8422 and 8423 were not touched.
+
+## 1. Inventory protection (before any change)
+
+- **The 22 inventory records** (batch `batch-20261229-165012`) were inspected: all 22 original front and back scans are present, and their SHA-256 hashes are recorded. No grading reservations, decisions or centering references exist yet. There is 1 confirmed reference and 2 review actions.
+- **Backup, verified,** in `~/pcs-private/deploy-8421-calscan.20261231-134022/`: `scanner.db` (online backup, integrity ok), `data/` (328 files, SHA-256 verified), `previous-dist/`, and `frozen-inventory.json` (every record with identification, catalog entry, details, scan hashes, settings, corrections, confirmed references, review actions, reservations and references). Also `baseline.json` (fingerprint), `8421-launch.json` (exact launch settings) and `rollback.sh` (back to `c3ca327`; the database is kept unless `RESTORE_DB=1`).
+- **After deployment the inventory is identical:** the same 22 records, SKUs, storage slots, details and settings, the same counts in every table, and database integrity ok.
+
+## 2. Calibration scan mode (how it stays out of inventory)
+
+- **Start:** a new page, **Calibration scans** (`#/calscan`, key `g p`), starts a 600 DPI duplex scan through the existing Windows scanner connection. The batch id the scan server returns is registered at once as a calibration batch, in its own store (`~/pcs-private/scanner-link-test/calibration/`: `calibration.db`, `registry.txt`, `scans/`). If registration fails, the scan is cancelled at once.
+- **Transfer and processing:** the transfer job pulls registered batches into the calibration `scans/` folder, never the inventory scan folder, writes a marker file and queues calibration jobs (`cal_ingest`, `cal_process`, `cal_reconcile`), never `ingest`.
+- **Refusal at every layer:** inventory `ingest` skips calibration batches. The inventory database refuses to create a session from a registered batch id (by session id or folder name), from a folder inside the calibration folder, from a marked folder, or from images in one, whichever route asks. The old "create session from folder" API refuses before writing anything.
+- **Calibration cards:**
+  - They get ids `cal-<batch id>-<feed position>` (position 1 = the first card fed), with front and back paths and the SHA-256 checked against the scanner manifest.
+  - They get no SKU, no storage slot (the slot counter is never read or advanced), no price, no draft and no eBay record.
+  - They live only in the calibration store, which no inventory, listing or eBay code reads.
+  - Original images are never moved or changed.
+- **Per card:**
+  - identification with the same recognizer, writing its working files into the calibration folder, with a thorough second pass for unresolved cards;
+  - centering-v2 on both sides;
+  - condition measurements without a model.
+
+## 3. Reconciliation with the 22 inventory cards
+
+- **Matching:** one to one (Hungarian assignment) across the whole run, against the inventory records and against cards of earlier runs. Signals:
+  - catalog product;
+  - set and collector number;
+  - front image similarity (SIFT inliers on the deskewed card and a perceptual hash);
+  - border geometry: eight border widths and the cut size, in both 180 degree orientations;
+  - for a repeat scan, the same feed position.
+- **Geometry, tuned on real scans:**
+  - The same card scanned twice differs by at most 0.127 mm per border, 0.03 mm on average and 0.11 mm in cut size.
+  - Three physical copies of Mega Gardevoir ex differ from each other by 0.199 mm or more.
+  - The match rule (4 or more borders, mean 0.035 mm, largest 0.13 mm, cut 0.12 mm) passes 22 of 22 same-card pairs and 1 of 462 pairs of different cards.
+  - Two copies of one product are never assumed to be one card: a clearly different cut makes the scan a different physical copy.
+- **Classes:**
+  - **Existing card** (automatic): same product, set and number or artwork, 5 or more borders agree, and no other record or scan fits as well. Or, in a repeat scan, the same feed position as the first-pass scan.
+  - **Possible match**: a person confirms. Too few borders were measurable (full art), another record fits too, or identity is not confirmed.
+  - **Previously unseen**.
+  - **Unresolved identity**.
+  - Each card shows its evidence and competing matches.
+- **Decisions:** a person's decisions (confirm match, same card, mark unseen, clear) are stored with the calibration data and override the automatic result. Nothing is merged and inventory is never changed.
+- **Dataset:**
+  - Cards matched to inventory are development (`inventory:<card id>`).
+  - Unseen cards and their repeat scans are validation (`physical:<cal id>`).
+  - Possible and unresolved cards are excluded until resolved.
+  - Front, back and repeat scans of one physical card share a group. Confirming a first-pass card carries to its repeat scan.
+- **Report:**
+  - physical cards scanned, pairings, identification rate, existing, possible, unseen and unresolved counts;
+  - centering coverage by side and axis, measurement confidence, condition suggestions;
+  - cards needing manual calibration, inventory records not confirmed, and repeat-scan consistency (identification, feed position, condition, centering differences);
+  - a private JSON export.
+
+## 4. Verification
+
+- **pytest 525 passed.** New `tests/test_m10_calscan.py` (6, synthetic):
+  - routing to the calibration folder next to a normal batch;
+  - ids, checksums, no SKU, slot, price or draft, and the inventory snapshot unchanged;
+  - refusal by ingest, by the database (id, folder, marker) and by the sessions API, with normal sessions still working;
+  - the scan cancelled when registration fails;
+  - reconciliation: the same card fed the other way round, another copy of an inventory product, a new card, an unidentified card;
+  - repeat scans with groups;
+  - a person's decisions;
+  - the geometry rules.
+- **Browser:** ui_check_grading 52/52 on 4 runs, ui_check 25/25 and ui_check_ops 24/24, against the deployed build.
+- **Rehearsal on Sol with real scans**, before any physical use. The real scan server code ran in simulate mode with 32 real sheets in a shuffled order: the 22 inventory cards as first scanned on Dec 29 (`batch-20261229-141349`) and 10 held-out cards (`batch-20261229-113415`). A scratch server ran the new code on a copy of the 8421 database and data, with the real recognizer, unattended mode and auto transfer. The scans were started by clicking the new page in a headless browser.
+  - **First pass:** pairing 32/32, identification 32/32, checksums ok; 18 existing cards matched to the right record and all 10 unseen cards recognised. The 4 full-art cards (Mewtwo ex, two Mega Gardevoir ex, Arceus V; only the 4 back borders measurable) were proposed for confirmation, each pointing at the right record. **0 wrong matches.** Centering coverage: front L/R 21/32, front T/B 14/32, back L/R 31/32, back T/B 32/32. About 2 minutes from scan start to reconciled.
+  - **Repeat scan in the same order:** 32/32 correct or correctly proposed, groups and splits kept, repeat consistency 28 of 28 (the simulator replays identical images, so the centering differences are 0 there; a real rescan will differ). Confirming a first-pass card carried to its repeat scan.
+  - **Isolation:** the rehearsal inventory stayed identical (records, SKUs, slots, slot counter, no new session); the batches went only to the calibration folder; the only new jobs were calibration jobs.
+- **Live 8421 after deployment:**
+  - The Windows supervisor restarted it within 10 s with identical arguments and settings, and the new frontend is served.
+  - The Calibration scans page loads empty; the Dashboard's normal inventory scan button is unchanged; Grading lists the 22 cards; no page errors.
+  - Inventory is identical to the backup.
+  - The scan service answers through the tunnel, and the device reports "Check fi-7160 and PaperStream", as before: switch the scanner on and open PaperStream before scanning.
+
+## 5. Owner procedure
+
+1. Open the 8421 dashboard as for the December batches (through the tunnel from the Windows PC, normally `http://localhost:8421`). Click **Calibration scans** (or press `g` then `p`).
+2. Select **First pass**. Type the number of cards in this load in "sheets".
+3. Load about **21 cards** (3 loads for about 63 cards), the same way up as for normal batches. Press **Start calibration scan (600 DPI duplex)**. Do not use the Dashboard's normal "Start scan" button: that one scans into inventory.
+4. Keep the order: take each load's output pile and set it aside without reordering, labelled load 1, 2, 3. Start the next load only after the previous one shows `reconciled`.
+5. **Done** when every load shows status `reconciled`, Sheets "21 of 21", Quarantined 0, Missing 0, Checksums ok. The first-pass results show the counts. The Inventory tab still shows 22 cards and the Batches tab shows no new batch.
+6. Review the **Possible match** rows (expected: the full-art cards) with *confirm match*, *confirm same card* or *mark unseen*.
+7. **Repeat scan:** put the loads back in the same order and the same way up as for the first pass, select **Repeat scan (same order)**, and scan load 1, 2, 3 with the same counts. The Repeat-scan consistency panel then fills in.
+8. **Export report (private)** keeps a JSON copy outside Git.
+
+## 6. Limitations
+
+- **Feed order:** keeping the same feed order is your part. If the repeat order differs, the same-position evidence is missing, and full-art cards (4 measurable borders) stay "possible" for confirmation; nothing is matched wrongly because of it.
+- **Two copies of the same card:** if two copies of one product have cuts within 0.13 mm on every measured border (1 of 462 pairs in the data), they could match as one card. Geometry evidence is shown on every match so a person can check it.
+- **Small batches:** a load of one or two cards can quarantine more often, because pairing has fewer backs to compare. Use loads of about 20.
+- **Manual centering:** calibration cards are measured automatically; manual centering references are still made on inventory cards in the inspector.
+
+---
+
 # Milestone 10 (2026-12-31): real-world centering accuracy and grading calibration
 
 ## 0. Deployed to the scanner-connected 8421 (2026-12-31, 12:44)
