@@ -77,8 +77,9 @@ export function CalibrationView() {
           <span className="dim small">{msg}</span>
         </div>
         <div className="dim small">
-          Make references in the centering inspector: correct the guides, then <kbd>V</kbd> (reason required). Tune only on development
-          references; validation references are for reporting. {rerun ? `Showing a fresh re-run (${rerun.version}).` :
+          Make references in the centering inspector: correct the guides, then <kbd>V</kbd> (reason required). Splits are per physical card:
+          front, back and rescans of one card share one (catalog product by default; name a group when identity is uncertain). Tune only on
+          development references; validation references are for reporting. {rerun ? `Showing a fresh re-run (${rerun.version}).` :
             `Showing each card's stored automatic measurement (detector now ${refs.data?.version ?? ""}).`}
         </div>
         <div className="cal-sum">
@@ -90,20 +91,21 @@ export function CalibrationView() {
         <div className="table-wrap">
           <table className="grid cal-tab">
             <thead>
-              <tr><th>Card</th><th>Side</th><th>Split</th><th>Why verified</th><th>Axis</th><th>Reference</th><th>Automatic</th><th>Error</th><th></th></tr>
+              <tr><th>Card</th><th>Side</th><th>Split</th><th>Physical card</th><th>Why verified</th><th>Axis</th><th>Reference</th><th>Automatic</th><th>Error</th><th></th></tr>
             </thead>
             <tbody>
               {rows.flatMap((r) => {
                 const axes = Object.entries(r.compare);
                 if (!axes.length) {
                   return [<tr key={`${r.card_id}${r.side}`}><td>{r.name ?? r.card_id}</td><td>{r.side}</td><td>{r.split}</td>
-                    <td colSpan={6} className="err-t small">{r.error ?? "no measured reference axis"}</td></tr>];
+                    <td className="small mono">{r.group}</td><td colSpan={6} className="err-t small">{r.error ?? "no measured reference axis"}</td></tr>];
                 }
                 return axes.map(([k, c], i) => (
                   <tr key={`${r.card_id}${r.side}${k}`}>
                     <td>{i === 0 ? <><div>{r.name ?? "unidentified"}</div><div className="dim small mono">{r.sku ?? r.card_id}</div></> : null}</td>
                     <td>{i === 0 ? r.side : ""}</td>
                     <td className="small">{i === 0 ? r.split : ""}</td>
+                    <td className="small mono" title={r.group_source}>{i === 0 ? r.group : ""}</td>
                     <td className="small">{i === 0 ? (CAL_REASONS[r.reason] ?? r.reason) + (r.note ? ` (${r.note})` : "") : ""}</td>
                     <td>{axisLabel(k)}</td>
                     <td className="mono">{c.reference}</td>
@@ -113,7 +115,7 @@ export function CalibrationView() {
                   </tr>
                 ));
               })}
-              {!rows.length && <tr><td colSpan={9} className="empty">{refs.isLoading ? "Loading…" : "No references yet"}</td></tr>}
+              {!rows.length && <tr><td colSpan={10} className="empty">{refs.isLoading ? "Loading…" : "No references yet"}</td></tr>}
             </tbody>
           </table>
         </div>

@@ -10,9 +10,14 @@ automatic result at the time. It is keyed to the scan by SHA-256, so an export c
 into another database and matched to the same scan file.
 
 Each reference belongs to a split. Development references may be used to tune the detector;
-validation references only to report on it. The split is chosen once, deterministically from
-the image hash (VALIDATION_SHARE of them), unless the person sets it; it is never changed by the
-software afterwards.
+validation references only to report on it. Splits are per physical card, not per scan: the
+front, the back and every rescan of one card share a group and always share a split, so tuning
+on one of them cannot leak into the validation of another. The default group is the catalog
+product (every copy and rescan of an identified card; conservative: different copies of one
+product also share a split), else the inventory record (front and back). When identity is
+uncertain (an unidentified rescan) a person names the group explicitly. A new group's split is
+chosen once from a hash of the group key (VALIDATION_SHARE of groups); a person can move a whole
+group; the software never splits a group.
 
 Nothing here writes a card's measurements: re-running the detector against the references
 computes fresh results and reports them.
@@ -64,12 +69,86 @@ def split_for(sha: Optional[str]) -> str:
     return "validation" if int(sha[:8], 16) % 1000 < VALIDATION_SHARE * 1000 else "development"
 
 
+def group_key(card_id: str, product_id=None, explicit: Optional[str] = None) -> tuple[str, str]:
+    """(group key, source) of the physical card a reference belongs to."""
+    if explicit and str(explicit).strip():
+        return f"manual:{str(explicit).strip()}", "manual"
+    if product_id:
+        return f"product:{product_id}", "catalog product"
+    return f"card:{card_id}", "inventory record"
+
+
+def card_group(card, explicit: Optional[str] = None) -> tuple[str, str]:
+    pid = getattr(getattr(card, "catalog_entry", None), "product_id", None)
+    return group_key(card.id, pid, explicit)
+
+
+def split_for_group(key: str) -> str:
+    return split_for(hashlib.sha256(key.encode()).hexdigest())
+
+
+def assign_split(db, ref: dict, requested: Optional[str] = None, existing: Optional[dict] = None,
+                 incoming: Optional[str] = None) -> dict:
+    """Give ref the split of its group. requested (a person's choice) moves the whole group;
+    otherwise the group's current split wins, then the reference's own earlier split in the
+    same group, then an imported split, then the group hash. Returns what changed."""
+    others = db.group_splits(ref["group"], exclude=(ref["card_id"], ref["side"]))
+    moved = 0
+    if requested:
+        if requested not in SPLITS:
+            raise ValueError("split must be development or validation")
+        ref["split"] = requested
+        if others - {requested}:
+            moved = db.set_group_split(ref["group"], requested, "a person moved the whole physical card")
+    elif others:
+        ref["split"] = "development" if len(others) > 1 else next(iter(others))
+    elif existing and existing.get("group") == ref["group"] and existing.get("split") in SPLITS:
+        ref["split"] = existing["split"]
+    elif incoming in SPLITS:
+        ref["split"] = incoming
+    else:
+        ref["split"] = split_for_group(ref["group"])
+    return {"split": ref["split"], "moved_in_group": moved}
+
+
+def regroup(db, card_ids: list[str], group: Optional[str], split: Optional[str] = None) -> dict:
+    """Put the references of these cards (both sides) into one explicit group (group None: back
+    to each card's default group). The group ends up in one split: a person's split if given,
+    else the split already shared by all of them, else development when they disagree (some
+    may already have been used for tuning)."""
+    if split is not None and split not in SPLITS:
+        raise ValueError("split must be development or validation")
+    refs = [r for r in db.references() if r["card_id"] in set(card_ids)]
+    if not refs:
+        raise LookupError("no references for these cards")
+    keys = set()
+    for r in refs:
+        card = db.get_card(r["card_id"])
+        key, src = card_group(card, group) if card else group_key(r["card_id"], None, group)
+        r.update(group=key, group_source=src)
+        keys.add(key)
+    out = {"groups": sorted(keys), "references": len(refs), "moved": 0}
+    for key in keys:
+        members = [r for r in refs if r["group"] == key]
+        current = {r["split"] for r in members} | db.group_splits(key)
+        target = split or (next(iter(current)) if len(current) == 1 else "development")
+        for r in members:
+            if r["split"] != target:
+                r["split_changed"] = {"from": r["split"], "reason": "regrouped: a group has one split"}
+                r["split"] = target
+                out["moved"] += 1
+            db.put_reference(r)
+        out["moved"] += db.set_group_split(key, target, "regrouped: a group has one split")
+    return out
+
+
 def _image(card, side: str):
     return card.path if side == "front" else card.back_path
 
 
 def build_reference(card, side: str, reason: str, note: Optional[str] = None, split: Optional[str] = None,
-                    verified_by: Optional[str] = None, existing: Optional[dict] = None) -> dict:
+                    verified_by: Optional[str] = None, existing: Optional[dict] = None,
+                    group: Optional[str] = None, sibling: Optional[dict] = None) -> dict:
     """A reference from the card's current guides on one side: the person's manual guides when
     saved, else the automatic guides they confirm (only edges the automatic measurement found)."""
     if reason not in REASONS:
@@ -96,9 +175,14 @@ def build_reference(card, side: str, reason: str, note: Optional[str] = None, sp
         raise ValueError("the guides do not measure any axis (place outer and inner guides on both opposite edges)")
     sha = (existing or {}).get("image_sha256") or sha256_file(_image(card, side))
     name = card.identification.name if card.identification else None
+    # keep an explicit group already given to this card unless a new one is named
+    # (or to the card's other side: sibling)
+    keep = next((r.get("group") for r in (existing, sibling) if r and r.get("group_source") == "manual"), None)
+    gkey, gsrc = card_group(card, group or (keep[len("manual:"):] if keep else None))
     return {"format_version": FORMAT_VERSION, "card_id": card.id, "sku": card.sku, "name": name, "side": side,
             "image_sha256": sha, "image_file": Path(_image(card, side) or "").name or None,
-            "split": split or (existing or {}).get("split") or split_for(sha),
+            "group": gkey, "group_source": gsrc,
+            "split": split or (existing or {}).get("split") or split_for_group(gkey),
             "source": src, "reason": reason, "note": (note or "").strip() or None,
             "verified_by": verified_by or "owner", "verified_at": time.time(),
             "layout": meas.get("layout") or "standard",
@@ -156,7 +240,7 @@ def import_doc(db, doc: dict, cards: list) -> dict:
         raise ValueError("not a centering reference export this version understands")
     by_id = {c.id: c for c in cards}
     sha_index: Optional[dict] = None
-    stored, unmatched = 0, []
+    stored, unmatched, regrouped = 0, [], 0
     for ref in doc.get("references") or []:
         side, sha = ref.get("side"), ref.get("image_sha256")
         if side not in ("front", "back") or not sha or not ref.get("axes"):
@@ -175,11 +259,17 @@ def import_doc(db, doc: dict, cards: list) -> dict:
         if not card:
             unmatched.append({"card_id": ref.get("card_id"), "side": side, "why": "no scan with this SHA-256"})
             continue
-        r = {**ref, "card_id": card.id, "split": ref.get("split") if ref.get("split") in SPLITS else split_for(sha),
-             "imported_at": time.time()}
+        explicit = ref["group"][len("manual:"):] if ref.get("group_source") == "manual" and ref.get("group") else None
+        gkey, gsrc = card_group(card, explicit)
+        r = {**ref, "card_id": card.id, "group": gkey, "group_source": gsrc, "imported_at": time.time()}
+        before = ref.get("split")
+        assign_split(db, r, existing=db.get_reference(card.id, side), incoming=before)
+        if before in SPLITS and r["split"] != before:
+            r["split_changed"] = {"from": before, "reason": "imported into a physical card group with the other split"}
+            regrouped += 1
         db.put_reference(r)
         stored += 1
-    return {"stored": stored, "unmatched": unmatched}
+    return {"stored": stored, "unmatched": unmatched, "split_changed_to_match_group": regrouped}
 
 
 def rerun(db, refs: list[dict], measure) -> dict:
@@ -200,7 +290,8 @@ def rerun(db, refs: list[dict], measure) -> dict:
 
 
 def _row_head(ref: dict) -> dict:
-    return {k: ref.get(k) for k in ("card_id", "sku", "name", "side", "split", "reason", "source", "verified_at")}
+    return {k: ref.get(k) for k in ("card_id", "sku", "name", "side", "split", "reason", "source", "verified_at",
+                                    "group", "group_source")}
 
 
 def dumps(doc: dict) -> str:

@@ -20,6 +20,13 @@ router = APIRouter(prefix="/api", tags=["calibration"])
 class Verify(BaseModel):
     reason: str
     note: Optional[str] = None
+    split: Optional[str] = None       # moves the whole physical card group
+    group: Optional[str] = None       # explicit physical card group (identity uncertain)
+
+
+class Regroup(BaseModel):
+    card_ids: list[str]
+    group: Optional[str] = None       # None: back to each card's default group
     split: Optional[str] = None
 
 
@@ -47,12 +54,32 @@ def verify(card_id: str, side: str, body: Verify):
     _side(side)
     c = _card(card_id)
     db = get_database()
+    existing = db.get_reference(card_id, side)
+    if body.split is not None and body.split not in cal.SPLITS:
+        raise HTTPException(400, "split must be development or validation")
     try:
-        ref = cal.build_reference(c, side, body.reason, body.note, body.split, existing=db.get_reference(card_id, side))
+        ref = cal.build_reference(c, side, body.reason, body.note, None, existing=existing, group=body.group,
+                                  sibling=db.get_reference(card_id, "back" if side == "front" else "front"))
     except ValueError as e:
         raise HTTPException(409 if "first" in str(e) or "do not measure" in str(e) else 400, str(e))
+    info = cal.assign_split(db, ref, body.split, existing=existing)
     db.put_reference(ref)
-    return {"reference": ref, "compare": cal.compare(ref, ((c.details or {}).get("centering") or {}).get(side))}
+    return {"reference": ref, "group": {"key": ref["group"], "source": ref["group_source"], **info},
+            "compare": cal.compare(ref, ((c.details or {}).get("centering") or {}).get(side))}
+
+
+@router.put("/calibration/group")
+def regroup(body: Regroup):
+    """Declare that these cards are one physical card (or reset them to their default groups);
+    their references then share one split."""
+    if not body.card_ids:
+        raise HTTPException(400, "card_ids is empty")
+    try:
+        return cal.regroup(get_database(), body.card_ids, body.group, body.split)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @router.delete("/cards/{card_id}/centering/reference/{side}")
@@ -77,6 +104,7 @@ def references(split: Optional[str] = None):
         rows.append({**cal._row_head(ref), "note": ref.get("note"), "auto_version": auto.get("version"),
                      "compare": cal.compare(ref, auto), "axes": ref.get("axes")})
     return {"rows": rows, "summary": cal.summarize(rows), "version": centering.VERSION,
+            "group_conflicts": db.reference_group_conflicts(),
             "last_rerun": db.get_setting("calibration_last_rerun")}
 
 

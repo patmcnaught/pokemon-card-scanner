@@ -227,3 +227,7 @@ Rejected: entering remembered BGS figures.
 Why: two scans of the same 22 cards differ by up to 0.03 in corner "missing" (p95), so a corner just over the 0.10 minor limit flipped a card between no suggestion and Lightly Played; a dark corner at contrast 39 crossed the silhouette's fixed threshold and read as Heavily Played. Dark corners are now outlined at half their own contrast, and corners within the measured repeat noise of the limit block Near Mint and ask for a look without making a grade.
 Rejected: raising the minor limit (would hide real wear just above it).
 
+## 2026-12-31: Calibration splits by physical card group, not by scan (milestone 10 integrity fix)
+Why: the first calibration version chose each reference's split from its own scan hash, so the front and back of one card, or a card and its rescan, could fall in different splits: tuning on one would leak into the validation of the other. References now carry a group (catalog product by default, else the inventory record, or a name a person gives when identity is uncertain), a group always has exactly one split (moved as a whole), mixed groups found at startup or on import go to development, and the database reports any group in two splits (tests assert none).
+Rejected: grouping by image similarity (uncertain matches would silently merge or split cards); a split per inventory record only (a rescan is a new record).
+

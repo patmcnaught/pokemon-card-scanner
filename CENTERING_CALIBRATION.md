@@ -104,9 +104,17 @@ recomputed, so nothing a person placed is lost.
 4. References live in their own table (`centering_references`): card, side, scan SHA-256, the
    guides with the geometry they refer to, the ratios, reason, note, the automatic result at the
    time, and a split. Reprocessing, re-measurement, restarts and upgrades do not touch them.
-5. **Splits.** 30% of references go to `validation`, chosen once from the scan hash (a person can
-   set it when verifying). Tune only against development references; validation references are
-   for reporting.
+5. **Splits are per physical card.** Every reference belongs to a group: the catalog product by
+   default (front, back and every rescan of an identified card; different copies of one product
+   also share a group, which only makes the split coarser), else the inventory record (front and
+   back of an unidentified card). When identity is uncertain, name the group while verifying
+   ("same physical card as") or with `PUT /api/calibration/group` (card ids, group name). A group
+   always has one split: 30% of groups go to `validation`, chosen once from a hash of the group
+   key; a person moving one side moves the whole group; cards regrouped or imported into a group
+   take its split, and a group found in both splits goes to development (part of it may already
+   have been used for tuning), recorded in each moved reference (`split_changed`). References made
+   before groups existed are grouped the same way at startup. Tune only against development
+   references; validation references are for reporting.
 6. **Calibration tab** (`g c`): every reference with the stored automatic result, error and whether
    it is inside the stated uncertainty (plus 0.5 points for guide placement), summaries per split,
    **Re-run current detector** (fresh measurements on every reference scan; card data unchanged),

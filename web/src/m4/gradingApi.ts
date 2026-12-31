@@ -190,6 +190,8 @@ export interface Reference {
   source: "manual" | "automatic_confirmed";
   verified_at: number;
   axes: Record<string, Axis>;
+  group?: string;
+  group_source?: string;
 }
 
 export interface CompareRow {
@@ -225,6 +227,8 @@ export interface CalRow {
   verified_at: number;
   auto_version?: string;
   version?: string;
+  group?: string;
+  group_source?: string;
   error?: string;
   compare: Record<string, CompareRow>;
 }
@@ -272,9 +276,9 @@ export const grading = {
     return req<CandidateList>(`/grading/candidates${qs ? `?${qs}` : ""}`);
   },
   measureAll: () => req<{ queued: number; unmeasured: number; outdated: number; version: string }>(`/grading/measure-all`, { method: "POST" }),
-  verify: (id: string, side: "front" | "back", reason: string, note?: string, split?: string) =>
-    req<{ reference: Reference; compare: Record<string, CompareRow> }>(`/cards/${enc(id)}/centering/reference/${side}`,
-      { method: "PUT", body: JSON.stringify({ reason, note, split }) }),
+  verify: (id: string, side: "front" | "back", reason: string, note?: string, split?: string, group?: string) =>
+    req<{ reference: Reference; compare: Record<string, CompareRow>; group: { key: string; source: string; split: string } }>(
+      `/cards/${enc(id)}/centering/reference/${side}`, { method: "PUT", body: JSON.stringify({ reason, note, split, group }) }),
   unverify: (id: string, side: "front" | "back") =>
     req<{ deleted: boolean }>(`/cards/${enc(id)}/centering/reference/${side}`, { method: "DELETE" }),
   references: (split?: string) =>

@@ -101,7 +101,7 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
   const [presetName, setPresetName] = useState<string | null>(null);
   const [saved, setSaved] = useState<string>("");
   const [needIdx, setNeedIdx] = useState(-1);
-  const [verifying, setVerifying] = useState<{ reason: string; note: string } | null>(null);
+  const [verifying, setVerifying] = useState<{ reason: string; note: string; group: string } | null>(null);
   const keys = useMemo(loadInspectorKeys, []);
   const saveTimer = useRef<number | null>(null);
   const guidesRef = useRef(guides);
@@ -184,7 +184,7 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
     const hasManual = !!data?.manual?.[active]?.status || !!g?.touched.length;
     const autoAbstained = data?.auto?.[active]?.status === "abstained" ||
       Object.values(data?.auto?.[active]?.axes || {}).some((a) => a.status !== "measured");
-    setVerifying({ reason: !hasManual ? "automatic_correct" : autoAbstained ? "automatic_abstained" : "other", note: "" });
+    setVerifying({ reason: !hasManual ? "automatic_correct" : autoAbstained ? "automatic_abstained" : "other", note: "", group: "" });
   }, [active, data]);
 
   const submitVerify = useCallback(async () => {
@@ -194,9 +194,10 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
         if (saveTimer.current) window.clearTimeout(saveTimer.current);
         await saveNow(pendingSave.current);
       }
-      const r = await grading.verify(cardId, active, verifying.reason, verifying.note || undefined);
+      const r = await grading.verify(cardId, active, verifying.reason, verifying.note || undefined, undefined,
+        verifying.group.trim() || undefined);
       setData(await grading.centering(cardId));
-      setSaved(`${active} verified as a ${r.reference.split} reference`);
+      setSaved(`${active} verified as a ${r.reference.split} reference (physical card group ${r.group.key})`);
       setVerifying(null);
     } catch (e) {
       setSaved(`not verified: ${(e as Error).message}`);
@@ -402,6 +403,8 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
             {Object.entries(CAL_REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <input value={verifying.note} onChange={(e) => setVerifying({ ...verifying, note: e.target.value })} placeholder="note (optional)" size={28} aria-label="note" />
+          <input value={verifying.group} onChange={(e) => setVerifying({ ...verifying, group: e.target.value })} size={22} aria-label="physical card group"
+            placeholder="same physical card as (optional)" title="Name shared by every scan of one physical card when its identity is uncertain; front, back and rescans of one card always share a split" />
           <button className="btn sm" type="submit">Save reference <kbd>Enter</kbd></button>
           <button className="btn sm ghost" type="button" onClick={() => setVerifying(null)}>Cancel <kbd>Esc</kbd></button>
         </form>

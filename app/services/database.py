@@ -247,6 +247,7 @@ class DatabaseService:
                 )
             """)
         self._migrate_set_aside_decisions()
+        self._migrate_reference_groups()
 
     # Session operations
 
@@ -933,16 +934,82 @@ class DatabaseService:
         return len(rows)
 
     # Centering reference measurements (calibration)
+    def _migrate_reference_groups(self) -> int:
+        """Calibration references are split by physical card (group), not by scan: the front,
+        the back and every rescan of one card must be in the same split, or tuning on one of
+        them leaks into the validation of another. Adds the group column, gives references
+        without a group the default group of their card (calibration.group_key), and puts any
+        group whose references sit in both splits into development (some of it may already have
+        been used for tuning), recording the change in the reference."""
+        import json as _j
+        from app.services import calibration as _cal
+        with self._get_conn() as conn:
+            cols = [r[1] for r in conn.execute("PRAGMA table_info(centering_references)")]
+            if "group_key" not in cols:
+                conn.execute("ALTER TABLE centering_references ADD COLUMN group_key TEXT")
+            rows = conn.execute("SELECT card_id, side, data, group_key FROM centering_references").fetchall()
+            changed = 0
+            for r in rows:
+                if r["group_key"]:
+                    continue
+                ref = _j.loads(r["data"])
+                c = conn.execute("SELECT catalog_entry FROM cards WHERE id = ?", (r["card_id"],)).fetchone()
+                pid = (_j.loads(c["catalog_entry"] or "{}") or {}).get("product_id") if c else None
+                key, src = _cal.group_key(r["card_id"], pid, ref.get("group") if ref.get("group_source") == "manual" else None)
+                ref.update(group=key, group_source=src)
+                conn.execute("UPDATE centering_references SET group_key = ?, data = ? WHERE card_id = ? AND side = ?",
+                             (key, _j.dumps(ref), r["card_id"], r["side"]))
+                changed += 1
+            for g in [x[0] for x in conn.execute("SELECT group_key FROM centering_references GROUP BY group_key "
+                                                 "HAVING COUNT(DISTINCT split) > 1")]:
+                for r in conn.execute("SELECT card_id, side, data, split FROM centering_references WHERE group_key = ?", (g,)).fetchall():
+                    if r["split"] == "development":
+                        continue
+                    ref = _j.loads(r["data"])
+                    ref.update(split="development", split_changed={"from": r["split"], "reason": "group was in both splits"})
+                    conn.execute("UPDATE centering_references SET split = 'development', data = ? WHERE card_id = ? AND side = ?",
+                                 (_j.dumps(ref), r["card_id"], r["side"]))
+                    changed += 1
+        return changed
+
     def put_reference(self, ref: dict) -> None:
         import json as _j
         import time as _t
         now = _t.time()
         with self._get_conn() as conn:
-            conn.execute("INSERT INTO centering_references (card_id, side, image_sha256, split, verified_at, updated_at, data) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(card_id, side) DO UPDATE SET image_sha256 = excluded.image_sha256, "
-                         "split = excluded.split, verified_at = excluded.verified_at, updated_at = ?, data = excluded.data",
+            conn.execute("INSERT INTO centering_references (card_id, side, image_sha256, split, verified_at, updated_at, data, group_key) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(card_id, side) DO UPDATE SET image_sha256 = excluded.image_sha256, "
+                         "split = excluded.split, verified_at = excluded.verified_at, updated_at = ?, data = excluded.data, "
+                         "group_key = excluded.group_key",
                          (ref["card_id"], ref["side"], ref.get("image_sha256"), ref["split"], ref.get("verified_at") or now, now,
-                          _j.dumps(ref), now))
+                          _j.dumps(ref), ref.get("group"), now))
+
+    def group_splits(self, group: str, exclude: Optional[tuple] = None) -> set:
+        """Splits used by a group's references (other than exclude = (card_id, side))."""
+        with self._get_conn() as conn:
+            rows = conn.execute("SELECT card_id, side, split FROM centering_references WHERE group_key = ?", (group,)).fetchall()
+        return {r["split"] for r in rows if not exclude or (r["card_id"], r["side"]) != tuple(exclude)}
+
+    def set_group_split(self, group: str, split: str, reason: str) -> int:
+        """Move every reference of a group to one split (the group moves as a whole)."""
+        import json as _j
+        n = 0
+        with self._get_conn() as conn:
+            for r in conn.execute("SELECT card_id, side, data, split FROM centering_references WHERE group_key = ?", (group,)).fetchall():
+                if r["split"] == split:
+                    continue
+                ref = _j.loads(r["data"])
+                ref.update(split=split, split_changed={"from": r["split"], "reason": reason})
+                conn.execute("UPDATE centering_references SET split = ?, data = ? WHERE card_id = ? AND side = ?",
+                             (split, _j.dumps(ref), r["card_id"], r["side"]))
+                n += 1
+        return n
+
+    def reference_group_conflicts(self) -> list[str]:
+        """Groups with references in more than one split (must always be empty)."""
+        with self._get_conn() as conn:
+            return [r[0] for r in conn.execute("SELECT group_key FROM centering_references GROUP BY group_key "
+                                               "HAVING COUNT(DISTINCT split) > 1")]
 
     def get_reference(self, card_id: str, side: str) -> Optional[dict]:
         import json as _j
