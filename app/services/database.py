@@ -231,6 +231,21 @@ class DatabaseService:
                 )
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_grading_events_card ON grading_events(card_id, id)")
+            # Milestone 10: human-verified centering reference measurements (calibration). Their
+            # own table, like reservations: reprocessing, re-measurement and upgrades rewrite card
+            # rows and detail keys, never this. data holds guides, image geometry and ratios.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS centering_references (
+                    card_id TEXT NOT NULL,
+                    side TEXT NOT NULL,
+                    image_sha256 TEXT,
+                    split TEXT NOT NULL,
+                    verified_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    data TEXT NOT NULL,
+                    PRIMARY KEY (card_id, side)
+                )
+            """)
         self._migrate_set_aside_decisions()
 
     # Session operations
@@ -916,6 +931,36 @@ class DatabaseService:
                              (r["id"],))
         self.last_reservation_backup = dest
         return len(rows)
+
+    # Centering reference measurements (calibration)
+    def put_reference(self, ref: dict) -> None:
+        import json as _j
+        import time as _t
+        now = _t.time()
+        with self._get_conn() as conn:
+            conn.execute("INSERT INTO centering_references (card_id, side, image_sha256, split, verified_at, updated_at, data) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(card_id, side) DO UPDATE SET image_sha256 = excluded.image_sha256, "
+                         "split = excluded.split, verified_at = excluded.verified_at, updated_at = ?, data = excluded.data",
+                         (ref["card_id"], ref["side"], ref.get("image_sha256"), ref["split"], ref.get("verified_at") or now, now,
+                          _j.dumps(ref), now))
+
+    def get_reference(self, card_id: str, side: str) -> Optional[dict]:
+        import json as _j
+        with self._get_conn() as conn:
+            r = conn.execute("SELECT data FROM centering_references WHERE card_id = ? AND side = ?", (card_id, side)).fetchone()
+        return _j.loads(r["data"]) if r else None
+
+    def references(self, split: Optional[str] = None) -> list[dict]:
+        import json as _j
+        q, args = "SELECT data FROM centering_references", ()
+        if split:
+            q, args = q + " WHERE split = ?", (split,)
+        with self._get_conn() as conn:
+            return [_j.loads(r["data"]) for r in conn.execute(q + " ORDER BY verified_at", args)]
+
+    def delete_reference(self, card_id: str, side: str) -> bool:
+        with self._get_conn() as conn:
+            return conn.execute("DELETE FROM centering_references WHERE card_id = ? AND side = ?", (card_id, side)).rowcount > 0
 
     def get_reservation(self, card_id: str) -> Optional[dict]:
         with self._get_conn() as conn:

@@ -296,7 +296,7 @@ def against_refs(res, refs) -> str:
                 cover += 1
                 e = abs(v["first_pct"] - rv["first_pct"])
                 errs.append(e)
-                wrong = e > max(v["uncertainty_pts"], 0.5) + 0.5
+                wrong = e > v["uncertainty_pts"] + 0.5      # calibration.REFERENCE_UNC_PTS
                 if wrong:
                     conf_wrong.append(f"{r['position']} {side} {k}")
                 rows.append(f"| {r['position']} | {r.get('name')} | {side} | {k} | {v['ratio']} ±{v['uncertainty_pts']:.1f} | "

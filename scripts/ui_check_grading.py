@@ -294,6 +294,67 @@ def main():
         pg.goto(a.base + "/#/settings")
         pg.wait_for_timeout(500)
         check("inspector shortcuts are configurable in Settings", pg.locator("h4", has_text="Centering inspector shortcuts").count() == 1)
+        # ---------------------------------------------------------------- milestone 10
+        pg.goto(a.base + "/#/grading")
+        pg.wait_for_selector(".gr-thumb", timeout=10000)
+        pg.wait_for_timeout(500)
+        row_fa = pg.locator(".gr-table tbody tr", has=pg.locator("td.mono", has_text=api(a.base, f"/api/cards/{ids[2]}/centering")["sku"] or "zz"))
+        check("Measured column shows what needs a person", pg.locator("th", has_text="Measured").count() == 1
+              and "needs you" in (row_fa.first.inner_text() if row_fa.count() else ""))
+        pg.select_option("select[aria-label='measurement completeness']", "needs")
+        pg.wait_for_timeout(700)
+        rows = pg.locator(".gr-table tbody tr").all_inner_texts()
+        check("completeness filter: only cards that need a person", rows and all("needs you" in r for r in rows), str(len(rows)))
+        pg.screenshot(path=str(shots / "m10-grading-needs.png"))
+        pg.select_option("select[aria-label='measurement completeness']", "")
+        pg.wait_for_timeout(500)
+        pg.locator(".gr-table tbody tr").first.click()
+        pg.keyboard.press("n")
+        pg.wait_for_selector(".ci-panel", timeout=8000)
+        pg.wait_for_timeout(1200)
+        chip = pg.locator(".ci-bar .chip", has_text="Needs you").inner_text()
+        check("N opens the next card that needs a person, with the count", int(chip.split()[2]) >= 2, chip)
+        pg.keyboard.press("n")
+        pg.wait_for_timeout(500)
+        z = pg.locator(".ci-bar .mono.small").inner_text()
+        check("N in the inspector focuses the first unmeasured edge (zoomed in, guide selected)",
+              float(z.split()[1].rstrip("x")) >= 8 and pg.locator(".ci-needs .link.on").count() == 1
+              and "selected: inner" in pg.locator(".ci-panel.active .ci-read").inner_text(), z)
+        pg.screenshot(path=str(shots / "m10-inspector-needs.png"))
+        for _ in range(2):
+            pg.keyboard.press("Shift+ArrowRight" if "left" in pg.locator(".ci-needs .link.on").inner_text() else "Shift+ArrowLeft")
+        pg.keyboard.press("n")
+        pg.wait_for_timeout(300)
+        for _ in range(2):
+            pg.keyboard.press("Shift+ArrowLeft" if "right" in pg.locator(".ci-needs .link.on").inner_text() else "Shift+ArrowRight")
+        pg.wait_for_timeout(1000)
+        check("a person's guides are drawn apart from automatic ones", pg.locator(".ci-panel.active .gl.man").count() >= 2
+              and pg.locator(".ci-panel.active .gl.ghost").count() >= 4,
+              f"{pg.locator('.ci-panel.active .gl.man').count()} manual, {pg.locator('.ci-panel.active .gl.ghost').count()} automatic")
+        pg.keyboard.press("0")
+        pg.keyboard.press("v")
+        pg.wait_for_timeout(300)
+        check("V opens the verify form with a reason", pg.locator(".ci-verify select[aria-label='reason']").count() == 1)
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(1200)
+        check("Enter stores a verified reference", pg.locator(".ci-panel .tag.ok", has_text="verified reference").count() >= 1
+              and "verified as a" in pg.locator(".ci-presets").inner_text(), pg.locator(".ci-presets").inner_text()[-80:])
+        pg.screenshot(path=str(shots / "m10-inspector-verified.png"))
+        pg.keyboard.press("Escape")
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(300)
+        pg.goto(a.base + "/#/calibration")
+        pg.wait_for_selector(".cal-tab", timeout=8000)
+        pg.wait_for_timeout(800)
+        check("calibration view lists the reference", pg.locator(".cal-tab tbody tr").count() >= 1
+              and pg.locator(".cal-tab tbody td.empty").count() == 0)
+        pg.locator("button", has_text="Re-run current detector").click()
+        pg.wait_for_timeout(4000)
+        check("re-run compares the current detector without changing cards", "re-ran" in pg.locator(".cal").inner_text())
+        pg.screenshot(path=str(shots / "m10-calibration.png"))
+        exp = api(a.base, "/api/calibration/export")
+        check("export holds the reference (private JSON, no images)", exp.get("format") == "pcs-centering-references"
+              and len(exp.get("references") or []) >= 1 and "data:image" not in json.dumps(exp) and len(json.dumps(exp)) < 200_000)
         check("no page errors", not errors, "; ".join(errors[:3]))
         b.close()
     failed = [r for r in RESULTS if not r[1]]

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as RPointerEvent } from "react";
 import {
-  PAIRS, SIDE_NAMES, VERDICT_LABEL, axisLabel, centeringImage, grading, liveAxes, verdictOf,
+  CAL_REASONS, PAIRS, SIDE_NAMES, VERDICT_LABEL, axisLabel, centeringImage, grading, liveAxes, verdictOf,
 } from "./gradingApi";
 import type { Axis, CenteringData, Frac, Layout, SideMeasure, SideName } from "./gradingApi";
 import { INSPECTOR_LABELS, isTyping, keyLabel, loadInspectorKeys, resolveIn } from "./keys";
@@ -14,7 +14,8 @@ import type { InspectorAction } from "./keys";
 type Face = "front" | "back";
 type GuideSet = "outer" | "inner";
 interface Sel { set: GuideSet; side: SideName }
-interface Guides { outer: Frac; inner: Frac; touched: string[]; detected: string[] }
+interface Guides { outer: Frac; inner: Frac; touched: string[]; detected: string[]; fromManual: boolean }
+interface Need { face: Face; side: SideName; why: string }
 interface View { z: number; cx: number; cy: number }
 const MODES = ["normal", "gray", "edges", "sharpen"] as const;
 type Mode = (typeof MODES)[number];
@@ -42,6 +43,27 @@ const loadPresets = (): Preset[] => {
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const isV = (s: SideName) => s === "left" || s === "right";
 
+// Edges that need a person: the edges of every axis the effective measurement did not measure
+// (in layout order), with the reason the automatic measurement gave.
+function needsOf(d: CenteringData | null, layout: Layout): Need[] {
+  if (!d) return [];
+  const out: Need[] = [];
+  for (const face of ["front", "back"] as Face[]) {
+    if (face === "back" && !d.has_back) continue;
+    const eff = d.effective?.[face];
+    for (const [a, b] of PAIRS[layout]) {
+      const ax = eff?.axes?.[`${a}_${b}`];
+      if (ax?.status === "measured") continue;
+      for (const s of [a, b]) {
+        const bd = eff?.borders?.[s];
+        if (bd?.measured) continue;
+        out.push({ face, side: s, why: bd?.why || ax?.why || eff?.why || "not measured" });
+      }
+    }
+  }
+  return out;
+}
+
 function initGuides(m: SideMeasure | null | undefined, auto: SideMeasure | null | undefined): Guides {
   const src = m && m.outer && Object.keys(m.outer).length ? m : auto;
   const outer: Frac = { ...(src?.outer || {}) };
@@ -57,7 +79,7 @@ function initGuides(m: SideMeasure | null | undefined, auto: SideMeasure | null 
       inner[s] = (outer[s] as number) + (s === "left" || s === "top" ? inset : -inset);
     }
   }
-  return { outer, inner, touched: [], detected };
+  return { outer, inner, touched: [], detected, fromManual: src === m && !!m };
 }
 
 export function CenteringInspector({ cardId, onClose, title }: { cardId: string; onClose: () => void; title?: string }) {
@@ -78,6 +100,8 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
   const [presets, setPresets] = useState<Preset[]>(loadPresets);
   const [presetName, setPresetName] = useState<string | null>(null);
   const [saved, setSaved] = useState<string>("");
+  const [needIdx, setNeedIdx] = useState(-1);
+  const [verifying, setVerifying] = useState<{ reason: string; note: string } | null>(null);
   const keys = useMemo(loadInspectorKeys, []);
   const saveTimer = useRef<number | null>(null);
   const guidesRef = useRef(guides);
@@ -111,9 +135,9 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
     };
   }, [cardId, adopt]);
 
-  const persist = useCallback((face: Face) => {
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(async () => {
+  const pendingSave = useRef<Face | null>(null);
+  const saveNow = useCallback(async (face: Face) => {
+      pendingSave.current = null;
       const g = guidesRef.current?.[face];
       if (!g) return;
       // only guides that were detected or that a person placed: placeholders are never measurements
@@ -127,8 +151,57 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
       } catch (e) {
         setSaved(`not saved: ${(e as Error).message}`);
       }
-    }, 450);
   }, [cardId, layout]);
+  const persist = useCallback((face: Face) => {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    pendingSave.current = face;
+    saveTimer.current = window.setTimeout(() => { void saveNow(face); }, 450);
+  }, [saveNow]);
+
+  const needs = useMemo(() => needsOf(data, layout), [data, layout]);
+  const goNeed = useCallback((i: number) => {
+    if (!needs.length) { setSaved("every axis is measured"); return; }
+    const k = ((i % needs.length) + needs.length) % needs.length;
+    const n = needs[k];
+    const g = guidesRef.current?.[n.face];
+    if (!g) return;
+    const o = g.outer as Required<Frac>;
+    const pos: Record<SideName, [number, number]> = {
+      left: [o.left, (o.top + o.bottom) / 2], right: [o.right, (o.top + o.bottom) / 2],
+      top: [(o.left + o.right) / 2, o.top], bottom: [(o.left + o.right) / 2, o.bottom],
+    };
+    const [cx, cy] = pos[n.side];
+    setActive(n.face);
+    setSel({ set: "inner", side: n.side });
+    setStop(null);
+    setView((v) => ({ z: Math.max(v.z, 8), cx, cy }));
+    setNeedIdx(k);
+    setSaved(`${n.face} ${n.side}: ${n.why}`);
+  }, [needs]);
+
+  const startVerify = useCallback(() => {
+    const g = guidesRef.current?.[active];
+    const hasManual = !!data?.manual?.[active]?.status || !!g?.touched.length;
+    const autoAbstained = data?.auto?.[active]?.status === "abstained" ||
+      Object.values(data?.auto?.[active]?.axes || {}).some((a) => a.status !== "measured");
+    setVerifying({ reason: !hasManual ? "automatic_correct" : autoAbstained ? "automatic_abstained" : "other", note: "" });
+  }, [active, data]);
+
+  const submitVerify = useCallback(async () => {
+    if (!verifying) return;
+    try {
+      if (pendingSave.current) {
+        if (saveTimer.current) window.clearTimeout(saveTimer.current);
+        await saveNow(pendingSave.current);
+      }
+      const r = await grading.verify(cardId, active, verifying.reason, verifying.note || undefined);
+      setData(await grading.centering(cardId));
+      setSaved(`${active} verified as a ${r.reference.split} reference`);
+      setVerifying(null);
+    } catch (e) {
+      setSaved(`not verified: ${(e as Error).message}`);
+    }
+  }, [verifying, cardId, active, saveNow]);
 
   const moveGuide = useCallback((face: Face, s: Sel, frac: number, save = false) => {
     setGuides((g) => {
@@ -173,12 +246,20 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
   // keyboard (capture phase: the views underneath never see keys while the inspector is open)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (verifying && (e.key === "Enter" || e.key === "Escape")) {   // verify form: from its fields too
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Enter") void submitVerify();
+        else setVerifying(null);
+        return;
+      }
       if (isTyping(e)) {
         if (e.key === "Escape") (e.target as HTMLElement).blur();
         e.stopPropagation();
         return;
       }
       e.stopPropagation();
+      if (verifying) return;                 // the verify form is open: only Enter or Esc (above)
       if (e.key === "Escape") {
         e.preventDefault();
         if (stop != null) setStop(null);
@@ -225,11 +306,13 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
         case "reviewNext": goStop(stop == null ? 0 : stop + 1); break;
         case "reviewPrev": goStop(stop == null ? STOPS.length - 1 : stop - 1); break;
         case "autoDetect": runAuto(active); break;
+        case "nextUnmeasured": goNeed(e.shiftKey ? needIdx - 1 : needIdx + 1); break;
+        case "verify": startVerify(); break;
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [keys, sel, active, data, view.z, stop, onClose, moveGuide, goStop, runAuto]);
+  }, [keys, sel, active, data, view.z, stop, onClose, moveGuide, goStop, runAuto, goNeed, needIdx, startVerify, verifying, submitVerify]);
 
   const applyPreset = (p: Preset) => {
     setMode(p.mode);
@@ -282,6 +365,12 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
           Corner/edge review <kbd>{keyLabel(keys.reviewNext)}</kbd>
         </button>
         <button className="chip" disabled={busy} onClick={() => runAuto(active)}>Auto {active} <kbd>{keyLabel(keys.autoDetect)}</kbd></button>
+        <button className={`chip ${needs.length ? "warn" : ""}`} onClick={() => goNeed(needIdx + 1)} title="Jump to the next edge the automatic measurement did not measure">
+          Needs you {needs.length} <kbd>{keyLabel(keys.nextUnmeasured)}</kbd>
+        </button>
+        <button className="chip" onClick={startVerify} title="Store this side's guides as a human-verified calibration reference">
+          Verify {active} <kbd>{keyLabel(keys.verify)}</kbd>
+        </button>
         <span className="spacer" />
         <button className="btn sm ghost" onClick={onClose}>Close <kbd>Esc</kbd></button>
       </header>
@@ -303,6 +392,30 @@ export function CenteringInspector({ cardId, onClose, title }: { cardId: string;
         <span className="spacer" />
         <span className="dim small">{saved}</span>
       </div>
+      {verifying && (
+        <form className="ci-verify" onSubmit={(e) => { e.preventDefault(); void submitVerify(); }}>
+          <b>Verify {active} as a reference</b>
+          <span className="dim small">
+            {data?.manual?.[active]?.status || guides?.[active]?.touched.length ? "your guides" : "the automatic guides"} on the {active} become calibration data
+          </span>
+          <select autoFocus value={verifying.reason} onChange={(e) => setVerifying({ ...verifying, reason: e.target.value })} aria-label="reason">
+            {Object.entries(CAL_REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <input value={verifying.note} onChange={(e) => setVerifying({ ...verifying, note: e.target.value })} placeholder="note (optional)" size={28} aria-label="note" />
+          <button className="btn sm" type="submit">Save reference <kbd>Enter</kbd></button>
+          <button className="btn sm ghost" type="button" onClick={() => setVerifying(null)}>Cancel <kbd>Esc</kbd></button>
+        </form>
+      )}
+      {needs.length > 0 && !verifying && (
+        <div className="ci-needs small">
+          <span className="warn-t">Needs you:</span>{" "}
+          {needs.map((n, i) => (
+            <button key={`${n.face}${n.side}`} className={`link ${i === needIdx ? "on" : ""}`} onClick={() => goNeed(i)} title={n.why}>
+              {n.face} {n.side}
+            </button>
+          ))}
+        </div>
+      )}
       {err && <div className="empty err-t">{err}</div>}
       {!data || !guides ? (
         !err && <div className="empty big">Measuring…</div>
@@ -414,6 +527,17 @@ function Panel(p: {
     if (isV(s)) return [(o.top + 0.08 * (o.bottom - o.top)) * H, (o.top + 0.92 * (o.bottom - o.top)) * H];
     return [(o.left + 0.08 * (o.right - o.left)) * W, (o.left + 0.92 * (o.right - o.left)) * W];
   };
+  // the automatic guides, faint and dotted, under a person's guides (to compare the two)
+  const ghosts = () => {
+    if (!auto || !(guides.fromManual || guides.touched.length)) return null;
+    return (["outer", "inner"] as GuideSet[]).flatMap((set) =>
+      SIDE_NAMES.filter((s) => auto[set]?.[s] != null && (set === "outer" || auto.borders?.[s]?.measured)).map((s) => {
+        const f = auto[set]![s] as number;
+        const [a, b] = span(s);
+        const xy = isV(s) ? { x1: f * W, x2: f * W, y1: a, y2: b } : { x1: a, x2: b, y1: f * H, y2: f * H };
+        return <line key={`ghost.${set}.${s}`} {...xy} className={`gl ghost ${set}`} vectorEffect="non-scaling-stroke" />;
+      }));
+  };
   const lines = (keyPrefix: string, withHit: boolean) =>
     (["outer", "inner"] as GuideSet[]).flatMap((set) =>
       SIDE_NAMES.map((s) => {
@@ -421,11 +545,12 @@ function Panel(p: {
         const [a, b] = span(s);
         const k = `${set}.${s}`;
         const placeholder = !guides.detected.includes(k) && !guides.touched.includes(k);
+        const manual = guides.touched.includes(k) || (guides.fromManual && guides.detected.includes(k));
         const on = p.sel?.set === set && p.sel?.side === s;
         const xy = isV(s) ? { x1: f * W, x2: f * W, y1: a, y2: b } : { x1: a, x2: b, y1: f * H, y2: f * H };
         return (
           <g key={`${keyPrefix}${k}`}>
-            <line {...xy} className={`gl ${set} ${on ? "sel" : ""} ${placeholder ? "ph" : ""}`} vectorEffect="non-scaling-stroke" />
+            <line {...xy} className={`gl ${set} ${manual ? "man" : ""} ${on ? "sel" : ""} ${placeholder ? "ph" : ""}`} vectorEffect="non-scaling-stroke" />
             {withHit && (
               <line {...xy} className="ghit" vectorEffect="non-scaling-stroke" style={{ cursor: isV(s) ? "ew-resize" : "ns-resize" }}
                 onPointerDown={(e) => down(e, { set, side: s })} />
@@ -448,7 +573,13 @@ function Panel(p: {
     <section className={`ci-panel ${p.active ? "active" : ""}`} onPointerDown={p.onActivate}>
       <div className="ci-head">
         <b>{face === "front" ? "Front" : "Back"}</b>
-        <span className={`tag ${eff?.source === "manual" ? "warn" : ""}`}>{changed ? "editing" : eff?.source === "manual" ? "manual guides" : "automatic"}</span>
+        <span className={`tag ${eff?.source === "manual" || changed ? "man" : "auto"}`}>{changed ? "editing" : eff?.source === "manual" ? "manual guides" : "automatic"}</span>
+        {data.references?.[face] && (
+          <span className="tag ok" title={`${data.references[face]!.reason.replace(/_/g, " ")}${data.references[face]!.note ? `: ${data.references[face]!.note}` : ""}`}>
+            verified reference ({data.references[face]!.split})
+          </span>
+        )}
+        {auto?.version && <span className="dim small">{auto.version}{auto.print_layout === "full_art" ? " · full art" : ""}</span>}
         {auto?.angle_deg != null && <span className="dim small">rotation corrected {auto.angle_deg.toFixed(2)}°</span>}
         {eff?.confidence && <span className="dim small">confidence {eff.confidence}</span>}
         <span className="spacer" />
@@ -459,6 +590,7 @@ function Panel(p: {
           <img src={src} alt={`${face} scan`} draggable={false} style={{ imageRendering: screenPerPx > 3 ? "pixelated" : "auto" }} />
           {p.showGuides && (
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="ci-svg">
+              {ghosts()}
               {lines("", true)}
             </svg>
           )}

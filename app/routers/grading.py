@@ -77,12 +77,35 @@ def _summary(card, profiles, settings, threshold, reservation=_QUERY) -> dict:
             "condition_suggested": (cond or {}).get("suggested"), "decision": _decision(d),
             "reservation": get_database().get_reservation(card.id) if reservation is _QUERY else reservation,
             "ebay_status": card.ebay_status, "measured": bool(d.get("centering")),
+            **_completeness(sides),
             "measured_at": (d.get("centering") or {}).get("at"), "box": card.box, "row": card.row, "position": card.position}
+
+
+_CONF = {"manual": 4, "high": 3, "medium": 2, "low": 1, "none": 0}
+
+
+def _completeness(sides: dict) -> dict:
+    """How much of the centering is measured, what needs a person (axis and why), and the
+    weakest side's confidence (manual guides count as the strongest)."""
+    needs, n = [], 0
+    for s in ("front", "back"):
+        axes = sides[s].get("axes") or {}
+        for k in ("left_right", "top_bottom", "left_bottom", "top_right"):
+            if k not in axes and not (k in ("left_right", "top_bottom") and not axes):
+                continue
+            a = axes.get(k) or {}
+            if a.get("status") == "measured":
+                n += 1
+            else:
+                needs.append({"side": s, "axis": k, "why": a.get("why") or sides[s].get("why") or "not measured"})
+    confs = [(sides[s].get("source") == "manual" and "manual") or sides[s].get("confidence") or "none" for s in ("front", "back")]
+    return {"axes_measured": n, "axes_total": n + len(needs), "needs": needs,
+            "confidence_min": min(confs, key=lambda c: _CONF.get(c, 0))}
 
 
 @router.get("/grading/candidates")
 def candidates(cls: Optional[str] = None, decision: Optional[str] = None, sort: str = "class", q: str = "",
-               limit: int = 1000):
+               completeness: Optional[str] = None, confidence: Optional[str] = None, limit: int = 1000):
     """Every identified, not removed card with its grading candidate class and reasons."""
     from app.services.review import ReviewService
     db = get_database()
@@ -109,13 +132,26 @@ def candidates(cls: Optional[str] = None, decision: Optional[str] = None, sort: 
         rows = [r for r in rows if r["reservation"]]
     elif decision:
         rows = [r for r in rows if (r["decision"] or {}).get("action") == decision]
+    ccounts = {"complete": sum(1 for r in rows if not r["needs"]), "partial": sum(1 for r in rows if r["needs"] and r["axes_measured"]),
+               "none": sum(1 for r in rows if not r["axes_measured"])}
+    if completeness == "complete":
+        rows = [r for r in rows if not r["needs"]]
+    elif completeness == "needs":
+        rows = [r for r in rows if r["needs"]]
+    elif completeness == "partial":
+        rows = [r for r in rows if r["needs"] and r["axes_measured"]]
+    elif completeness == "none":
+        rows = [r for r in rows if not r["axes_measured"]]
+    if confidence in _CONF:
+        rows = [r for r in rows if _CONF.get(r["confidence_min"], 0) >= _CONF[confidence]]
     order = {k: i for i, k in enumerate(grading.CLASSES)}
     keys = {"class": lambda r: (order[r["class"]], -(r["market"] or 0)),
             "value": lambda r: -(r["market"] or 0),
             "centering": lambda r: max([a["worst"] for a in _worst(r)] or [999]),
             "sku": lambda r: r["sku"] or ""}
     rows.sort(key=keys.get(sort, keys["class"]))
-    return {"total": len(rows), "counts": counts, "decision_counts": dcounts, "items": rows[:limit],
+    return {"total": len(rows), "counts": counts, "decision_counts": dcounts, "completeness_counts": ccounts,
+            "items": rows[:limit],
             "settings": vars(settings), "threshold_usd": thr, "classes": grading.CLASS_LABELS,
             "decisions": grading.DECISION_LABELS}
 
@@ -199,7 +235,14 @@ def card_centering(card_id: str):
             "effective": grading.effective_centering(d), "layout": d.get("centering_layout") or "standard",
             "evaluation": grading.centering_eval(d, profiles, settings.company), "settings": vars(settings),
             "summary": _summary(c, profiles, settings, _threshold(db)), "has_back": bool(c.back_path),
-            "condition": _condition_regions(c)}
+            "condition": _condition_regions(c),
+            "references": {s: _ref_brief(db.get_reference(c.id, s)) for s in ("front", "back")}}
+
+
+def _ref_brief(ref):
+    if not ref:
+        return None
+    return {k: ref.get(k) for k in ("split", "reason", "note", "source", "verified_at", "axes", "guides", "geometry")}
 
 
 def _condition_regions(card) -> dict:

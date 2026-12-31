@@ -158,7 +158,9 @@ export type InspectorAction =
   | "mode"
   | "reviewNext"
   | "reviewPrev"
-  | "autoDetect";
+  | "autoDetect"
+  | "nextUnmeasured"
+  | "verify";
 
 export const INSPECTOR_LABELS: Record<InspectorAction, string> = {
   guides: "Show or hide guides",
@@ -175,6 +177,8 @@ export const INSPECTOR_LABELS: Record<InspectorAction, string> = {
   reviewNext: "Edge and corner review: next stop",
   reviewPrev: "Edge and corner review: previous stop",
   autoDetect: "Automatic detection again (clears this side's manual guides)",
+  nextUnmeasured: "Next edge that needs a person (not measured automatically)",
+  verify: "Verify this side's guides as a calibration reference",
 };
 
 export const INSPECTOR_DEFAULTS: Record<InspectorAction, string> = {
@@ -192,6 +196,8 @@ export const INSPECTOR_DEFAULTS: Record<InspectorAction, string> = {
   reviewNext: "r",
   reviewPrev: "e",
   autoDetect: "a",
+  nextUnmeasured: "n",
+  verify: "v",
 };
 
 const ISTORE = "pcs.inspector.keys.v1";

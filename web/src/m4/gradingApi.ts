@@ -32,6 +32,11 @@ export interface Axis {
   worst_pct?: number;
   uncertainty_pts?: number;
   why?: string;
+  widths_mm?: Record<string, number | null>;
+  widths_px?: Record<string, number | null>;
+  method?: string;
+  samples?: Record<string, number | null>;
+  confidence_score?: number;
 }
 
 export interface Border {
@@ -43,6 +48,11 @@ export interface Border {
   strips?: number;
   why?: string;
   manual?: boolean;
+  method?: string;
+  clean_strips?: number;
+  text_strips?: number;
+  line_support_mm?: number;
+  samples?: { at: number; state: "used" | "rejected" | "text" | "no_edge" | "found"; mm?: number }[];
 }
 
 export interface SideMeasure {
@@ -58,6 +68,8 @@ export interface SideMeasure {
   axes?: Record<string, Axis>;
   confidence?: string;
   layout?: Layout;
+  version?: string;
+  print_layout?: string;
 }
 
 export interface Verdict {
@@ -115,6 +127,10 @@ export interface Candidate {
   reservation: { card_id: string; reserved_at: number; note?: string | null; source?: string | null } | null;
   ebay_status: string;
   measured: boolean;
+  axes_measured: number;
+  axes_total: number;
+  needs: { side: "front" | "back"; axis: string; why: string }[];
+  confidence_min: string;
   box: number | null;
   row: number | null;
   position: number | null;
@@ -124,6 +140,7 @@ export interface CandidateList {
   total: number;
   counts: Record<string, number>;
   decision_counts: Record<string, number>;
+  completeness_counts?: Record<string, number>;
   items: Candidate[];
   threshold_usd: number;
   settings: GradingSettings;
@@ -163,6 +180,68 @@ export interface CenteringData {
   summary: Candidate;
   has_back: boolean;
   condition: ConditionRegions;
+  references?: { front: Reference | null; back: Reference | null };
+}
+
+export interface Reference {
+  split: "development" | "validation";
+  reason: string;
+  note?: string | null;
+  source: "manual" | "automatic_confirmed";
+  verified_at: number;
+  axes: Record<string, Axis>;
+}
+
+export interface CompareRow {
+  reference?: string;
+  reference_pct?: number;
+  auto_status: string;
+  auto?: string;
+  auto_unc?: number;
+  error?: number;
+  within?: boolean;
+  auto_why?: string;
+}
+
+export interface CalSummary {
+  reference_axes: number;
+  measured: number;
+  coverage: number | null;
+  mean_error: number | null;
+  p95_error: number | null;
+  max_error: number | null;
+  outside_uncertainty: number;
+}
+
+export interface CalRow {
+  card_id: string;
+  sku: string | null;
+  name: string | null;
+  side: "front" | "back";
+  split: string;
+  reason: string;
+  source: string;
+  note?: string | null;
+  verified_at: number;
+  auto_version?: string;
+  version?: string;
+  error?: string;
+  compare: Record<string, CompareRow>;
+}
+
+// reasons a person gives when verifying a reference (app/services/calibration.py REASONS)
+export const CAL_REASONS: Record<string, string> = {
+  automatic_correct: "Automatic guides were correct",
+  automatic_abstained: "Automatic measurement abstained; placed by hand",
+  text_or_symbol: "Text or a symbol in the border was taken for the edge",
+  artwork_edge: "An artwork edge was taken for the border edge",
+  decorative_line: "A decorative or rule line was taken for the edge",
+  texture: "Glitter, foil or texture moved the edge",
+  outer_edge: "The outer card edge was wrong",
+  dark_border: "Dark border against the scanner background",
+  full_art: "Full art: frame judged by eye",
+  damage: "Damage, cut or whitening at the edge",
+  other: "Other (see note)",
 }
 
 export interface Finance {
@@ -188,11 +267,26 @@ export interface Finance {
 
 const enc = encodeURIComponent;
 export const grading = {
-  candidates: (p: { cls?: string; decision?: string; sort?: string; q?: string }) => {
+  candidates: (p: { cls?: string; decision?: string; sort?: string; q?: string; completeness?: string; confidence?: string }) => {
     const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString();
     return req<CandidateList>(`/grading/candidates${qs ? `?${qs}` : ""}`);
   },
-  measureAll: () => req<{ queued: number }>(`/grading/measure-all`, { method: "POST" }),
+  measureAll: () => req<{ queued: number; unmeasured: number; outdated: number; version: string }>(`/grading/measure-all`, { method: "POST" }),
+  verify: (id: string, side: "front" | "back", reason: string, note?: string, split?: string) =>
+    req<{ reference: Reference; compare: Record<string, CompareRow> }>(`/cards/${enc(id)}/centering/reference/${side}`,
+      { method: "PUT", body: JSON.stringify({ reason, note, split }) }),
+  unverify: (id: string, side: "front" | "back") =>
+    req<{ deleted: boolean }>(`/cards/${enc(id)}/centering/reference/${side}`, { method: "DELETE" }),
+  references: (split?: string) =>
+    req<{ rows: CalRow[]; summary: Record<string, CalSummary>; version: string;
+          last_rerun: { version: string; at: number; split: string | null; summary: Record<string, CalSummary> } | null }>(
+      `/calibration/references${split ? `?split=${split}` : ""}`),
+  rerun: (split?: string) =>
+    req<{ rows: CalRow[]; summary: Record<string, CalSummary>; version: string; at: number }>(
+      `/calibration/rerun${split ? `?split=${split}` : ""}`, { method: "POST" }),
+  importRefs: (doc: unknown) =>
+    req<{ stored: number; unmatched: { card_id: string; side: string; why: string }[] }>(`/calibration/import`,
+      { method: "POST", body: JSON.stringify(doc) }),
   settings: () => req<{ settings: GradingSettings; profiles: unknown; threshold_usd: number }>(`/grading/settings`),
   saveSettings: (b: Partial<GradingSettings>) => req(`/grading/settings`, { method: "PUT", body: JSON.stringify(b) }),
   centering: (id: string) => req<CenteringData>(`/cards/${enc(id)}/centering`),

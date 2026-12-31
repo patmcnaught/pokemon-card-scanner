@@ -19,6 +19,8 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
   const [cls, setCls] = useState<string>("");
   const [decision, setDecision] = useState<string>("");
   const [sort, setSort] = useState("class");
+  const [complete, setComplete] = useState<string>("");
+  const [conf, setConf] = useState<string>("");
   const [text, setText] = useState("");
   const [term, setTerm] = useState("");
   const [selId, setSelId] = useState<string | null>(null);
@@ -29,7 +31,8 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
     const t = window.setTimeout(() => setTerm(text), 200);
     return () => window.clearTimeout(t);
   }, [text]);
-  const list = useQuery({ queryKey: ["grading", cls, decision, sort, term], queryFn: () => grading.candidates({ cls, decision, sort, q: term }) });
+  const list = useQuery({ queryKey: ["grading", cls, decision, sort, term, complete, conf],
+    queryFn: () => grading.candidates({ cls, decision, sort, q: term, completeness: complete, confidence: conf }) });
   const items = list.data?.items ?? [];
   const sel = items.find((i) => i.id === selId) ?? items[0] ?? null;
   const refresh = () => qc.invalidateQueries({ queryKey: ["grading"] });
@@ -91,6 +94,9 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
       } else if (sel && ACTION_KEYS[k]) {
         e.preventDefault();
         act(sel, ACTION_KEYS[k]);
+      } else if (k === "n") {
+        e.preventDefault();
+        inspectNext();
       } else if (sel && k === "Enter") {
         onOpenCard(sel.id);
       }
@@ -98,6 +104,17 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   });
+
+  // one-click review: the next card (after the selected one) whose centering needs a person,
+  // opened in the inspector; any next card when every one is complete
+  function inspectNext() {
+    if (!items.length) return;
+    const i = sel ? items.findIndex((x) => x.id === sel.id) : -1;
+    const order = [...items.slice(i + 1), ...items.slice(0, i + 1)];
+    const next = order.find((x) => x.needs?.length) ?? order[0];
+    setSelId(next.id);
+    setInspect(next.id);
+  }
 
   const counts = list.data?.counts ?? {};
   const dcounts = list.data?.decision_counts ?? {};
@@ -121,6 +138,19 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
             <option value="sell_raw">Sell raw ({dcounts.sell_raw ?? 0})</option>
             <option value="review_later">Review later ({dcounts.review_later ?? 0})</option>
           </select>
+          <select value={complete} onChange={(e) => setComplete(e.target.value)} aria-label="measurement completeness">
+            <option value="">Any measurement</option>
+            <option value="needs">Needs a person</option>
+            <option value="complete">All axes measured ({list.data?.completeness_counts?.complete ?? 0})</option>
+            <option value="partial">Partly measured ({list.data?.completeness_counts?.partial ?? 0})</option>
+            <option value="none">Nothing measured ({list.data?.completeness_counts?.none ?? 0})</option>
+          </select>
+          <select value={conf} onChange={(e) => setConf(e.target.value)} aria-label="minimum confidence">
+            <option value="">Any confidence</option>
+            <option value="high">Confidence high or manual</option>
+            <option value="medium">Medium or better</option>
+            <option value="low">Low or better</option>
+          </select>
           <select value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="class">Sort: class, then value</option>
             <option value="value">Sort: raw value</option>
@@ -128,8 +158,9 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
             <option value="sku">Sort: SKU</option>
           </select>
           <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Filter: SKU, name, set or number" />
-          <button className="btn sm ghost" onClick={async () => { const r = await grading.measureAll(); setMsg(`${r.queued} cards queued for centering and corner/edge measurement`); }}>
-            Measure unmeasured cards
+          <button className="btn sm" onClick={inspectNext} title="Open the next card whose centering needs a person">Inspect next <kbd>N</kbd></button>
+          <button className="btn sm ghost" onClick={async () => { const r = await grading.measureAll(); setMsg(`${r.queued} cards queued (${r.unmeasured} unmeasured, ${r.outdated} from an older version than ${r.version})`); }}>
+            Measure unmeasured or outdated
           </button>
         </div>
         <div className="dim small">
@@ -145,6 +176,7 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
                 <th className="num">Raw</th>
                 <th>Front</th>
                 <th>Back</th>
+                <th title="axes measured of those needed; the rest need a person">Measured</th>
                 <th>{st?.company} {st?.target_grade}</th>
                 <th>Condition</th>
                 <th>Class</th>
@@ -163,6 +195,10 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
                   <td className="num">{money(c.market)}</td>
                   <td><CenText s={c.centering.front} /></td>
                   <td><CenText s={c.centering.back} /></td>
+                  <td className="small" title={(c.needs || []).map((n) => `${n.side} ${axisLabel(n.axis)}: ${n.why}`).join("\n")}>
+                    <span className={c.needs?.length ? "gr-needs" : ""}>{c.axes_measured}/{c.axes_total}</span>
+                    {c.needs?.length ? <span className="dim"> needs you</span> : null}
+                  </td>
                   <td>{c.target.verdict ? <span className={`vd ${c.target.verdict}`}>{VERDICT_LABEL[c.target.verdict]}</span> : "n/a"}</td>
                   <td className="small">{condText(c)}</td>
                   <td><span className={`cls ${c.class}`}>{c.label.replace(" candidate", "")}</span></td>
@@ -172,7 +208,7 @@ export function GradingView({ onOpenCard }: { onOpenCard: (id: string) => void }
                 </tr>
               ))}
               {!items.length && (
-                <tr><td colSpan={10} className="empty">{list.isLoading ? "Loading…" : "No cards match"}</td></tr>
+                <tr><td colSpan={11} className="empty">{list.isLoading ? "Loading…" : "No cards match"}</td></tr>
               )}
             </tbody>
           </table>
@@ -229,6 +265,12 @@ function Detail({ c, onInspect, onAct, onOpen, centeringKey, pending, onCancel }
       <ul className="gr-reasons">
         {c.reasons.map((r, i) => <li key={i}>{r}</li>)}
       </ul>
+      {c.needs?.length > 0 && (
+        <div className="small">
+          <b className="gr-needs">Centering needs you</b> ({c.axes_measured} of {c.axes_total} axes measured automatically)
+          <ul className="gr-reasons">{c.needs.map((n, k) => <li key={k}>{n.side} {axisLabel(n.axis)}: {n.why}</li>)}</ul>
+        </div>
+      )}
       <div className="row">
         <button className="btn sm" onClick={onInspect}>Centering inspector <kbd>{keyLabel(centeringKey)}</kbd></button>
         <button className="btn sm ghost" onClick={onOpen}>Card details <kbd>Enter</kbd></button>

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BatchesView } from "./Batches";
+import { CalibrationView } from "./Calibration";
 import { DashboardView } from "./Dashboard";
 import { DraftsView } from "./Drafts";
 import { GradingView } from "./Grading";
@@ -13,7 +14,7 @@ import "./m4.css";
 const Legacy = lazy(() => import("../App"));
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
-type Route = "dashboard" | "batches" | "review" | "drafts" | "inventory" | "grading" | "settings" | "legacy";
+type Route = "dashboard" | "batches" | "review" | "drafts" | "inventory" | "grading" | "calibration" | "settings" | "legacy";
 const ROUTES: { id: Route; label: string; key: string }[] = [
   { id: "dashboard", label: "Dashboard", key: "g d" },
   { id: "batches", label: "Batches", key: "g b" },
@@ -21,6 +22,7 @@ const ROUTES: { id: Route; label: string; key: string }[] = [
   { id: "drafts", label: "Drafts", key: "g a" },
   { id: "inventory", label: "Inventory", key: "g i" },
   { id: "grading", label: "Grading", key: "g g" },
+  { id: "calibration", label: "Calibration", key: "g c" },
   { id: "settings", label: "Settings", key: "g s" },
   { id: "legacy", label: "Scanning (legacy)", key: "" },
 ];
@@ -83,6 +85,7 @@ export default function Shell() {
           {route === "drafts" && <DraftsView onOpenCard={setDrawer} />}
           {route === "inventory" && <InventoryView onOpenCard={setDrawer} />}
           {route === "grading" && <GradingView onOpenCard={setDrawer} />}
+          {route === "calibration" && <CalibrationView />}
           {route === "settings" && <SettingsPanel />}
           {route === "legacy" && (
             <Suspense fallback={<div className="empty big">Loading…</div>}>

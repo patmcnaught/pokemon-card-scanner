@@ -307,6 +307,8 @@ from app.routers import operations as _operations_router  # noqa: E402
 app.include_router(_operations_router.router)
 from app.routers import grading as _grading_router  # noqa: E402
 app.include_router(_grading_router.router)
+from app.routers import calibration as _calibration_router  # noqa: E402
+app.include_router(_calibration_router.router)
 
 
 # LAN access guard: the app has no user accounts, so only loopback and private networks
