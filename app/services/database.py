@@ -252,7 +252,10 @@ class DatabaseService:
     # Session operations
 
     def create_session(self, session: Session) -> Session:
-        """Create a new session."""
+        """Create a new session. Milestone 10: a calibration scan can never become inventory,
+        whichever path asks (CalibrationIsolationError)."""
+        from app.services import calscan
+        calscan.assert_not_calibration(session.id, session.folder, [c.path for c in (session.cards or [])])
         with self._get_conn() as conn:
             conn.execute("""
                 INSERT INTO sessions (id, folder, bulk_settings, total_scanned,

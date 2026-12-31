@@ -234,7 +234,7 @@ class DownTransfer:
     dest_root = Path("/tmp")
     def __init__(self):
         self.up = False
-    def pull_all(self):
+    def pull_all(self, route=None):
         if not self.up:
             raise ConnectionError("no route")
         return []

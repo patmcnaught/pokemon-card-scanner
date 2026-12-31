@@ -1504,3 +1504,13 @@ kbd {
   margin: 4px 0;
   padding-left: 16px;
 }
+
+/* milestone 10 calibration scans */
+.tag.cs-existing { background: rgba(120, 200, 120, 0.18); color: #9ece6a; }
+.tag.cs-possible { background: rgba(224, 175, 104, 0.18); color: #e0af68; }
+.tag.cs-unseen { background: rgba(122, 162, 247, 0.18); color: #7aa2f7; }
+.tag.cs-unresolved { background: rgba(247, 118, 142, 0.18); color: #f7768e; }
+.calscan-tab td { vertical-align: top; }
+.calscan-page { display: flex; flex-direction: column; gap: 12px; padding: 12px; min-width: 0; }
+.calscan-page .cal-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 4px 18px; }
+.calscan-tab img.gr-thumb { width: 64px; }

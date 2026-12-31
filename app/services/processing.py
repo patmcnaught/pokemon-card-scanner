@@ -71,8 +71,9 @@ class Processing:
         if not self.transfer_client:
             return {"skipped": "scanner transfer not configured"}
         self._check_disk(self.transfer_client.dest_root)
+        from app.services import calscan
         try:
-            results = self.transfer_client.pull_all()
+            results = self.transfer_client.pull_all(route=calscan.route_transfer())
         except Exception as e:
             if self.notifier:
                 self.notifier.notify("scanner_unavailable", "Scanner PC not reachable",
@@ -89,8 +90,20 @@ class Processing:
                 elif r.status == "transferred":
                     self.notifier.resolve(f"transfer:{r.batch_id}")
         for r in results:
-            if r.status in ("transferred", "already_present"):
-                self.q.enqueue("ingest", str(self.transfer_client.dest_root / r.batch_id), priority=5)
+            if r.status not in ("transferred", "already_present"):
+                continue
+            folder = Path(r.dest_root or self.transfer_client.dest_root) / r.batch_id
+            if calscan.is_calibration(r.batch_id, folder):
+                # calibration scan: its own folder and jobs, never inventory
+                if folder.parent.resolve() != calscan.get_store().scans.resolve():
+                    raise calscan.CalibrationIsolationError(f"calibration batch {r.batch_id} landed outside the calibration folder")
+                calscan.mark_folder(folder)
+                if r.status == "transferred":
+                    calscan.get_store().update_batch(r.batch_id, status="transferred", transferred_at=__import__("time").time(),
+                                                     folder=str(folder))
+                self.q.enqueue("cal_ingest", str(folder), priority=5)
+            else:
+                self.q.enqueue("ingest", str(folder), priority=5)
         return [r.__dict__ for r in results]
 
     # ------------------------------------------------------------ ingest
@@ -100,6 +113,9 @@ class Processing:
         if not folder.exists():
             raise TransientError(f"batch folder not available: {folder}")
         session_id = folder.name
+        from app.services import calscan
+        if calscan.is_calibration(session_id, folder):
+            return {"skipped": "calibration scan: never inventory", "batch": session_id}
         if self.db.get_session(session_id):
             return {"skipped": "already ingested", "session": session_id}
         self._check_disk(folder)

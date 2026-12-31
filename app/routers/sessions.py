@@ -119,6 +119,11 @@ async def create_session(request: CreateSessionRequest):
         folder = Path(request.folder)
         if not folder.exists():
             raise HTTPException(404, f"Folder not found: {request.folder}")
+        from app.services import calscan
+        try:
+            calscan.assert_not_calibration(session_id, folder)
+        except calscan.CalibrationIsolationError as e:
+            raise HTTPException(409, str(e))
 
         from app.services.ingest import ingest_folder
         cards, pairing = ingest_folder(db, session_id, folder, request.allow_alternating)

@@ -114,12 +114,15 @@ async def start_processing(local_vision):
         # one notice per job kind while unread (count grows), never one per card
         notifier.notify("app_error", f"{job.kind} jobs failing", f"latest: {job.target}: {type(exc).__name__}: {exc}"[:500],
                         key=f"jobfail:{job.kind}")
-    runner = Runner(queue, proc.handlers(), on_error=on_error, after=proc.after_job, concurrency={
+    from app.services.calscan import CalProcessing
+    calproc = CalProcessing(db, queue, pipe, default_library())
+    runner = Runner(queue, {**proc.handlers(), **calproc.handlers()}, on_error=on_error, after=proc.after_job, concurrency={
         "transfer": 1, "ingest": 1, "backup": 1, "price": 2, "draft": 2,
         "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "3")),   # overlaps OCR/visual (CPU) with model calls (GPU)
         "reidentify": 1,                                           # thorough second passes, one at a time
         "condition": 1,                                            # condition suggestions (local vision model)
         "grading": 1,                                              # centering and corner/edge measurements
+        "cal_ingest": 1, "cal_process": 1, "cal_reconcile": 1,     # physical calibration scans (never inventory)
     })
     runner.start()
 
@@ -309,6 +312,8 @@ from app.routers import grading as _grading_router  # noqa: E402
 app.include_router(_grading_router.router)
 from app.routers import calibration as _calibration_router  # noqa: E402
 app.include_router(_calibration_router.router)
+from app.routers import calscan as _calscan_router  # noqa: E402
+app.include_router(_calscan_router.router)
 
 
 # LAN access guard: the app has no user accounts, so only loopback and private networks

@@ -37,6 +37,7 @@ class TransferResult:
     files: int = 0
     downloaded: int = 0
     errors: list[str] = field(default_factory=list)
+    dest_root: str = ""
 
 
 class ScanTransfer:
@@ -55,8 +56,9 @@ class ScanTransfer:
     def list_remote(self) -> list[dict]:
         return self._get("/batches").json()
 
-    def pull(self, batch_id: str) -> TransferResult:
-        final_dir = self.dest_root / batch_id
+    def pull(self, batch_id: str, dest_root: Path | None = None) -> TransferResult:
+        root = Path(dest_root) if dest_root else self.dest_root
+        final_dir = root / batch_id
         if (final_dir / "manifest.json").exists():
             return TransferResult(batch_id, "already_present")
         manifest_bytes = self._get(f"/batches/{batch_id}/manifest").content
@@ -64,7 +66,7 @@ class ScanTransfer:
         if manifest.get("status") not in FINAL_STATES:
             return TransferResult(batch_id, "not_final")
 
-        incoming = self.dest_root / ".incoming" / batch_id
+        incoming = root / ".incoming" / batch_id
         incoming.mkdir(parents=True, exist_ok=True)
         res = TransferResult(batch_id, "transferred", files=len(manifest["pages"]))
         for page in manifest["pages"]:
@@ -95,11 +97,16 @@ class ScanTransfer:
         os.replace(incoming, final_dir)
         return res
 
-    def pull_all(self) -> list[TransferResult]:
+    def pull_all(self, route=None) -> list[TransferResult]:
+        """route(batch_id) -> another destination root for that batch, or None for dest_root
+        (calibration scans go to the calibration folder, never the inventory scan folder)."""
         out = []
         for b in self.list_remote():
             if b.get("status") in FINAL_STATES:
-                out.append(self.pull(b["batch_id"]))
+                dest = route(b["batch_id"]) if route else None
+                r = self.pull(b["batch_id"], dest)
+                r.dest_root = str(dest or self.dest_root)
+                out.append(r)
         return out
 
 
