@@ -97,7 +97,9 @@ def run(configs, split, variant, limit, thresholds_file=None, mode=None):
                 "outcome": outcome, "got": got, "got_set": r.product.set_name if r.product else None,
                 "needs": r.needs, "bulk_review": r.bulk_review, "base_identity": r.base_identity,
                 "base_ok": bool(r.base_identity and prod and r.base_identity["number"] == prod.number),
-                "top1": cand_ids[:1] == [truth], "top3": truth in cand_ids[:3], "in_candidates": truth in cand_ids,
+                "top1": cand_ids[:1] == [truth], "top3": truth in cand_ids[:3], "top5": truth in cand_ids[:5],
+                "in_candidates": truth in cand_ids, "rarity": it.get("rarity"), "number": it.get("number"),
+                "candidate_ids": cand_ids[:5],
                 "printing_known": bool(r.printing), "single_printing": prod is not None and len(prod.printings) == 1,
                 "truth_excluded_by_profile": (pipe.profile.excluded_by(prod.set_name, prod.name)
                                               if prod is not None and hasattr(pipe, "profile") else None),

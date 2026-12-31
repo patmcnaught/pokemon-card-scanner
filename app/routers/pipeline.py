@@ -167,6 +167,9 @@ async def correct_card(card_id: str, req: CorrectionRequest):
         raise HTTPException(400, "unknown product_id")
     if req.printing and product.printings and req.printing not in product.printings:
         raise HTTPException(400, f"printing must be one of {list(product.printings)}")
+    from app.services.learning import Learning
+    Learning(db.db_path).record(card, dict(card.details or {}), card.catalog_entry.product_id if card.catalog_entry else None,
+                                card.status.value, req.product_id, req.printing, req.reason, "identity", "correct-endpoint")
     rec = Corrections(db.db_path).record(card, req.product_id, req.printing, req.reason)
     d = dict(card.details or {})
     d.setdefault("prediction_original", rec["original"])
@@ -197,4 +200,52 @@ async def confirm_identity(card_id: str):
 async def list_corrections(limit: int = 200):
     from app.services.corrections import Corrections
     return Corrections(get_database().db_path).list(limit)
+
+
+# ------------------------------------------------------------------ learning dataset (milestone 11)
+
+@router.get("/learning/corrections")
+def learning_list(status: Optional[str] = None, limit: int = 500):
+    from app.services.learning import Learning
+    rows = Learning(get_database().db_path).list(status, limit)
+    names = {}
+    for r in rows:
+        for k in ("corrected_product_id",):
+            pid = r.get(k)
+            if pid and _catalog and pid not in names:
+                p = _catalog.get(pid)
+                names[pid] = p.name if p else None
+        op = (r.get("original") or {}).get("product_id")
+        if op and _catalog and op not in names:
+            p = _catalog.get(op)
+            names[op] = p.name if p else None
+    from collections import Counter
+    return {"corrections": rows, "names": {str(k): v for k, v in names.items()},
+            "counts": dict(Counter(r["status"] for r in rows)),
+            "note": "Private. Promotion adds an example to the development set only; production never changes from here."}
+
+
+class LearningStatus(BaseModel):
+    status: str
+    note: Optional[str] = None
+
+
+@router.post("/learning/corrections/{cid}/status")
+def learning_status(cid: int, body: LearningStatus):
+    from app.services.learning import Learning
+    try:
+        return Learning(get_database().db_path).set_status(cid, body.status, body.note)
+    except KeyError:
+        raise HTTPException(404, "correction not found")
+    except PermissionError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/learning/development-set")
+def learning_devset():
+    from app.services.learning import Learning
+    return {"examples": Learning(get_database().db_path).development_examples(_catalog),
+            "split": "development", "note": "Verified corrections only; never validation."}
 

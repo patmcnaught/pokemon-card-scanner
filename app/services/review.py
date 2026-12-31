@@ -209,9 +209,9 @@ def question(card, catalog) -> dict:
                 "note": "Static scans do not reliably show holofoil; check the physical card if unsure."}
     r = d.get("route") or {}
     if r.get("route") == "hold_variant" and not d.get("identity_confirmed") and catalog and card.catalog_entry:
-        from app.services.variants import premium_siblings
+        from app.services.premium import variant_family
         p0 = catalog.get(card.catalog_entry.product_id)
-        prods = [p0] + [catalog.get(x["product_id"]) for x in premium_siblings(catalog, p0)]
+        prods = [p0] + [catalog.get(x["product_id"]) for x in variant_family(catalog, p0)]
         opts = []
         for i, p in enumerate([p for p in prods if p][:5]):
             pr = _prices(p)
@@ -486,7 +486,7 @@ class ReviewService:
         return {"queue": queue, "sort": sort, "total": len(chosen), "items": chosen[:limit], "counts": counts,
                 "queues": QUEUES, "sorts": list(SORTS)}
 
-    def detail(self, card_id: str) -> dict:
+    def detail(self, card_id: str) -> dict:  # noqa: C901
         card = self.db.get_card(card_id)
         if not card:
             raise KeyError(card_id)
@@ -506,6 +506,7 @@ class ReviewService:
                 "product": {"product_id": product.product_id, "name": product.name, "set": product.set_name,
                             "number": product.number, "rarity": product.rarity, "language": product.language,
                             "printings": product.printings} if product else None,
+                "printing_status": _printing_status(card, product, self.catalog, self.db),
                 "pair_status": card.pair_status, "pair_method": card.pair_method, "has_back": bool(card.back_path),
                 "image_notes": {s: (((d.get("derivatives") or {}).get("crop") or {}).get(s) or {}).get("how")
                                 if isinstance(((d.get("derivatives") or {}).get("crop") or {}).get(s), dict) else None
@@ -546,6 +547,10 @@ class ReviewService:
                 raise ValueError(f"printing must be one of {list(product.printings)}")
             top = (d.get("candidates") or [{}])[0].get("product_id")
             predicted = card.catalog_entry.product_id if card.catalog_entry else None
+            if predicted != product.product_id:      # a correction: keep it for the learning dataset
+                _learn(self.db, card, d, predicted, card.status.value, product.product_id, printing,
+                       payload.get("reason") or ("chosen from the candidates" if payload.get("via", "candidate") == "candidate"
+                                                 else "chosen by catalog search"), "identity", "review")
             d.setdefault("prediction_original", {k: d.get(k) for k in ("id_status", "candidates", "needs", "printing",
                                                                         "base_identity", "id_evidence")}
                          | {"product_id": predicted, "status": card.status.value})
@@ -568,6 +573,10 @@ class ReviewService:
                 opts = {o["product_id"] for o in (d.get("signals") or {}).get("printing_options", [])}
                 if not product or (opts and product.product_id not in opts):
                     raise ValueError("not one of this card's edition options")
+                if not card.catalog_entry or card.catalog_entry.product_id != product.product_id:
+                    _learn(self.db, card, d, card.catalog_entry.product_id if card.catalog_entry else None,
+                           card.status.value, product.product_id, payload.get("printing"),
+                           payload.get("reason") or "edition chosen in review", "edition", "review")
                 d["review_selection"] = {"product_id": product.product_id, "via": "edition"}
                 card.details = d
                 _apply_identity(card, product, payload.get("printing"))
@@ -580,6 +589,10 @@ class ReviewService:
                 product = self.catalog.get(card.catalog_entry.product_id) if (self.catalog and card.catalog_entry) else None
                 if product and product.printings and pr not in product.printings:
                     raise ValueError(f"printing must be one of {list(product.printings)}")
+                if d.get("printing") and d.get("printing") != pr:     # a predicted printing corrected
+                    _learn(self.db, card, d, card.catalog_entry.product_id if card.catalog_entry else None,
+                           card.status.value, card.catalog_entry.product_id if card.catalog_entry else None, pr,
+                           payload.get("reason") or "printing corrected in review", "printing", "review")
                 d["printing"] = d["price_printing"] = pr
                 d["needs"] = [n for n in d.get("needs", []) if n not in ("finish",)]
                 d["printing_confirmed_by"] = "review"
@@ -679,6 +692,12 @@ class ReviewService:
             with self._conn() as c:
                 c.execute("DELETE FROM confirmed_references WHERE product_id=? AND card_id=? AND source LIKE 'review:%'",
                           (pid, cid))
+        if r["action"] in ("select", "printing", "edition"):   # the correction was taken back
+            try:
+                from app.services.learning import Learning
+                Learning(self.db.db_path).revoke_since(r["card_id"], (r["created_at"] or 0) - 1.0, "undone in review")
+            except Exception:
+                pass
         with self._conn() as c:
             c.execute("UPDATE review_actions SET undone=1 WHERE id=?", (r["id"],))
         return {"undone": r["id"], "card_id": r["card_id"], "action": r["action"]}
@@ -841,3 +860,21 @@ def effort_categories(cards, per_card: dict, deferred: Optional[set] = None) -> 
         if (d.get("listing_draft") or {}).get("ready") and not c.approved:
             out["listing_approval_required"] += 1
     return out
+
+
+def _printing_status(card, product, catalog, db) -> Optional[dict]:
+    """Product vs exact printing, with plausible printings and reference values (milestone 11)."""
+    try:
+        from app.services import collection_profile, premium
+        return premium.printing_status(card, product, catalog, collection_profile.load(db))
+    except Exception as e:      # never block the review page on this panel
+        return {"error": type(e).__name__}
+
+
+def _learn(db, card, details, before_pid, before_status, pid, printing, reason, kind, source) -> None:
+    """Record a correction in the private learning dataset (never blocks the review action)."""
+    try:
+        from app.services.learning import Learning
+        Learning(db.db_path).record(card, dict(details), before_pid, before_status, pid, printing, reason, kind, source)
+    except Exception:
+        pass

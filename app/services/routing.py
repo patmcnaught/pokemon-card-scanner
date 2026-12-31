@@ -97,7 +97,9 @@ def route(card, product, rules: RoutingRules, profile=None, catalog=None) -> dic
             return None
         if catalog is None:
             return "same-number variants could not be checked (no catalog)"
-        sibs = premium_siblings(catalog, product)
+        from app.services.premium import variant_family
+        # same-set parallels and same-card special releases in other sets (milestone 11)
+        sibs = variant_family(catalog, product, profile)
         unpriced = [x for x in sibs if x["max_price"] is None and x["marker"]]
         if unpriced:
             return f"a same-number variant ({unpriced[0]['name']}) has no price"
