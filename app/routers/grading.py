@@ -132,19 +132,28 @@ def _worst(r):
 
 @router.post("/grading/measure-all")
 def measure_all(force: bool = False):
-    """Queue centering and corner/edge measurements for identified cards without them."""
+    """Queue centering and corner/edge measurements for cards without them, and for cards whose
+    stored centering came from an older algorithm version (selective re-measurement after an
+    upgrade; saved manual guides are carried into the new measurement). force: every card."""
     from app.services.review import ReviewService
     db, q = get_database(), _queue()
     if q is None:
         raise HTTPException(503, "job queue not running")
-    n = 0
+    n = new = outdated = 0
     for c in ReviewService(db, _catalog()).all_cards():
         d = c.details or {}
-        if d.get("removed") or not c.path or (d.get("centering") and not force):
+        if d.get("removed") or not c.path:
             continue
-        n += bool(q.enqueue("grading", c.id, priority=-2, max_attempts=2, force=force) if force else
+        cen = d.get("centering") or {}
+        stale = bool(cen) and cen.get("version") != centering.VERSION
+        if cen and not stale and not force:
+            continue
+        ok = bool(q.enqueue("grading", c.id, priority=-2, max_attempts=2, force=True) if (force or stale) else
                   q.enqueue("grading", c.id, priority=-2, max_attempts=2))
-    return {"queued": n}
+        n += ok
+        new += ok and not cen
+        outdated += ok and stale
+    return {"queued": n, "unmeasured": new, "outdated": outdated, "version": centering.VERSION}
 
 
 @router.get("/grading/settings")
@@ -218,9 +227,13 @@ def measure_now(card_id: str, layout: Optional[str] = None):
     lay = layout or d.get("centering_layout") or "standard"
     if lay not in centering.PAIRS:
         raise HTTPException(400, f"layout must be one of {', '.join(centering.PAIRS)}")
-    res = centering.measure_card(c.path, c.back_path, d.get("scan_dpi"), layout=lay)
+    from app.services import print_layout
+    res = centering.measure_card(c.path, c.back_path, d.get("scan_dpi"), layout=lay, print_layout=print_layout.for_card(c))
     res["at"] = time.time()
-    get_database().merge_details(card_id, {"centering": res, "centering_layout": lay})
+    keys = {"centering": res, "centering_layout": lay}
+    if d.get("centering_manual"):
+        keys["centering_manual"] = centering.carry_manual(d["centering_manual"], res)
+    get_database().merge_details(card_id, keys)
     with _img_lock:
         for k in [k for k in _img_cache if k[0] == card_id]:
             _img_cache.pop(k, None)

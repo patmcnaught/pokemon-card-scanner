@@ -151,12 +151,18 @@ def test_deskewed_view_matches_measurement_geometry():
 PROFILES = G.load_profiles()
 
 
-def test_psa_profile_has_verified_ten_and_unverified_lower_grades():
-    psa = PROFILES["profiles"]["PSA"]
-    assert psa["grades"]["10"]["front"] == 55 and psa["grades"]["10"]["back"] == 75
-    assert psa["grades"]["10"]["verified"] is True
-    assert psa["grades"]["9"]["verified"] is False and psa["grades"]["8"]["verified"] is False
-    assert PROFILES["profiles"]["BGS"]["enabled"] is False and PROFILES["profiles"]["CGC"]["enabled"] is False
+def test_profiles_record_sources_and_only_verified_companies_are_enabled():
+    psa, cgc, bgs = (PROFILES["profiles"][k] for k in ("PSA", "CGC", "BGS"))
+    assert (psa["grades"]["10"]["front"], psa["grades"]["10"]["back"]) == (55, 75)
+    assert (psa["grades"]["9"]["front"], psa["grades"]["9"]["back"]) == (60, 90)
+    assert (cgc["grades"]["10"]["front"], cgc["grades"]["10"]["back"]) == (55, 75)
+    for prof in (psa, cgc):
+        for g in prof["grades"].values():
+            assert g["source_url"].startswith("https://") and g["verified_on"] and g["approximate"] is True
+    # CGC states Mint 9 numbers for sports and non-sports cards only, not for trading cards
+    assert cgc["grades"]["9"]["verified"] is False and cgc["enabled"] is True
+    # Beckett's own standard could not be read: not enabled, no grades
+    assert bgs["enabled"] is False and not bgs["grades"]
 
 
 @pytest.mark.parametrize("worst,unc,expected", [(52.0, 1.0, "pass"), (54.5, 1.0, "borderline"),

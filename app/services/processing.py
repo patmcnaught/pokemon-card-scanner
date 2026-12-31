@@ -226,12 +226,17 @@ class Processing:
             return {"skipped": "no image"}
         d = dict(card.details or {})
         try:
+            from app.services import print_layout
             cen = centering.measure_card(card.path, card.back_path, d.get("scan_dpi"),
-                                         layout=d.get("centering_layout") or "standard")
+                                         layout=d.get("centering_layout") or "standard",
+                                         print_layout=print_layout.for_card(card))
         except Exception as e:
             raise TransientError(f"centering failed: {type(e).__name__}")
         cen["at"] = __import__("time").time()
         keys = {"centering": cen}
+        if d.get("centering_manual"):
+            # a person's guides refer to the previous measurement's image: move them along
+            keys["centering_manual"] = centering.carry_manual(d["centering_manual"], cen)
         if not d.get("condition_assessment"):
             try:
                 gc = cond.assess(card.path, card.back_path, d.get("scan_dpi"), None)
