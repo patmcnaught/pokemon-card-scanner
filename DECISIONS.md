@@ -195,3 +195,7 @@ Rejected: a weighted score (hides which evidence is missing); estimating graded 
 Why: CSS and SVG filters run at the element's layout resolution, so edge enhancement and sharpening would lose the detail that matters at 15x to 24x. OpenCV computes grayscale, gradient-magnitude edges and an unsharp mask at the full 600 DPI on Sol, cached per card; nothing leaves the machine.
 Rejected: client-side canvas convolution of a 1,700 x 2,300 image on every mode change (slow on the review PC).
 
+## 2026-12-31: Grading reservations in their own table; only a confirmed release removes one (milestone 9 fix)
+Why: storing the reservation as the card's single decision let "Review later" and "Sell raw" overwrite it, making a reserved card publishable again (found on the 8422 preview). A separate table cannot be overwritten by decisions or by any job that rewrites the card row; an events table keeps the audit trail; the database refuses to store an approval for a reserved card, and the publish guard reads the table on every check and fails closed. Existing set_aside decisions migrate at startup after a backup.
+Rejected: keeping the reservation in the details JSON with a separate key (still exposed to stale whole-row writes, the M7 lost-update class); a client-only confirmation (direct API requests would bypass it).
+

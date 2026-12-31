@@ -1,5 +1,9 @@
 # Test Results
 
+## 2026-12-31 (milestone 9 grading reservation fix)
+
+- pytest 487 passed (new tests/test_m9_reservations.py 25 covering decisions, confirmations, every approval and publishing path, persistence through rewrites, jobs, edits, reprocessing and restart, and migration). Browser: ui_check_grading 42 of 42 on 4 consecutive runs (keyboard reservation flows), ui_check 25 of 25, ui_check_ops 24 of 24. Preview 8422 redeployed: migration of a reservation made under a2e0347 verified, browser 42 of 42 against it. Software-tested.
+
 ## 2026-12-30 (milestone 9: grading candidates and centering inspector)
 
 - pytest 462 passed (new tests/test_m9_grading.py 51: synthetic centering with known ratios for five border styles, rotation, uneven light, extreme and perfect centering; abstention on full art, text in the border, no DPI, hardware crop, excessive rotation; manual guides and e-Reader pairing; inspector image geometry; PSA verdicts with uncertainty; classification and reasons, missing evidence never strong; profitability; reservation blocks approval and publishing until released; API and grading job). Software-tested.
