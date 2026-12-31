@@ -36,7 +36,7 @@ from typing import Optional
 import cv2
 import numpy as np
 
-VERSION = "condition-v2 (provisional, uncalibrated)"
+VERSION = "condition-v3 (provisional, uncalibrated)"
 CORNER_RADIUS_MM = 3.2           # standard trading card corner radius (about 1/8 inch)
 CORNER_BOX_MM = 6.0              # magnified corner region
 EDGE_BAND_MM = 0.8               # whitening band inside the card edge
@@ -45,6 +45,10 @@ GRADES = ("NM", "LP", "MP", "HP", "DMG")
 # the owner's 11 overscan cards (condition not independently known) were 0.02 to 0.08: that is
 # the measurement baseline (corner radius and pixel alignment), so "minor" starts above it.
 CORNER_MINOR, CORNER_MODERATE, CORNER_HEAVY = 0.10, 0.18, 0.30
+# Milestone 10: two scans of the same 22 cards differ by up to 0.03 in corner "missing" (95th
+# percentile; max 0.057). A worst corner less than this above the minor limit is within
+# repeat-scan noise: it blocks Near Mint and asks for a look, but does not make a grade.
+CORNER_REPEAT_NOISE = 0.03
 EDGE_MINOR, EDGE_MODERATE, EDGE_HEAVY = 0.015, 0.05, 0.12
 CENTERING_LIMIT = 0.65           # worst side share above this (65/35) is noted
 
@@ -100,6 +104,29 @@ def _card_mask(view: np.ndarray) -> np.ndarray:
     if cs:
         cv2.drawContours(out, [max(cs, key=cv2.contourArea)], -1, 1, -1)
     return out
+
+
+CORNER_MASK_THR = 40            # _card_mask's background threshold
+
+
+def _corner_mask(dist: np.ndarray, cx: int, cy: int, box: int, name: str, thr: float) -> np.ndarray:
+    """Card pixels of one corner box with a threshold of its own: background is what is
+    background-coloured AND connected to the outside of the corner (the two outer sides of a
+    region extended outward), so dark artwork inside the corner stays card."""
+    H, W = dist.shape
+    m = box // 2
+    x0 = cx - m if "l" in name else cx
+    y0 = cy - m if "t" in name else cy
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(W, x0 + box + m), min(H, y0 + box + m)
+    reg = (dist[y0:y1, x0:x1] <= thr).astype(np.uint8)
+    n, lab = cv2.connectedComponents(reg, connectivity=4)
+    edges = [lab[0] if "t" in name else lab[-1], lab[:, 0] if "l" in name else lab[:, -1]]
+    outside = set(np.unique(np.concatenate(edges))) - {0}
+    bg = np.isin(lab, list(outside)) & (reg == 1)
+    card = (~bg).astype(np.uint8)
+    card = cv2.morphologyEx(card, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    return card[cy - y0:cy - y0 + box, cx - x0:cx - x0 + box]
 
 
 def _light_border(px: np.ndarray) -> bool:
@@ -179,6 +206,14 @@ def measure_side(view: np.ndarray, dpi: float, side_name: str = "back") -> dict:
         interior = cv2.erode(ideal.astype(np.uint8), np.ones((2 * band, 2 * band), np.uint8)) == 1
         dbox = dist[cy:cy + box, cx:cx + box][:interior.shape[0], :interior.shape[1]]
         contrast = float(np.median(dbox[interior])) if interior.any() else 0.0
+        if EDGE_CONTRAST_MIN <= contrast < 2 * CORNER_MASK_THR:
+            # milestone 10: a dark corner just above the contrast minimum (Mew ex: 39) crosses
+            # the silhouette's fixed threshold of 40 in places, and those pixels read as missing
+            # card (Heavily Played on one scan, not measurable on the other). Its outline is
+            # taken at half its own contrast instead, the same rule as the centering outer edge;
+            # bright corners keep the fixed threshold (their corner baseline is unchanged).
+            actual = _corner_mask(dist, cx, cy, box, name, 0.5 * contrast)
+            missing = float(((ideal == 1) & (actual[:ideal.shape[0], :ideal.shape[1]] == 0)).sum()) / max(1, int(ideal.sum()))
         if contrast < EDGE_CONTRAST_MIN:
             corners[name] = {"missing": None, "whitening": None, "wear": None, "measurable": False,
                              "contrast": round(contrast), "box": rel(cx, cy, cx + box, cy + box),
@@ -473,7 +508,15 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
     es = _severity(worst_edge, EDGE_MINOR, EDGE_MODERATE, EDGE_HEAVY)
     order = {"none": 0, "minor": 1, "moderate": 2, "heavy": 3}
     worst = max(order[cs], order[es])
+    near_limit = cs == "minor" and worst_corner < CORNER_MINOR + CORNER_REPEAT_NOISE and order[es] == 0
+    if near_limit:
+        worst = 0
+        out["observations"].append({"side": "both", "region": "corners", "kind": "corner near the minor limit",
+                                    "severity": "inspect", "value": round(worst_corner, 3)})
     det = GRADES[min(worst, 3)]
+    if near_limit:
+        out["reasons"].append(f"worst corner {worst_corner:.3f} is within repeat-scan noise ({CORNER_REPEAT_NOISE}) of the "
+                              f"minor limit {CORNER_MINOR}: inspect it by eye (not counted as wear, not Near Mint)")
     out["reasons"].append(f"worst corner wear {worst_corner:.3f} ({cs}); worst measurable edge whitening {worst_edge:.3f} ({es}) "
                           f"on {assessable_edges} assessable edges")
     mdl = (out.get("model") or {}).get("suggested")
@@ -503,7 +546,7 @@ def assess(front_path: str, back_path: Optional[str], dpi, model=None) -> dict:
         out["reasons"].append("possible crease or bend reported by the local model: inspect the physical card")
         det = det if GRADES.index(det) >= 1 else "LP"
     if det == "NM":
-        complete = assessable_edges >= 2 and len(measures) == 2 and not unmeasured_corners
+        complete = assessable_edges >= 2 and len(measures) == 2 and not unmeasured_corners and not near_limit
         if not complete or mdl != "NM":
             out["suggested"] = None
             out["confidence"] = "none"

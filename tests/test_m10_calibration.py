@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
+
 from app.services import calibration as cal
 from tests.test_m9_grading import _scan_card, _w
 from tests.test_publish_safety import FakeEbay, env  # noqa: F401  (fixture)
@@ -133,3 +135,55 @@ def test_candidates_report_what_needs_a_person_and_filter_by_completeness(env, t
     assert "s1-0003" not in [x["id"] for x in needs] and len(needs) == j["total"] - 1
     conf = client.get("/api/grading/candidates", params={"confidence": "low"}).json()["items"]
     assert [x["id"] for x in conf] == ["s1-0003"]
+
+
+# ------------------------------------------------------------------ condition repeatability (milestone 10)
+
+def test_dark_corner_just_above_the_contrast_minimum_is_not_missing_card():
+    # Mew ex: one dark corner (contrast about 40 against the black background) crossed the
+    # fixed silhouette threshold in places and read as missing card (0.615, Heavily Played) on
+    # one scan; condition-v2 gives 0.26 on this synthetic corner
+    import cv2
+    from app.services import condition as cond
+    from tests.synthetic_cards import PPM, make_card
+    img = make_card({"left": 2.5, "right": 2.5, "top": 2.5, "bottom": 2.5}, style="yellow", art=False,
+                    background=0, noise=0, blur=0, seed=3)
+    H, W = img.shape[:2]
+    card = img.max(axis=2) > 20
+    region = np.zeros_like(card)
+    region[:int(20 * PPM), W - int(20 * PPM):] = True
+    out = img.astype(np.float32)
+    out[card & region] = (40, 34, 31)
+    out = cv2.GaussianBlur(out, (0, 0), 0.8)
+    out = np.clip(out + np.random.default_rng(1).normal(0, 4, out.shape), 0, 255).astype(np.uint8)
+    m = cond.measure_side(out, 600, "front")
+    tr = m["corners"]["tr"]
+    assert tr["measurable"] and tr["contrast"] < 2 * cond.CORNER_MASK_THR
+    assert tr["missing"] < 0.05, tr
+    assert all(v["missing"] < 0.05 for v in m["corners"].values())
+
+
+def test_corner_within_repeat_noise_of_the_limit_is_inspect_not_a_grade(monkeypatch, tmp_path):
+    import cv2
+    from app.services import condition as cond
+    from tests.synthetic_cards import make_card
+    p = tmp_path / "f.png"
+    cv2.imwrite(str(p), make_card({"left": 2.5, "right": 2.5, "top": 2.5, "bottom": 2.5}, style="blue_back", seed=1))
+    real = cond.measure_side
+
+    def fake(view, dpi, side_name="back"):
+        m = real(view, dpi, side_name)
+        m["corners"]["tl"] = {**m["corners"]["tl"], "missing": 0.11, "wear": 0.11, "measurable": True}
+        return m
+    monkeypatch.setattr(cond, "measure_side", fake)
+    r = cond.assess(str(p), str(p), 600, None)
+    assert r["suggested"] is None
+    assert any("repeat-scan noise" in x for x in r["reasons"])
+    assert any(o["kind"] == "corner near the minor limit" for o in r["observations"])
+
+    def worse(view, dpi, side_name="back"):
+        m = real(view, dpi, side_name)
+        m["corners"]["tl"] = {**m["corners"]["tl"], "missing": 0.14, "wear": 0.14, "measurable": True}
+        return m
+    monkeypatch.setattr(cond, "measure_side", worse)
+    assert cond.assess(str(p), str(p), 600, None)["suggested"] == "LP"
