@@ -37,6 +37,8 @@ def listing_problems(card: Card) -> list[str]:
         p.append("high value: confirm identity and printing in detailed review")
     if (card.details or {}).get("bulk_route"):
         p.append((card.details or {})["bulk_route"])
+    if ((card.details or {}).get("grading_decision") or {}).get("action") == "set_aside":
+        p.append("reserved for grading: release it in Grading Candidates before listing raw")
     if card.ebay_listing_id or card.ebay_status in LISTED_STATES:
         p.append(f"already listed ({card.ebay_status})")
     return p

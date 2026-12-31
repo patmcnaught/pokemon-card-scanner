@@ -1,0 +1,23 @@
+{
+  "_note": "Centering tolerances per grading company and grade: worst side share in percent (55 means 55/45). 'verified' is true only when the figure was read from the company's own published standard. Edit in a settings override (database setting grading_profiles), not here.",
+  "default": "PSA",
+  "profiles": {
+    "PSA": {
+      "name": "PSA",
+      "enabled": true,
+      "grades": {
+        "10": {"label": "PSA 10 (Gem Mint)", "front": 55, "back": 75, "verified": true,
+               "source": "psacard.com/gradingstandards, Gem Mint 10: centering not to exceed approximately 55/45 on the front and 75/25 on the reverse (read via search result text on 2026-12-30; the page itself refuses automated fetches)"},
+        "9": {"label": "PSA 9 (Mint)", "front": 60, "back": 90, "verified": false,
+              "source": "secondary sources quoting PSA (retailer grade guide, PSA magazine): approximately 60/40 front, 90/10 reverse; not read from psacard.com"},
+        "8": {"label": "PSA 8 (NM-MT)", "front": 65, "back": 90, "verified": false,
+              "source": "PSA magazine excerpt: approximately 65/35 to 70/30 front, 90/10 reverse; the stricter 65/35 is used; not read from psacard.com"}
+      },
+      "notes": "PSA applies these 'approximately' and may allow a small variance for eye appeal. Centering within tolerance is necessary for a grade, never sufficient."
+    },
+    "BGS": {"name": "BGS", "enabled": false, "grades": {},
+            "notes": "Not configured: add tolerances from Beckett's published standard before enabling."},
+    "CGC": {"name": "CGC", "enabled": false, "grades": {},
+            "notes": "Not configured: add tolerances from CGC's published standard before enabling."}
+  }
+}

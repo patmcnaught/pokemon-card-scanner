@@ -53,7 +53,7 @@ class Processing:
 
     def handlers(self) -> dict:
         return {"transfer": self.transfer, "ingest": self.ingest, "identify": self.identify,
-                "reidentify": self.reidentify, "condition": self.condition,
+                "reidentify": self.reidentify, "condition": self.condition, "grading": self.grading,
                 "price": self.price, "draft": self.draft, "backup": self.backup}
 
     # ------------------------------------------------------------ transfer
@@ -213,6 +213,46 @@ class Processing:
             return {"skipped": "condition reviewed by a person meanwhile"}
         return {"suggested": res.get("suggested"), "confidence": res.get("confidence")}
 
+    def grading(self, card_id: str):
+        """Centering from the original scans (both sides) and, when no condition assessment exists
+        yet, the deterministic corner and edge measurements (no model): the evidence for the
+        grading candidate classification (grading.classify, computed when read). Writes only its
+        own detail keys. A card whose centering is within the target tolerance and whose value is
+        at or above the grading threshold also gets a full condition assessment queued."""
+        from app.services import centering, grading
+        from app.services import condition as cond
+        card = self.db.get_card(card_id)
+        if not card or not card.path:
+            return {"skipped": "no image"}
+        d = dict(card.details or {})
+        try:
+            cen = centering.measure_card(card.path, card.back_path, d.get("scan_dpi"),
+                                         layout=d.get("centering_layout") or "standard")
+        except Exception as e:
+            raise TransientError(f"centering failed: {type(e).__name__}")
+        cen["at"] = __import__("time").time()
+        keys = {"centering": cen}
+        if not d.get("condition_assessment"):
+            try:
+                gc = cond.assess(card.path, card.back_path, d.get("scan_dpi"), None)
+                gc["at"] = cen["at"]
+                keys["grading_condition"] = gc
+            except Exception as e:
+                keys["grading_condition"] = {"error": type(e).__name__}
+        self.db.merge_details(card_id, keys)
+        d.update(keys)
+        card.details = d
+        from app.services.review import Economics
+        settings = grading.GradingSettings.load(self.db)
+        ev = grading.centering_eval(d, grading.load_profiles(self.db), settings.company)
+        tgt = ev["grades"].get(settings.target_grade) or {}
+        market = (d.get("pricing") or {}).get("market")
+        if tgt.get("verdict") in ("pass", "borderline") and market is not None \
+                and market >= Economics.load(self.db).grading_usd and not d.get("condition_assessment") \
+                and not d.get("condition_reviewed"):
+            self.q.enqueue("condition", card_id, priority=-1, max_attempts=3)
+        return {"front": (cen.get("front") or {}).get("status"), "back": (cen.get("back") or {}).get("status")}
+
     def after_job(self, job) -> None:
         """Runner hook, called after a job's outcome is recorded. The in-handler completion check
         runs while the job itself is still 'running'; when the last two jobs of a batch finished
@@ -371,6 +411,8 @@ class Processing:
             "strategy": rec.get("strategy"), "retrieved_at": rec.get("retrieved_at")})
         if want_condition:      # after the write above, so the suggestion cannot be overwritten by it
             self.q.enqueue("condition", card_id, priority=-1, max_attempts=3)
+        if not d.get("centering"):     # grading evidence (centering, corner and edge measurements)
+            self.q.enqueue("grading", card_id, priority=-2, max_attempts=2)
         self.q.enqueue("draft", card_id, force=True)
         return {"price": card.price_cents, "recommendation": rec.get("recommendation")}
 

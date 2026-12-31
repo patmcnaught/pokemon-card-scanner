@@ -119,6 +119,7 @@ async def start_processing(local_vision):
         "identify": int(os.getenv("IDENTIFY_CONCURRENCY", "3")),   # overlaps OCR/visual (CPU) with model calls (GPU)
         "reidentify": 1,                                           # thorough second passes, one at a time
         "condition": 1,                                            # condition suggestions (local vision model)
+        "grading": 1,                                              # centering and corner/edge measurements
     })
     runner.start()
 
@@ -304,6 +305,8 @@ app.include_router(_review_router.router)
 app.include_router(_workspace_router.router)
 from app.routers import operations as _operations_router  # noqa: E402
 app.include_router(_operations_router.router)
+from app.routers import grading as _grading_router  # noqa: E402
+app.include_router(_grading_router.router)
 
 
 # LAN access guard: the app has no user accounts, so only loopback and private networks
