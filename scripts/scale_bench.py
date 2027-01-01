@@ -101,6 +101,9 @@ def _rss_mb(pid: int) -> float:
 
 def bench_server(data_dir: Path, db_path: Path, port: int, thumb: Path) -> dict:
     import httpx
+    import shutil
+    if not (data_dir / "catalog.db").exists():       # the app reads the catalog from its data folder
+        shutil.copy2(ROOT / "data" / "catalog.db", data_dir / "catalog.db")
     env = {**os.environ, "APP_DATA_DIR": str(data_dir), "SCANNER_DB_PATH": str(db_path), "PORT": str(port),
            "LOCAL_VISION_ENABLED": "false", "CLOUD_AI_ENABLED": "false", "AUTO_TRANSFER": "false",
            "PROCESSING_ENABLED": "true", "ESCALATE_MODEL": "", "SCAN_DIR": str(data_dir / "scans"),
@@ -114,7 +117,7 @@ def bench_server(data_dir: Path, db_path: Path, port: int, thumb: Path) -> dict:
     try:
         for _ in range(600):
             try:
-                if httpx.get(base + "/api/dashboard", timeout=60).status_code < 500:
+                if httpx.get(base + "/api/settings/processing", timeout=60).status_code < 500:
                     break
             except Exception:
                 time.sleep(0.2)

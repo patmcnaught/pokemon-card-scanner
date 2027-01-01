@@ -682,6 +682,7 @@ function CardPanel({ d, keys, highlight, setHighlight, choose, act, searchRef, f
           ))}
         </div>
       )}
+      {d.printing_status && !("error" in d.printing_status) && <PrintingPanel ps={d.printing_status} />}
       <details className="more">
         <summary>Evidence and history</summary>
         <ul className="ev">
@@ -1013,6 +1014,33 @@ function ConditionSuggestion({ a }: { a: ConditionAssessment | null }) {
         {a.reasons.slice(-3).map((r, i) => <li key={i}>{r}</li>)}
       </ul>
       <div className="dim small">Provisional suggestion from the scans (uncalibrated), not a grade or a validated condition: confirm or correct with 1 to 5 (Enter accepts the highlighted one).</div>
+    </div>
+  );
+}
+
+// milestone 11: which catalog card vs which physical printing, with every plausible printing and
+// its reference value (catalog prices, never proceeds; foil and texture are not detected)
+function PrintingPanel({ ps }: { ps: import("./api").PrintingStatus }) {
+  const money = (v: number | null | undefined) => (v == null ? "no price" : `$${v.toFixed(2)}`);
+  return (
+    <div className={`printing-panel ${ps.exact_printing_identified ? "ok" : "open"}`} aria-label="printing status">
+      <div className="small">
+        <b>Product</b> {ps.product_identified ? "identified" : "not identified"} · <b>Exact printing</b>{" "}
+        {ps.exact_printing_identified ? `identified (${ps.printing})` : "not established"}
+        {ps.premium_labels.length > 0 && <span className="dim"> · {ps.premium_labels.join(", ")}</span>}
+      </div>
+      {!ps.exact_printing_identified && ps.options.length > 0 && (
+        <table className="grid compact small">
+          <tbody>
+            {ps.options.slice(0, 8).map((o, i) => (
+              <tr key={i}>
+                <td>{o.kind === "printing" ? o.printing : o.name}</td>
+                <td className="dim">{o.kind === "printing" ? "this product" : o.set}</td>
+                <td className="num">{o.kind === "printing" ? money(o.price) : o.price_min != null && o.price_max !== o.price_min ? `${money(o.price_min)} to ${money(o.price_max)}` : money(o.price_max)}</td>
+              </tr>))}
+          </tbody>
+        </table>)}
+      {!ps.exact_printing_identified && ps.open.length > 0 && <div className="dim small">Open: {ps.open.join("; ")}</div>}
     </div>
   );
 }

@@ -74,9 +74,9 @@ function Drill({ k, label, onOpenCard, onClose }: { k: string; label: string; on
       </div>
       {total > size && (
         <div className="pager small">
-          <button disabled={page === 0} onClick={() => setPage(page - 1)}>previous</button>
+          <button className="btn ghost sm" disabled={page === 0} onClick={() => setPage(page - 1)}>previous</button>
           <span>{page * size + 1} to {Math.min(total, (page + 1) * size)} of {total}</span>
-          <button disabled={(page + 1) * size >= total} onClick={() => setPage(page + 1)}>next</button>
+          <button className="btn ghost sm" disabled={(page + 1) * size >= total} onClick={() => setPage(page + 1)}>next</button>
         </div>)}
     </div>
   );
@@ -195,7 +195,7 @@ export function CorrectionsView({ onOpenCard }: { onOpenCard: (id: string) => vo
       <p className="dim small">{q.data?.note} Replay against a newer algorithm with scripts/correction_replay.py on a copy of the database.</p>
       <div className="row-gap">
         {["", "recorded", "verified", "development", "revoked"].map((s) => (
-          <button key={s || "all"} className={filter === s ? "on" : ""} onClick={() => setFilter(s)}>{s || "all"} {s ? q.data?.counts[s] ?? "" : ""}</button>))}
+          <button key={s || "all"} className={`btn ghost sm ${filter === s ? "on" : ""}`} onClick={() => setFilter(s)}>{s || "all"} {s ? q.data?.counts[s] ?? "" : ""}</button>))}
       </div>
       {err && <div className="warn-t">{err}</div>}
       <div className="table-wrap">

@@ -138,6 +138,11 @@ function BatchMap({ cards, onOpen }: { cards: LayoutCard[]; onOpen: (id: string)
 export function CardDrawer({ id, onClose, onReview }: { id: string; onClose: () => void; onReview: (id: string) => void }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["rcard", id], queryFn: () => review.card(id) });
+  useEffect(() => {   // keyboard-first: Esc closes the card (milestone 11)
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   const [side, setSide] = useState<"front" | "back">("front");
   const [view, setView] = useState<"listing" | "condition" | "original">("listing");
   const [move, setMove] = useState({ box: "", row: "", position: "" });

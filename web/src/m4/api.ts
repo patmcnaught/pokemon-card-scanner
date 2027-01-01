@@ -123,8 +123,16 @@ export interface HistoryRow {
   undone: number;
 }
 
+export interface PrintingStatus {
+  product_identified: boolean; exact_printing_identified: boolean; printing: string | null; identity_confirmed: boolean;
+  open: string[]; premium_labels: string[]; value_ceiling: number | null; note: string;
+  options: { kind: "printing" | "variant_product"; product_id: number; name: string; set?: string; printing: string | null;
+    price?: number | null; price_min?: number | null; price_max?: number | null; tags: string[] }[];
+}
+
 export interface CardDetail extends ReviewItem {
   question_detail: Question;
+  printing_status?: PrintingStatus | null;
   evidence: string[];
   base_identity: { name: string | null; number: string | null } | null;
   extracted_text: string[];
