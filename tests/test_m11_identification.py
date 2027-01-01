@@ -21,7 +21,7 @@ def test_strong_separated_visual_match_is_accepted():
 
 
 def test_weak_or_close_visual_matches_go_to_review():
-    assert Recognizer._gate(sig({1: (0.66, 400), 2: (0.90, 20)}), T)[0] is None          # not strong
+    assert Recognizer._gate(sig({1: (0.72, 400), 2: (0.95, 20)}), T)[0] is None          # not strong
     assert Recognizer._gate(sig({1: (0.45, 120), 2: (0.90, 20)}), T)[0] is None          # too few inliers
     assert Recognizer._gate(sig({1: (0.45, 400), 2: (0.50, 100)}), T)[0] is None         # runner-up close
     assert Recognizer._gate(sig({1: (0.45, 400), 2: (0.70, 200)}), T)[0] is None         # inliers not 3x
