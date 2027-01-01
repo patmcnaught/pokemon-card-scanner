@@ -256,13 +256,14 @@ def trials(out: Path, n: int, seed: int, use_surface: bool):
     stack = [p for p in phys if p["kind"] != "insert"]
     inserts = [p for p in phys if p["kind"] == "insert"]
     surf_cache = {}
+    cohort = [x["back_path"] for x in inv if x.get("back_path")][:8]
 
     def surface(c, p):
         if not use_surface:
             return {"verdict": "unavailable", "score": None}
         k = (c.get("back_path"), p.get("back_path"))
-        if k not in surf_cache:
-            surf_cache[k] = fingerprint.compare_backs(k[0], k[1], DPI, DPI)
+        if k not in surf_cache:     # the same cohort rule as the application (calscan.reconcile_items)
+            surf_cache[k] = fingerprint.compare_with_cohort(k[0], k[1], cohort, DPI, DPI, DPI)
         return surf_cache[k]
     sift = calscan._Sift()
     rng = random.Random(seed)

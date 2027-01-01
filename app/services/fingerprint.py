@@ -32,6 +32,11 @@ SIGMA = 1.0            # high-pass: image minus a Gaussian blur of this sigma
 MIN_INLIERS = 40       # alignment needs this many SIFT inliers
 SURF_MATCH = 0.60      # this or more: the same physical back
 SURF_DIFF = 0.45       # this or less: a different physical card
+# Blur and noise raise every pair's score a little (the shared back design shows through), so a
+# match must also stand out from the same scan compared with other cards' backs (a cohort):
+# augmented real rescans kept a margin of 0.152 or more, different cards at most 0.136.
+SURF_COHORT_MARGIN = 0.14
+COHORT_SIZE = 5
 _lock = threading.Lock()
 
 
@@ -154,6 +159,33 @@ def compare_backs(path_a, path_b, dpi_a=None, dpi_b=None) -> dict:
     return best
 
 
+_cohort = _LRU(400)
+
+
+def compare_with_cohort(path_a, path_b, cohort_paths, dpi_a=None, dpi_b=None, dpi_cohort=None) -> dict:
+    """compare_backs, and when it says "match", the same back against up to COHORT_SIZE backs of
+    other cards: the match stands only with a margin of SURF_COHORT_MARGIN over the best of them."""
+    r = compare_backs(path_a, path_b, dpi_a, dpi_b)
+    if r["verdict"] != "match":
+        return r
+    others = [x for x in cohort_paths if x and x not in (path_a, path_b)][:COHORT_SIZE]
+    if len(others) < 2:
+        r["cohort"] = None
+        return r
+
+    def best():
+        vals = [compare_backs(path_a, o, dpi_a, dpi_cohort)["score"] for o in others]
+        vals = [v for v in vals if v is not None]
+        return max(vals) if vals else None
+    mx = _cohort.get((str(path_a), tuple(others)), best)
+    r["cohort_max"] = mx
+    if mx is not None:
+        r["cohort_margin"] = round(r["score"] - mx, 4)
+        if r["cohort_margin"] < SURF_COHORT_MARGIN:
+            r["verdict"] = "uncertain"
+    return r
+
+
 def verdict(score: Optional[float]) -> str:
     if score is None:
         return "unavailable"
@@ -168,3 +200,4 @@ def clear_cache() -> None:
     with _lock:
         _prep.d.clear()
         _rot.d.clear()
+        _cohort.d.clear()

@@ -544,9 +544,10 @@ def _sf(path):
     return sift_features(img) if img is not None else None
 
 
-def _surface(c: dict, p: dict) -> dict:
+def _surface(c: dict, p: dict, cohort=()) -> dict:
     from app.services import fingerprint
-    return fingerprint.compare_backs(c.get("back_path"), p.get("back_path"), c.get("dpi"), p.get("dpi"))
+    return fingerprint.compare_with_cohort(c.get("back_path"), p.get("back_path"), list(cohort), c.get("dpi"), p.get("dpi"),
+                                           p.get("dpi"))
 
 
 def score_pair(c: dict, p: dict, sift: _Sift, surface=_surface) -> Optional[dict]:
@@ -568,7 +569,7 @@ def score_pair(c: dict, p: dict, sift: _Sift, surface=_surface) -> Optional[dict
     geo = compare_geometry(c["features"] or {}, p["features"] or {})
     surf = surface(c, p) if surface else {"verdict": "unavailable", "score": None}
     ev = {"same_product": same_product, "same_set_number": same_number, "sift_inliers": inl, "phash_distance": ph,
-          "geometry": geo, "surface": {k: surf.get(k) for k in ("verdict", "score", "flipped")}}
+          "geometry": geo, "surface": {k: surf.get(k) for k in ("verdict", "score", "flipped", "cohort_margin")}}
     if geo["verdict"] == "different":
         ev["rejected"] = "different cut: another physical copy"
         return ev
@@ -703,6 +704,13 @@ def reconcile_items(inv: list, runs: dict, res_by: dict, sift=None, surface=_sur
     sift = sift or _Sift()
     pool = list(inv)
     rows = {}
+    if surface is _surface:
+        # cohort for the back-surface margin: backs of other cards (inventory first, then the
+        # earliest calibration scans when the inventory has too few)
+        cohort = [x["back_path"] for x in inv if x.get("back_path")][:8]
+        for run in sorted(runs):
+            cohort += [x["back_path"] for x in runs[run] if x.get("back_path")][:8 - len(cohort)]
+        surface = lambda c, p: _surface(c, p, cohort)  # noqa: E731
     for run in sorted(runs):
         items = runs[run]
         ev = [[score_pair(c, p, sift, surface) for p in pool] for c in items]
