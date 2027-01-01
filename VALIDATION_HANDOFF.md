@@ -2,7 +2,7 @@
 
 # Milestone 11 (2026-12-31): identification accuracy, physical reconciliation, collection intelligence
 
-Branch `dev/sol-phase0-1`. Commits: `448378b` (reconciliation v2, back-surface fingerprint), `49fbb32` (premium protection, correction dataset), `4b00827` (scale, analytics, visual-only identification), `020fcbe` and `3c77462` (surface only supports a match, cohort margin), `aab5441` (Collection and Corrections pages, calibration fail-closed, recovery tests), `5bd0b98` and `531bcc4` (visual-only threshold), `cc55b74` (printing panel, browser checks), and the docs commit after them.
+Branch `dev/sol-phase0-1`. Commits: `448378b` (reconciliation v2, back-surface fingerprint), `49fbb32` (premium protection, correction dataset), `4b00827` (scale, analytics, visual-only identification), `020fcbe` and `3c77462` (surface only supports a match, cohort margin), `aab5441` (Collection and Corrections pages, calibration fail-closed, recovery tests), `5bd0b98` and `531bcc4` (visual-only threshold), `cc55b74` (printing panel, browser checks), `66e19f9` (background refresh, docs), and the docs commit after it.
 
 **What was and was not touched:**
 - The fi-7160 is offline (broken USB connector); nothing touched the scanner, ScannerLink or the Windows side.
@@ -109,7 +109,7 @@ Browsing at 10,000 cards is responsive: repeat calls take milliseconds and searc
 
 ## 9. Preview on 8424 (isolated, synthetic)
 
-- **What it is:** an isolated clone at `cc55b74` in `~/pcs-private/preview-m11/app`, serving a synthetic 10,000-card inventory of real catalog products. There are no images, scanner, eBay or language models.
+- **What it is:** an isolated clone at `66e19f9` in `~/pcs-private/preview-m11/app`, serving a synthetic 10,000-card inventory of real catalog products. There are no images, scanner, eBay or language models.
 - **Start:** `~/pcs-private/preview-m11/run.sh`.
 - **Access:** open `http://192.168.1.18:8424/?token=<APP_TOKEN>` once from the LAN (the token is in `~/pcs-private/preview-m11/preview.env`; loopback needs no token).
 - **Screenshots** (synthetic): `docs/screenshots/m11-*.png`.
