@@ -1,4 +1,4 @@
-# CardCondition: deterministic edge condition measurement (design v0.1, future milestone)
+# CardCondition: deterministic edge condition measurement (design v0.2, future milestone)
 
 Status: design only, parked for a later milestone. This is the edge-condition part of CARDEDGE_DESIGN.md v0.1 (commit `37fa58c`), moved here when CardEdge v0.2 became the border detection model track. Nothing is built. It depends on the shared card geometry in CARDEDGE_DESIGN.md section 6.
 
@@ -45,3 +45,60 @@ Output per edge: segments (kind, start_mm, length_mm, depth_mm, depth_uncertaint
 ## 6. Review record
 
 - Qwen4 critique of v0.1 failed on structure (see CARDEDGE_DESIGN.md review record). Claude's own review fixed the threshold percentile and a units mismatch.
+
+## 7. Edge and corner metrology (v0.2 addendum)
+
+All measurements are taken in the rotated view from the shared geometry (CARDEDGE_DESIGN.md section 6), in millimetres, with the physical cut card as the reference.
+
+**Ideal contour.** The four fitted outer edge lines, joined at each corner by a circular arc tangent to both lines. The arc radius is fitted per corner (nominal 3.2 mm) from the silhouette, excluding points that deviate more than 3 robust sigma. The fitted radius is itself reported: a worn corner has a larger radius. The deviation profile d(s) is the signed distance from the ideal contour to the sub-pixel silhouette along the whole perimeter, sampled every 0.05 mm, positive inward.
+
+| Quantity | Definition | Unit |
+|---|---|---|
+| Missing material area | the area between the ideal contour and the silhouette where the silhouette is inside, over each connected run | mm² |
+| Protruding fibre area | the same, where the silhouette is outside the ideal contour (fibres, burrs, lifted layers); thin bright strands on the dark background are kept by a lower silhouette threshold in a 0.5 mm band outside the contour | mm² |
+| Corner geometry | fitted radius, arc residual RMS, missing and protruding area within the corner region (6 mm box) | mm, mm² |
+| Contour deviation | RMS and maximum of d(s) per edge, with the local line excluded (straightness, waviness) | mm |
+| Localized whitening | runs where the colour just inside the edge is closer to paper white than to the border colour (section 3), with depth | mm |
+| Each defect | kind, side, edge or corner, start position along the perimeter from the top-left corner clockwise, length, maximum depth, area, uncertainty | mm, mm² |
+
+**Resolution limits (fi-7160, 600 DPI).**
+- One pixel is 42 µm. The sheet feed can blur along the feed direction more than across it. The resolution (MTF) is measured per direction from the card's own slightly slanted outer edges, using the slanted-edge method, on the M8 scans. No target is needed.
+- **Working assumptions until measured:** a defect must be at least 2 px deep (about 0.08 mm) and 3 px long (about 0.13 mm) to be reported. The smallest reportable area is about 0.01 mm². Fibres thinner than about 1 px (42 µm) are not reliably visible.
+- Uncertainty of depth and area comes from repeat-scan differences on the M8 pairs (section 4), per defect size band.
+- Anything below these limits is reported as "below scanner resolution", never as "absent".
+
+## 8. Synthetic truth for metrology
+
+The CardEdge generator adds defects of known geometry: semicircular and triangular chips; fibre tufts (thin strands 20 to 80 µm wide, up to 0.5 mm long); corner wear (the radius increased by 0.2 to 1.5 mm, or a flattened tip); and whitening runs. Each defect is stored with its exact area, depth and position. Metrics: area and depth error (MAE, p95, max) per size band, detection recall and precision per kind, and false defects per 1000 mm of clean perimeter.
+
+## 9. Physical fingerprinting from edge contours
+
+**Question:** is the deviation profile d(s) and the corner geometry repeatable enough to support the existing reconciliation engine? Today that engine uses border widths on 5 or more edges, the back surface and artwork (PHYSICAL_FINGERPRINTING.md).
+
+- **Signature:** per edge, d(s) with the fitted line removed and band-limited to features of 0.2 to 5 mm (shorter is scanner noise, longer is feed geometry). Plus the four corner radii and arc residuals.
+- **Comparison:** normalized cross-correlation of d(s) between two scans, searching over a small shift along the edge and over edge order, since a card can be fed rotated 180 degrees or flipped.
+- **Study on existing data (no scanner needed):** M8 has 22 cards scanned twice. Same-card pairs (22) against different-card pairs (462), giving ROC, equal error rate and the score margin.
+- **Hard negatives missing:** copies of the **same product** may share the die-cut shape. Such a signature would separate products, not copies. Until several copies of one product are scanned, the signal may only *support* a match that already has identity evidence. It never creates one.
+- **Rule:** edge contour agreement becomes one more independent physical evidence type, in the same way border agreement counts. **It is never sole proof**, and it never overrides a rival with positive evidence. The existing rules in PHYSICAL_FINGERPRINTING.md are unchanged.
+
+## 10. Per-card inspection report (original design)
+
+An inspection page per card, built from our own measurements. It borrows no layout, terms or branding from any grading company.
+
+- **Views:** front and back side by side. Every measured finding is a numbered marker on the image. Clicking a marker opens the existing loupe at that location (the inspector already supports zoom and edge review). A list under each side carries the same numbers.
+- **Categories per side:**
+  - centering (average and worst supported local ratio, print tilt, uncertainty, method: v2 or CardEdge);
+  - corners (4);
+  - edges (4);
+  - dimensions (measured card size against 63 x 88 mm);
+  - surface.
+- **Per finding:** value with unit and uncertainty, severity (none, minor, moderate, heavy, from our thresholds), confidence, and one assessability state:
+  - *measured, no defect above the limit*: assessable, measured, and below the threshold by more than its uncertainty;
+  - *measured, defect*;
+  - *borderline*: within uncertainty of a threshold;
+  - *not assessable*, with a reason (silver border hides whitening, hardware-cropped scan, black border on the black background);
+  - *not observable with this equipment*: surface scratches, dents and soft creases on a flatbed scan. This is stated explicitly, so "no defect found" never appears where the scanner cannot see.
+- **Primary limitations:** the top three findings that limit centering-profile eligibility or the condition suggestion, each with its number and the value against the limit (for example "back top/bottom worst 53.4/46.6 against the 52/48 limit").
+- **Wording:** measurements and suggestions only, never a predicted or official grade.
+- **Data:** one versioned JSON document per card (schema version, method versions, findings with image coordinates in the scan's pixel frame). The page renders from it. Export is private.
+- **Timing:** the centering part can render v2 results now. The rest needs sections 3 to 8.

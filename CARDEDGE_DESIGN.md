@@ -1,4 +1,4 @@
-# CardEdge: learned card boundary and printed border detection (design v0.3, for approval)
+# CardEdge: learned card boundary and printed border detection (design v0.4, for approval)
 
 Status: design only, for approval. No model is trained and no application code is changed. Branch `dev/cardedge-v1`. v0.1 (commit `37fa58c` on `dev/sol-phase0-1`) was a deterministic edge-condition design; that content now lives in CARDCONDITION_DESIGN.md for a later milestone. v0.2 follows the design review of 2027-01-01: CardEdge is our own specialised model for the physical card boundary and the printed border, trained locally from random weights on procedural synthetic data.
 
@@ -85,7 +85,7 @@ One output column covers 0.64 mm of edge. Each depth bin is 0.08 mm; soft-argmax
 | Full art and borderless | 5% | no inner border: "absent" truth, must abstain |
 | Dark border on dark background | 5% | outer edge barely visible |
 
-Artwork inside the border is procedural (gradients, noise textures, shapes, rendered text), so it needs no outside images. Centering: the first border's share of the two borders on each axis is drawn uniformly from 0.30 to 0.70, and for 10% of sides from 0.20 to 0.80. The total of the two border widths per axis is uniform from 3.6 to 9.0 mm, so each border is 1.8 to 4.5 mm at centre. Corner radius is uniform from 2.9 to 3.5 mm (nominal 3.2).
+Artwork inside the border is procedural (gradients, noise textures, shapes, rendered text), so it needs no outside images. Centering: the first border's share of the two borders on each axis is drawn uniformly from 0.30 to 0.70, and for 10% of sides from 0.20 to 0.80. The total of the two border widths per axis is uniform from 3.6 to 9.0 mm, so each border is 1.8 to 4.5 mm at centre. Corner radius is uniform from 2.9 to 3.5 mm (nominal 3.2). **Print tilt:** the printed frame is rotated relative to the cut card by an angle uniform in ±0.5 degrees (10% of sides up to ±1.0), independently of the scanner rotation, and each inner edge gets an independent extra skew of up to ±0.1 degrees, so opposite inner edges are not forced to be parallel. Truth is stored as lines, never as a single offset per edge.
 
 **Sets and leakage control:**
 
@@ -125,6 +125,7 @@ centering-v2 then calls this function, with **bit-identical results** on the syn
 - Confidently wrong: error above the stated uncertainty (95% half-width) plus 0.5 points, the Calibration tab rule. A ratio reported for a full-art side also counts as confidently wrong. The count must be near zero.
 - Calibration of the uncertainty: the share of errors inside the stated 95% interval. Target 93 to 99%: over-coverage (too cautious) costs only coverage, while under-coverage means overconfident results, so the band is shifted upward.
 - Line position error in mm at both ends of each edge, with the outer and inner edges reported separately.
+- Print tilt error in degrees, and the error of the worst supported local ratio (section 13), on the synthetic test and tilt stress sets.
 - With and without refinement, to show what the deterministic step adds.
 - Speed per side (CPU, OpenCV DNN) and peak memory.
 
@@ -179,6 +180,8 @@ centering-v2 then calls this function, with **bit-identical results** on the syn
 3. **Convention for the back's inner edge:** the blue back's inner edge is ambiguous by about 0.13 mm, and which edge graders use is unverified. The default is v2's convention.
 4. **Scope of phase 1:** experiments 0 and 1 only, with no application integration until the decision gate?
 5. **A new preview port** (for example 8425, with its own data) for integration after the gate, or branch-only?
+6. **Research addendum (section 14):** approve the split into before-training, later research and needs-hardware-or-data?
+7. **Centering profiles (section 15):** approve the uncertainty-aware eligibility rule and the independent profile?
 
 ## 12. Review record
 
@@ -194,4 +197,76 @@ centering-v2 then calls this function, with **bit-identical results** on the syn
 | Evaluation (sections 7, 10) | 11 + 8 missing items | 10: soft-argmax window and loss warm-up, the definition of uncertainty, points and abstaining, line endpoints, labelled weights, full training configuration, the stop rule against the target | 0 wrong; calibration band changed the other way (93 to 99%, since overconfidence is the worse error) | |
 
   Result: about 19 useful findings and 3 wrong ones, mostly clarifications and no change to the recommended architecture. Reading the three critiques cost roughly 7k cloud tokens.
+- v0.4 (2027-01-01): research addendum (sections 13 to 16; CARDCONDITION_DESIGN.md sections 7 to 10; INSPECTION_STATION_FEASIBILITY.md). Sources and what could not be read are listed in section 14. Only Claude has reviewed this version; no local critique was run.
 - Claude's own checks: the precision arithmetic in section 1; parameter and compute totals recomputed per layer (section 4); the OpenCV ONNX loader is present in the app venv (`cv2.dnn.readNetFromONNX`, OpenCV 5.1); PyTorch is not installed anywhere on sol (decision 1).
+
+## 13. Print tilt and local centering (v0.4, needed before training)
+
+The network already predicts the outer and inner edge per column, so print tilt and local centering need no new architecture. Only the generator, the truth and the reporting change, and they must change before training so the model learns non-parallel inner edges.
+
+- **Scanner rotation versus print rotation.** The shared geometry removes the card's rotation on the scanner bed by fitting the outer (cut) edges. Print tilt is the angle of each inner line relative to the mean direction of the two outer edges on that axis. This uses the cut card as the reference, not the image axes, so the feed angle cancels. A card that is not cut square shows up as non-parallel outer edges, reported separately as cut skew.
+- **Border width along each edge.** From the two fitted lines, the width is linear along the edge. It is reported at 10%, 50% and 90% of the edge length (v2's sampled span), with minimum, maximum and variation (max minus min) in mm. Residuals of the per-column positions from the line are kept as a diagnostic for edges that are not straight.
+- **Local centering.** At each position s along an axis, the local ratio uses the two opposite border widths at s. Report:
+  - *average*: the ratio of the mean widths over the span;
+  - *worst supported*: the most off-centre local ratio at any position that has column support. Because widths are linear, this is at one end of the supported span. It is never extrapolated past the last supported column.
+- **Unrounded values.** Eligibility uses float ratios and their uncertainty. Rounding happens only at display, with at least one decimal (55.05/44.95 is shown as 55.1/44.9, never 55/45).
+- **Precision check.** An end-position error of 0.03 mm over a 70 mm span gives a tilt error of about 0.035 degrees. A tilt of 0.1 degrees over 88 mm moves a border by 0.15 mm, about 3 points of local ratio at 2.5 mm borders, so tilt at that level is measurable and matters for worst-case centering.
+
+## 14. Research addendum (2027-01-01): scope and timing
+
+Sources reviewed (public pages only; no reports used as data, no algorithms, assets or layouts copied):
+- TAG help articles, which are readable and dated 2026:
+  - "How do I get a Pristine 10 grade?" (help.taggrading.com article 10573667);
+  - "Am I able to dispute my grade?" (article 10660206).
+- The TAG grading scale and DIG pages, which are readable. They describe five attribute categories (corners, edges, centering, surface, dimensions), a defect list tied to the grade, and "photometric stereoscopic imaging". They give no centering figures, units or precision.
+- The glossary and the two example report pages, which load their content by script. They were **not readable**, so nothing from them is used.
+- Patent US10459931B2 (Tag P LLC, priority 2015, granted 2019). Google Patents lists it as active, with an estimated expiry of 2036-01-19. Its independent claims are broad "image, then processing routine, then grade report" system claims. Dependent claims add comparison with a defect-free reference image, perceptual hashing, fingerprinting and defect locations. The specification describes a camera with switched LED lighting and a flatbed alternative. The claim text was only partly read. **This is not a legal opinion:** the project is personal use; anything commercial needs patent counsel first.
+
+| Addition | Before the first training run | Later research (software, existing data) | Needs hardware or new physical data |
+|---|---|---|---|
+| 1. Print tilt | generator tilt and skew, line truth, tilt metrics (section 13). About 2 hours, inside experiment 0 | app display and inspector overlay, after experiment 1 | validation against human references |
+| 2. Reference-assisted centering | nothing | landmark registration study on synthetic full art (section 16) | verified references need several physical copies of each card |
+| 3. Edge and corner metrology | nothing | CardCondition sections 7 and 8: synthetic truth, repeat-scan noise on the M8 pairs | thresholds need cards of known condition |
+| 4. Physical fingerprinting | nothing | repeatability study on the M8 pairs (CardCondition section 9) | hard negatives: several copies of the same product |
+| 5. Condition report | nothing | design in CardCondition section 10; centering part could use v2 now | full report needs CardCondition |
+| 6. Centering profiles | nothing | profile config and eligibility rule (section 15); works on v2 results too | none |
+| 7. Inspection station | nothing | feasibility document only (INSPECTION_STATION_FEASIBILITY.md) | all of it |
+
+Only item 1 touches the first training run. It adds about 2 hours to experiment 0 and does not delay it.
+
+## 15. Centering profiles and eligibility
+
+**Published limits, verified from official sources** (TAG help articles, read 2027-01-01):
+
+| Profile | Front | Back (TCG) | Wording | Status |
+|---|---|---|---|---|
+| TAG Pristine 10 | 51/49 | 52/48 | "generally cannot exceed a single measurement of 51/49" (front) and "52/48 (TCG)" (back) | verified, verbatim |
+| TAG Gem Mint 10 | 55/45 | 65/35 | "cannot generally be achieved with a single measurement outside of 55/45" (front stated; TCG back not on a readable page) | front verified; **back 65/35 unverified** (search-engine excerpt of the rubric page, which redirects and was not read) |
+
+Two details matter for the design. First, "single measurement" means one out-of-limit local reading is enough to fail. Second, TAG notes that its summary values are rounded: a card at 55.05/44.95 "may show as 55/45" and may still fail Gem Mint. So our eligibility checks use the **worst supported local ratio, unrounded** (section 13). The limits are described as general, not absolute, and centering is only one of five attributes.
+
+**Eligibility rule (ours):** for each profile limit X on the worst-side share, and the measured worst share w with 95% half-width U:
+- *within*: w + U ≤ X;
+- *outside*: w − U > X;
+- *borderline*: anything else, which needs a person or a rescan;
+- *not assessable*: either axis abstained.
+
+The front and back each need both axes. The output is always worded as "measured centering is within TAG's published Pristine limit (our measurement, not a grade)". It **never** says a predicted or official grade. TAG's name appears only as a cited text label, with no logo or branding.
+
+**Independent profile (ours, "PCS centering tiers"):** a tier from the worst supported share over both axes and both sides:
+- A ≤ 52/48;
+- B ≤ 55/45;
+- C ≤ 60/40;
+- D ≤ 65/35;
+- below that, off-centre.
+
+Print tilt above 0.2 degrees is flagged separately. The tier uses the same within, borderline and outside rule, and is worded as a measurement tier, not a grade. Profiles are data (name, source URL, date read, limits, basis) in one config file. `grading.py`'s existing PSA tolerances move into the same format later.
+
+## 16. Reference-assisted centering (experimental, separate from training data)
+
+Full-art and borderless cards have no printed border, so the question becomes where the artwork sits relative to the cut.
+
+- **Landmarks:** stable printed features that do not depend on the artwork: the text box frame, the attack and weakness rule lines, the set symbol and collector number block, and the name bar. They are matched with OpenCV feature registration (ORB or SIFT, both in the app's OpenCV) to a layout template. Each scan gives an offset of the layout from the cut edges.
+- **Catalog images are untrusted.** They are photos or scans that may be miscentred, cropped or rescaled. They can supply only the *relative* layout of landmarks (distances between features), never the true offset from the cut.
+- **Building a verified reference:** scan N physical copies of the same card, with N at least 5. Register each to the landmark layout and take the median layout offset as the design centre. Report the spread. This assumes miscentring varies randomly between copies; an offset shared by a whole print run would not be detected, and the document says so. A person verifies the reference in the Calibration tab before it is used.
+- **Timing:** a synthetic study (known offsets on procedural full art) can run after experiment 1. Real references wait for the scanner and several copies per card. None of this enters the CardEdge v1 training data.
