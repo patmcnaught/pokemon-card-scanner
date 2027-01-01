@@ -46,7 +46,7 @@ def compute(db, catalog, force: bool = False) -> dict:
         doc["computed_seconds"] = round(time.time() - t0, 3)
         doc["computed_at"] = time.time()
         return doc
-    return doc_cache.get("analytics", db, make, max_stale=5.0, force=force)
+    return doc_cache.get("analytics", db, make, max_stale=5.0, force=force, background=True)
 
 
 def _compute(db, catalog) -> dict:  # noqa: C901 - one pass, many small tallies

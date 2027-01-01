@@ -2,6 +2,85 @@
 
 Working document: failure analysis, recognizer design, experiments and limits. Benchmark numbers live in BENCHMARK_RESULTS.md. Milestone 4 first; milestone 3 below.
 
+# Milestone 11: identification accuracy and premium protection
+
+All simulated-set numbers use config `r-vis` in fast mode (OCR, catalog, both visual engines, no language model), so the difference between columns is the code. The balanced and unattended modes with local models were not re-run (about an hour per run). Tables come from `scripts/id_eval.py` on frozen result files. Nothing was tuned on held-out data.
+
+## Sets
+
+| Set | Cards | Role |
+|---|---|---|
+| dev | 453 | development (analysis and tuning) |
+| calib | 409 | calibration (threshold checks) |
+| test6 | 882 (English 791, Japanese 91) | **new held-out set**, built for this milestone (`build_benchmark.py --fresh-holdout --any-bucket --seed 2031`): base names never used in any earlier set. Measured twice, before and after, with no per-card inspection in between |
+| test5 | 795 | earlier held-out set (used in M8); re-measured as a regression check only |
+| physical | 2 x 22 real scans | the owner's 22 cards scanned twice on 2026-12-29 (development data: inventory) |
+
+## Before and after
+
+Before = `448378b` (the recognizer as deployed at `30faf6d`); after = `3c77462` and later (visual-only path).
+
+| Metric | dev before | dev after | calib before | calib after | test6 before | test6 after |
+|---|---:|---:|---:|---:|---:|---:|
+| Cards | 453 | 453 | 409 | 409 | 882 | 882 |
+| Automatic identification % | 63.4 | 67.1 | 59.9 | 65.5 | 71.9 | 74.6 |
+| Correct automatic % | 62.7 | 66.4 | 59.2 | 64.8 | 71.7 | **74.4** |
+| Incorrect automatic (cards) | 3 | 3 | 3 | 3 | 2 | **2** |
+| Top-1 candidate % | 78.6 | 78.6 | 77.3 | 77.3 | 82.5 | 82.5 |
+| Top-3 candidate % | 84.1 | 84.1 | 85.1 | 85.1 | 87.1 | 87.1 |
+| Top-5 candidate % | 86.5 | 86.5 | 87.8 | 87.8 | 90.2 | 90.2 |
+| Unresolved % | 36.6 | 32.9 | 40.1 | 34.5 | 28.1 | 25.4 |
+| Manual intervention % (identity or exact printing) | 71.7 | 70.6 | 75.6 | 72.9 | 70.4 | 69.7 |
+| Seconds per card (mean / p95) | 0.84 / 1.64 | 0.94 / 1.74 | 0.87 / 1.61 | 0.93 / 1.70 | 0.94 / 2.00 | 0.84 / 1.47 |
+
+test5 regression check (held-out in M8, not used here): `695da8d` (M8) 541 correct / 0 wrong / 254 review (68.1%); milestone 11 563 / 0 / 232 (70.8%), top-3 88.8%.
+
+The dev and calib "after" runs used a visual-only distance of 0.60. The final 0.70 (replayed on their recorded signals) accepts 5 more correct cards and no wrong ones; test6 was measured with the final 0.70.
+
+Physical scans, fast mode, the deployed code `30faf6d` vs milestone 11 (`scripts/physical_regression.py`, private report in `~/pcs-private/m11-physical/report.md`):
+
+| Metric | 30faf6d batch 141349 | M11 141349 | 30faf6d batch 165012 | M11 165012 |
+|---|---:|---:|---:|---:|
+| Correct automatic | 19/22 | **21/22** | 19/22 | **21/22** |
+| Incorrect automatic | 0 | 0 | 0 | 0 |
+| Unresolved | 2 | 0 | 2 | 0 |
+| Thorough passes needed | 2 | 0 | 2 | 0 |
+| Seconds per card | 2.5 | 1.63 | 2.09 | 1.54 |
+
+The two gains are the Basic Lightning Energy and Basic Water Energy (Mega Evolution Energies), now accepted by the visual-only path. The remaining card is the Eevee whose exact product the owner has not confirmed.
+
+Breakdowns by generation, layout (full or special art vs regular frame) and rarity are in `~/pcs-private/m11-idEval.md` (regenerate with `scripts/id_eval.py`). The remaining held-out errors were not inspected card by card, to keep test6 unseen.
+
+## Where the 90% target stands
+
+Correct automatic identification of the catalog product is 74.4% on held-out test6 in fast mode, 21 of 22 on the physical cards. It is not 90%.
+- About 70% of cards still need a person for something, and most of that is the exact printing (finish), not the product.
+- Top-5 recall is 90.2%: on about 10% of held-out cards the true card is not among the first five candidates at all, and no acceptance rule can fix that. Candidate generation (reading the number and name) is the limit.
+- Lowering thresholds to close the gap was not done.
+
+## What changed
+
+| Change | Evidence | Result |
+|---|---|---|
+| Visual-only acceptance when neither the collector number nor the name was read (`Recognizer._visual_only`) | dev: 33 of 166 unresolved cards had no text read and the right card was first for 25; every wrong top pick had distance 0.84 or more and 13 or fewer inliers, most right ones under 0.70 with 150 or more | dev +17, calib +23, test6 +24 correct, 0 new wrong. Guards: calibrated confirmation strength, clear margin, never with stamped, reprint, anniversary or same-name candidates, never at $50 or more |
+| Premium variant protection (`app/services/premium.py`) | 3,230 catalog card groups share name and number across sets | Bulk and lot routes hold for same-card special releases in other sets; review shows product vs exact printing with every plausible printing and its reference value |
+
+## Investigated, not adopted
+
+| Idea | Why not |
+|---|---|
+| Fix the three dev "errors" on Basic Energy (truth Mega Evolution Energies, matched Scarlet & Violet Energies) | The benchmark image for the MEE product prints "SVE EN 003": the card is physically identical to the SVE product, and the catalog lists both. A ground-truth ambiguity, not a recognizer error; left as is and documented |
+| Learned candidate ranking | Not built. Top-1 already leads top-3 by only 5 to 7 points, and the cases between them are stamped variants and same-artwork reprints that the available signals cannot separate; a ranker trained on them would learn to guess |
+| Image embeddings or region perceptual hashes as a new engine | The visual-only gain came from scoring the existing Apple feature print and SIFT on candidates that were already retrieved; a new engine would need its own calibration set and was out of reach in this milestone |
+| Lowering acceptance thresholds | Forbidden by the brief and by the error budget |
+
+## Premium and variant protection
+
+- **Product vs exact printing:** `premium.printing_status()` separates the two. The review detail shows the plausible printings of the product and the special-release products of the same card, each with its catalog reference value (never a sum, never proceeds).
+- **Tags from catalog metadata only:** Master Ball or Poke Ball pattern, Gold or Hyper Rare, Illustration Rare, Special Illustration Rare, Ultra Rare and special rarities, Pokemon Center, promotional stamp, 1st Edition, Shadowless, error print, alternate art, special holo, reverse holo printing.
+- **Texture:** "textured" means "this rarity is usually textured (not verified from the scan)". No foil or texture detection is claimed.
+- **Bulk:** an unresolved card never goes to bulk (unchanged), and now neither does a resolved ordinary card with a same-card special release in another set, until a person confirms.
+
 # Milestone 8: physical rescan reliability
 
 Details, root causes and before and after tables in VALIDATION_HANDOFF.md "Milestone 8". Evidence added to the recognizer:

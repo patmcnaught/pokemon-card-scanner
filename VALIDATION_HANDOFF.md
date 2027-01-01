@@ -1,5 +1,167 @@
 # Validation Handoff
 
+# Milestone 11 (2026-12-31): identification accuracy, physical reconciliation, collection intelligence
+
+Branch `dev/sol-phase0-1`. Commits: `448378b` (reconciliation v2, back-surface fingerprint), `49fbb32` (premium protection, correction dataset), `4b00827` (scale, analytics, visual-only identification), `020fcbe` and `3c77462` (surface only supports a match, cohort margin), `aab5441` (Collection and Corrections pages, calibration fail-closed, recovery tests), `5bd0b98` and `531bcc4` (visual-only threshold), `cc55b74` (printing panel, browser checks), and the docs commit after them.
+
+**What was and was not touched:**
+- The fi-7160 is offline (broken USB connector); nothing touched the scanner, ScannerLink or the Windows side.
+- 8420, 8421, 8422 and 8423 were not modified or restarted. **8421 still runs `30faf6d`**, so milestone 11 is not deployed there (section 10).
+- No live inventory, setting, SKU, reservation or calibration reference changed. No eBay calls, no uploads.
+- Real scans were only read; private results are in `~/pcs-private/m11-*` (outside Git).
+- A new isolated preview with synthetic data runs on **8424** (section 9).
+
+## 1. Baseline and evaluation (frozen)
+
+- **New held-out set test6:** 882 cards (791 English, 91 Japanese), built with `scripts/build_benchmark.py --fresh-holdout --any-bucket --seed 2031`. Its base names were never used in any earlier set. It was measured once before and once after, with no per-card inspection in between.
+- **Earlier result files are untouched.** The baseline runs are in `data/benchmark2/results/` (`r-vis-fast_{dev,calib,test6}_*`).
+- **Tables:** `scripts/id_eval.py` produces them, covering automatic, correct and incorrect rates, top-1/3/5, unresolved, manual intervention, time, and breakdowns by generation, layout and rarity.
+
+| Metric (fast mode, no language model) | dev before | dev after | calib before | calib after | **test6 before** | **test6 after** |
+|---|---:|---:|---:|---:|---:|---:|
+| Correct automatic % | 62.7 | 66.4 | 59.2 | 64.8 | 71.7 | **74.4** |
+| Incorrect automatic (cards) | 3 | 3 | 3 | 3 | 2 | **2** |
+| Automatic identification % | 63.4 | 67.1 | 59.9 | 65.5 | 71.9 | 74.6 |
+| Top-1 / top-3 / top-5 candidate % | 78.6 / 84.1 / 86.5 | same | 77.3 / 85.1 / 87.8 | same | 82.5 / 87.1 / 90.2 | same |
+| Unresolved % | 36.6 | 32.9 | 40.1 | 34.5 | 28.1 | 25.4 |
+| Manual intervention % (identity or exact printing) | 71.7 | 70.6 | 75.6 | 72.9 | 70.4 | 69.7 |
+| Seconds per card, mean | 0.84 | 0.94 | 0.87 | 0.93 | 0.94 | 0.84 |
+
+**Other checks:**
+- **test5 regression check** (the M8 held-out set): 541 to 563 correct, 0 wrong in both.
+- **Physical scans**, fast mode, on both real 22-card batches: 19 of 22 correct to 21 of 22, 0 wrong. Thorough passes dropped from 2 to 0, and time per card from 2.1 to 2.5 s down to 1.5 to 1.6 s.
+
+The three dev and calib "wrong" answers are Basic Energy cards whose benchmark image prints "SVE EN 003" while the truth is the identical Mega Evolution Energies product. That is a ground-truth ambiguity (IDENTIFICATION_ACCURACY.md).
+
+## 2. Identification
+
+- **New:** visual-only acceptance when neither the number nor the name was read. It needs a strong, clearly separated visual match at the existing calibrated confirmation strength. It never applies when a stamped, reprint, anniversary or same-name candidate is present, or when the card could be worth $50 or more.
+- **Result:** dev +17, calib +23, test6 +24 correct cards, with 0 new wrong answers.
+- **The 90% target is not reached (74.4% held-out).** On about 10% of held-out cards the true card is not in the top five candidates, and most remaining manual work is the exact printing (finish). Details, and the approaches not adopted with reasons, in IDENTIFICATION_ACCURACY.md.
+
+## 3. Premium and variant protection
+
+- **Cross-set variants:** same-card special releases in other sets (Cosmos Holo blister exclusives, prerelease and Pokemon Center stamps, Prize Pack, Classic Collection) now hold bulk and lot routes until a person confirms. 3,230 catalog card groups span sets; before, only same-set parallels were checked.
+- **Printing panel:** Review shows "Product identified / Exact printing not established", with every plausible printing and its reference value.
+- **Tags and texture:** tags come from catalog metadata only; texture is never claimed from a scan.
+
+## 4. Physical fingerprinting (calscan-v2), details in PHYSICAL_FINGERPRINTING.md
+
+- **Feed position is no longer proof.** It is a 0.5 tie-break for candidates that fit the order of independently supported matches. An automatic "existing" match needs identity plus borders on 5 or more edges, or 4 with a matching back surface, and no rival or twin.
+- **New back-surface fingerprint:** on real rescans it scores 0.62 to 0.80, against at most 0.55 for all 462 different-card pairs. Every card picks its own rescan first (22 of 22).
+- **The surface only supports or stops a match,** with a 0.14 cohort margin against blur. It never rejects a candidate.
+- **Unidentified rescans** are compared by artwork.
+- Competing matches, margins, surface scores and feed-order consistency are shown on every row.
+
+## 5. Offline rehearsal of the 63-card test (100 trials)
+
+**Stack:**
+- 22 existing cards: inventory is the real 165012 scans, and the stack uses augmented copies of the real 141349 scans.
+- 10 real unseen cards and 31 synthetic unseen cards (6 copies of inventory products, 2 duplicated products), plus synthetic inserts.
+
+**Scenarios:** same order, reversed or partly reordered repeat scans; 0 to 3 cards missing and 0 to 2 added; double feeds.
+
+| Result | First pass | Repeat scan |
+|---|---|---|
+| Existing cards matched correctly | 2,158 of 2,189 (98.6%) | 4,708 of 6,119 (76.9%) |
+| False existing matches / wrong physical copy | 0 / 0 | 0 / 0 |
+| Missed existing, proposed correctly as "possible" | 31 | 1,411 |
+| Missed existing, classified unseen or unresolved | 0 | 0 |
+| Unseen classified unseen | 3,078 of 4,090 (978 unresolved: not identified in fast mode) | |
+| Validation leakage | 0 | 0 |
+| Time per trial (about 126 scans) | mean 13.2 s | |
+
+**Without the back surface** (same trials, `--no-surface`):
+- **First pass:** 1,793 of 2,189 (81.9%). The surface adds 16.7 points on genuine physical rescans, with 0 false matches in both.
+- **Repeat scan:** 4,803 of 6,119 without it. Synthetic backs lose their detail under augmentation, so the surface stops some automatic matches there; those cards go to "possible", never to a wrong match.
+
+Only the inventory comparisons of the 22 cards are independent physical evidence. Repeat observations are augmentations of one scan, and synthetic cards carry synthetic backs and soft borders, which is why many of them end as "possible". The expected count (22) is never used.
+
+## 6. Corrections and learning (CORRECTIONS_AND_LEARNING.md)
+
+- **Recorded:** every identity, edition or printing correction, with the prediction, ranked candidates, confidence, evidence, algorithm, scans with SHA-256, corrected identity and printing, reason and time.
+- **Lifecycle:** recorded, then verified, then development set, never validation. Undo revokes.
+- **Replay:** `scripts/correction_replay.py` scores any recognizer on the examples, on a database copy.
+- **No automatic retraining.** Page: Corrections (`g l`).
+
+## 7. Collection intelligence
+
+- **Collection page** (`g o`): physical cards, unique products, duplicate copies and duplicate value, cards needing a person, possibly valuable unresolved cards, grading candidates.
+- **Value:** owned reference value (resolved only), estimated net (labelled an estimate), and held floor (not in the total).
+- **Breakdowns:** sale routes, value bands, condition, rarity, sets with completion from the catalog, duplicates, highest-value confirmed cards.
+- **Drill-down:** every metric opens its cards (paged, sortable); a row opens the card, and Esc closes.
+- **Values:** all come from the shared valuation service. Unresolved variants and candidate ranges are flags, never added.
+
+## 8. Performance and scale (COLLECTION_SCALABILITY.md)
+
+Same synthetic databases, before (`49fbb32`) / after (`cc55b74` plus background refresh), seconds:
+
+| Measure | 10,000 cards | 100,000 cards |
+|---|---|---|
+| Dashboard, repeat / right after a card change | 1.47 / 1.47 to **0.001 / 0.10** | 15.5 / 15.5 to **0.001 / 0.04** |
+| Dashboard, first after start (cold) | 1.55 to 1.80 | 16.0 to 18.6 |
+| Review queue, repeat / after a change | 0.86 / 0.86 to **0.007 / 0.30** | 9.04 / 9.04 to **0.007 / 2.59** |
+| Inventory text search | 0.23 to **0.018** | 2.40 to **0.138** |
+| Collection analytics, first / repeat (new) | 1.60 / 0.003 | 11.0 / 0.003 |
+| Memory (MB) | 343 to 439 | 1,594 to 2,283 |
+
+Browsing at 10,000 cards is responsive: repeat calls take milliseconds and searches about 20 ms. Still slow: first computations after a start, and memory at 100,000 cards (COLLECTION_SCALABILITY.md).
+
+## 9. Preview on 8424 (isolated, synthetic)
+
+- **What it is:** an isolated clone at `cc55b74` in `~/pcs-private/preview-m11/app`, serving a synthetic 10,000-card inventory of real catalog products. There are no images, scanner, eBay or language models.
+- **Start:** `~/pcs-private/preview-m11/run.sh`.
+- **Access:** open `http://192.168.1.18:8424/?token=<APP_TOKEN>` once from the LAN (the token is in `~/pcs-private/preview-m11/preview.env`; loopback needs no token).
+- **Screenshots** (synthetic): `docs/screenshots/m11-*.png`.
+
+## 10. Deploying milestone 11 to 8421 (when you approve)
+
+Same procedure as the c3ca327 and 30faf6d deployments (memory of the supervisor mechanics in the M10 section 0):
+1. Confirm no batch is arriving and no jobs are active.
+2. Back up `scanner.db` (online backup, integrity check), `data/` with SHA-256, the served `web/dist`, the calibration store and the launch environment, into `~/pcs-private/deploy-8421-<commit>.<time>/`. Write `rollback.sh` to `30faf6d`.
+3. Build the frontend into a staging folder, then swap it into `web/dist` and check out the commit in the checkout.
+4. Stop the 8421 process and let the Windows supervisor restart it (about 10 s).
+5. Verify: the 22 records, SKUs, slots and settings identical; integrity ok; the calibration page empty; ports 8420 to 8423 answering.
+
+**Schema changes applied on first start** (additive, with a backup first):
+- a `rev` column on cards, with update triggers;
+- `data_version`, `calibration_registry`, `id_corrections` and `id_correction_replays`;
+- an index on storage slots.
+
+## 11. Exact physical procedure for the 63-card batch (when the scanner is repaired)
+
+Unchanged from the milestone 10 owner procedure (section 5 of the "physical calibration scans" section below), with these differences:
+- **Repeat-scan order is a help, not a requirement.** A different, reversed or partly missing order no longer risks a wrong match; it only leaves more cards as "possible".
+- **Evidence shown:** rows show the back-surface evidence and the margin over the next record. Confirm "possible" rows where the proposed record and the evidence agree; mark unseen otherwise.
+
+**Steps:**
+1. Replace the USB connector; switch the fi-7160 on and open PaperStream on the Windows PC.
+2. Open the 8421 dashboard (through the tunnel, normally `http://localhost:8421` on the PC), then **Calibration scans** (`g p`). If milestone 11 has been deployed, the page shows surface evidence; with `30faf6d` it works as before.
+3. **First pass:** about 21 cards per load, 3 loads, the same way up as normal batches. Type the count in "sheets", then press **Start calibration scan (600 DPI duplex)**, not the Dashboard's Start scan. Wait for `reconciled` before the next load. Keep the output piles in order, labelled 1 to 3.
+4. **Check each load:** `reconciled`, "21 of 21" sheets, Quarantined 0, Missing 0, Checksums ok. Inventory still 22 cards; no new inventory batch.
+5. **Review "possible" rows:** confirm a match only where identity and borders or surface agree; mark unseen otherwise. Leave unresolved cards alone.
+6. **Repeat scan:** choose **Repeat scan (same order)** and feed the same loads in the same order and orientation if you can. The repeat-scan consistency panel fills in.
+7. Press **Export report (private)**. The export, together with the private rehearsal and fingerprint data, is what milestone 12 should tune on. Inventory cards are development; unseen cards are validation.
+
+## 12. Decisions for you
+
+1. **Deploy milestone 11 to 8421?** It changes how repeat scans are matched (safer), adds the Collection and Corrections pages, and applies the schema additions above. Deploy before the 63-card test so the fingerprint evidence is recorded.
+2. **Confirmed-reference library.** Since milestone 2, confirming or correcting a card adds its scan as a visual reference for that product. It is live learning from owner-verified identities. Keep it, or switch it off until corrections are evaluated through the new replay?
+3. **Visual-only acceptance in production.** Measured on simulated sets and your 22 cards. Accept as is, or hold it behind a setting until the 63-card test?
+4. **Eevee 074/131** (position 12): the exact product is still unconfirmed, so it stays unverified in every benchmark.
+5. **Preview 8424:** keep it running, or stop it when you have looked.
+
+## 13. Limitations
+
+- **Identification:** 74.4% held-out (fast mode), below the 90% target. Candidate generation (reading number and name) limits about 10% of cards, and exact printing (finish) drives most manual work. Balanced and unattended modes with local models were not re-measured.
+- **Back surface:** measured on one scanner on one day. The cohort gap is thin (0.152 vs 0.136), so it supports matches only. A repaired scanner or a new cable could change sharpness: check a few known cards first.
+- **Rehearsal:** synthetic unseen cards have synthetic backs and soft borders, and repeat observations are augmentations, so the physical test is the real measure.
+- **Scale:** cold computations still take seconds at 50,000 cards or more (see section 8). Memory at 100,000 cards is about 2 GB per process.
+- **Foil and texture:** never detected; tags are catalog metadata.
+
+---
+
+
 # Milestone 10 (2026-12-31): physical calibration scans, isolated from inventory
 
 Branch `dev/sol-phase0-1`, commit `30faf6d` (implementation) and the docs commit after it; **running on the scanner-connected 8421 since 13:56**. Nothing was scanned on the real scanner and nothing was published. 8420, 8422 and 8423 were not touched.

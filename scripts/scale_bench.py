@@ -146,6 +146,15 @@ def bench_server(data_dir: Path, db_path: Path, port: int, thumb: Path) -> dict:
         res["grading_candidates"] = t("/api/grading/candidates?limit=200")
         if thumb:
             res["thumbnail"] = t(f"/api/calscan/cards/none/image/front", reps=1)   # 404 path cost (no images)
+        # a card changes (as when a batch is being processed): the next overview and queue requests
+        con = sqlite3.connect(str(db_path), timeout=30)
+        con.execute("UPDATE cards SET details = json_set(details, '$.bench_touch', ?) WHERE rowid = 1", (time.time(),))
+        con.commit()
+        con.close()
+        time.sleep(6)          # past the 5 s overview window
+        res["dashboard_after_change"] = t("/api/dashboard", reps=1)
+        res["review_queue_after_change"] = t("/api/review/queue?queue=actionable&limit=200", reps=1)
+        time.sleep(1)
         res["rss_after_mb"] = _rss_mb(proc.pid)
         return res
     finally:

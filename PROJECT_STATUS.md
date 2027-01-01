@@ -1,10 +1,24 @@
 # Project Status
 
-Last updated: 2026-12-31 (sol), physical calibration scan mode deployed to 8421 at `30faf6d` (calibration batches isolated from inventory at transfer, ingest and database; one-to-one reconciliation with the 22 inventory cards; rehearsal with 32 real sheets: 0 wrong matches) on top of milestone 10. Owner procedure: VALIDATION_HANDOFF.md "physical calibration scans" section 5. Branch `dev/sol-phase0-1` (not merged). Isolated previews on 8422 (M9) and 8423 (M10).
+Last updated: 2026-12-31 (sol), milestone 11 on branch `dev/sol-phase0-1` (identification +2.7 points on held-out test6 with no new wrong answers, reconciliation v2 with a back-surface fingerprint and feed position never proof, premium cross-set variant protection, correction dataset, Collection page, caches for 100,000 cards, recovery tests; isolated synthetic preview on 8424). **8421 still runs `30faf6d`** (milestone 11 not deployed; decision in VALIDATION_HANDOFF.md section 12). The fi-7160 is offline (broken USB connector). Previews on 8422 (M9), 8423 (M10), 8424 (M11).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
 
 Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Hardware-tested so far: three fi-7160 batches (13 cards: 2 hardware-cropped, 11 overscan incl. a 10-card blind test; 600 DPI duplex (acquisition and manifest by Codex on the Windows PC; checksums, pairing, cropping and identification on Sol).** See VALIDATION_HANDOFF.md "Physical test 1".
+
+## Milestone 11 (2026-12-31)
+
+| Area | State | Label |
+|---|---|---|
+| Identification | visual-only acceptance; test6 held-out 71.7% to 74.4% correct, 2 wrong before and after; physical 19/22 to 21/22, 0 wrong | simulated / hardware scans (read only) |
+| Premium protection | cross-set special releases hold bulk and lot; product vs exact printing in Review | software-tested |
+| Physical reconciliation | calscan-v2: back-surface fingerprint (real rescans 22/22 ranked first), feed position never proof; 100 rehearsal trials with 0 false merges and 0 leakage | hardware scans (read only) and simulated |
+| Corrections | private dataset, verify before development, replay | software-tested |
+| Collection intelligence | Collection page with drill-down, shared valuation | software-tested |
+| Scale | caches and SQL search; see COLLECTION_SCALABILITY.md | simulated |
+| Recovery | 6 new tests; calibration fails closed via the inventory database's own registry | software-tested |
+
+Not done: the 90% identification target (74.4% held-out, fast mode); balanced or unattended mode re-measurement with local models; surface fingerprint on a second scanner or day.
 
 ## Scanner integration on hardware (verified by Codex, 2026-12-29)
 

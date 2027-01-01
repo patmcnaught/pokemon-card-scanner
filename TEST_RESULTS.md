@@ -1,5 +1,28 @@
 # Test Results
 
+## 2026-12-31 (milestone 11: identification, physical reconciliation, collection intelligence)
+
+- **pytest 554 passed.** Software-tested. New test files:
+  - `test_m11_fingerprint.py` (10): feed position never proof; reordered, reversed, missing and added cards; copies of one product; conflicting back surface; unidentified rescans; a private real-backs check of the three Mega Gardevoir ex copies.
+  - `test_m11_premium.py` (4), `test_m11_learning.py` (3), `test_m11_identification.py` (3), `test_m11_recovery.py` (6), `test_m11_cache.py` (3).
+- **Identification, simulated sets, fast mode, no language model** (`scripts/id_eval.py`):
+  - held-out test6 (882 cards, new): correct 71.7% to 74.4%, wrong 2 to 2, top-5 90.2%;
+  - dev 62.7% to 66.4%; calib 59.2% to 64.8%; wrong 3 to 3 on both;
+  - test5 regression check: 541 to 563 correct, 0 wrong. Simulated.
+- **Identification, real scans** (the 2 x 22 physical cards, read only, fast mode): 19/22 to 21/22 correct on both batches, 0 wrong, thorough passes 2 to 0. Hardware scans, replayed.
+- **Back-surface fingerprint, real scans:** same card 0.621 to 0.795; different cards at most 0.547 over 462 pairs; own rescan ranked first 22 of 22. Augmented real rescans keep a cohort margin of 0.152 or more; different cards at most 0.136.
+- **63-card rehearsal, 100 trials** (real and synthetic; PHYSICAL_FINGERPRINTING.md):
+  - first pass 98.6% of existing cards matched, repeat scan 76.9%;
+  - 0 false matches, 0 wrong copies, 0 validation leakage;
+  - without the surface, the first pass drops to 81.9%.
+  Simulated, with real inventory comparisons.
+- **Scale, 1,000 to 100,000 synthetic cards** (COLLECTION_SCALABILITY.md): repeat page calls about 1 ms at every size, inventory text search 0.018 s at 10,000 cards and 0.138 s at 100,000; cold computations still about 2 s at 10,000 and 19 s at 100,000. Simulated.
+- **Browser** (playwright 1.65.3, scratch build, fresh synthetic data per run):
+  - ui_check 25/25, ui_check_ops 24/24, ui_check_grading 52/52 on 4 runs;
+  - new ui_check_m11 17/17 (Collection drill-down, paging, Esc, g-keys, Corrections verify and development, printing panel, narrow layout) on a 10,000-card synthetic database.
+- **Centering, condition and calibration code** unchanged since `c3ca327`, so their benchmarks are unchanged.
+
+
 ## 2026-12-31 (milestone 10: real-world centering accuracy and grading calibration)
 
 - pytest 513 passed (new tests/test_m10_centering.py 16 and tests/test_m10_calibration.py 10; profile test updated). Software-tested.

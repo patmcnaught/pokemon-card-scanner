@@ -214,7 +214,7 @@ def dashboard():
     """Collection overview, reused until the inventory changes (up to 5 s old while cards are
     processed); connectivity and AI status are always live."""
     from app.services import doc_cache
-    doc = dict(doc_cache.get("dashboard", get_database(), _dashboard_core, max_stale=5.0))
+    doc = dict(doc_cache.get("dashboard", get_database(), _dashboard_core, max_stale=5.0, background=True))
     doc["connectivity"] = {"sol": {"ok": True}, "scanner": _cached("scanner", 15, _scanner),
                            "local_ai": {"ok": _cached("ollama", 5, _ollama)["ok"]}}
     doc["ai"] = ai_status()

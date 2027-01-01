@@ -1,5 +1,7 @@
 # Centering measurement and calibration (milestone 10)
 
+> Milestone 11 (2026-12-31): `centering.py`, `condition.py`, `print_layout.py` and `calibration.py` are unchanged since `c3ca327` (`git diff` empty), so the centering and condition benchmarks below still hold. Border geometry from centering-v2 is now one of three kinds of physical evidence in calibration-scan reconciliation (PHYSICAL_FINGERPRINTING.md): identity, the cut and borders, and the back surface. Calibration-scan datasets keep the milestone 10 rules: inventory cards are development, unseen cards validation, ambiguous cards excluded, and the front, back and repeat scans of one physical card share one group. Verified centering references were not altered. Corrections recorded in the new correction dataset can join development only, never validation (CORRECTIONS_AND_LEARNING.md).
+
 How the scanner measures centering from the 600 DPI originals, how a person checks and corrects
 it, how the measurement is benchmarked, and what it cannot do. Code: `app/services/centering.py`
 (`centering-v2`), `app/services/print_layout.py`, `app/services/calibration.py`,
