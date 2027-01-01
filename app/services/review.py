@@ -513,6 +513,10 @@ class ReviewService:
             return [memo[cid][1] for cid, _ in revs if cid in memo]
 
     def items(self, queue: str = "unresolved", sort: str = "scan_order", limit: int = 500) -> dict:
+        from app.services import doc_cache
+        return doc_cache.get(f"review_items:{queue}:{sort}:{limit}", self.db, lambda: self._items(queue, sort, limit))
+
+    def _items(self, queue: str, sort: str, limit: int) -> dict:
         econ = Economics.load(self.db)
         its = self.cached_items(econ)
         counts = {q: sum(in_queue(i, q) for i in its) for q in QUEUES}

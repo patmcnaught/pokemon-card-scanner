@@ -27,7 +27,10 @@ def state_key(db) -> tuple:
         extra = []
         for q in ("SELECT COUNT(*), group_concat(card_id) FROM grading_reservations",
                   "SELECT MAX(id) FROM grading_events",
-                  "SELECT group_concat(key || '=' || value) FROM settings"):
+                  "SELECT group_concat(key || '=' || value) FROM settings",
+                  "SELECT COUNT(*), MAX(updated_at) FROM centering_references",
+                  "SELECT COUNT(*), MAX(rowid) FROM quarantine",
+                  "SELECT COUNT(*), MAX(rowid) FROM external_ops"):
             try:
                 extra.append(con.execute(q).fetchone())
             except sqlite3.Error:

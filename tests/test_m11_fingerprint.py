@@ -128,12 +128,21 @@ def test_indistinguishable_copies_stay_possible_even_at_the_same_position():
     assert all(rows[k]["physical_id"] is None and rows[k]["split"] == "excluded" for k in ("r2-1", "r2-2"))
 
 
-def test_same_product_with_a_different_back_surface_is_another_copy():
+def test_a_conflicting_back_surface_stops_an_automatic_match_without_rejecting():
     inv = [_inv("i1", 3, A_F, A_B)]
     r1 = [_cal("r1-1", 1, 1, 3, A_F, A_B, "someone-else")]   # same borders by chance, other back
     rows = calscan.reconcile_items(inv, {1: r1}, {}, sift=SIFT, surface=_surface_by_physical)
-    assert rows["r1-1"]["class"] == "unseen" and "back surface" in rows["r1-1"]["why"]
-    assert rows["r1-1"]["competing"][0]["rejected"].startswith("different back surface")
+    assert rows["r1-1"]["class"] == "possible" and "back surface differs" in rows["r1-1"]["why"]
+    assert rows["r1-1"]["physical_id"] is None and rows["r1-1"]["split"] == "excluded"
+
+
+def test_an_unidentified_rescan_is_compared_by_artwork():
+    inv = [_inv("i1", 3, A_F, A_B)]
+    c = _cal("r1-1", 1, 1, None, A_F, A_B, "i1")
+    c["product_id"] = c["number"] = c["set"] = None
+    c["features"]["phash"] = "f" * 16                       # a very different perceptual hash
+    rows = calscan.reconcile_items(inv, {1: [c]}, {}, sift=SIFT, surface=_surface_by_physical)
+    assert rows["r1-1"]["match_card"] == "i1" and rows["r1-1"]["class"] == "existing"
 
 
 def test_order_bonus_is_marked_supporting_only():

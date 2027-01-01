@@ -558,8 +558,10 @@ def score_pair(c: dict, p: dict, sift: _Sift, surface=_surface) -> Optional[dict
                        and (c["set"] or "") == (p["set"] or ""))
     unknown = not c["product_id"] or not p["product_id"]
     ph = _phash_dist((c["features"] or {}).get("phash"), (p["features"] or {}).get("phash"))
-    if not (same_product or same_number) and not (unknown and ph is not None and ph <= PHASH_NEAR):
+    if not (same_product or same_number) and not unknown:
         return None
+    # an unidentified card is compared by artwork (SIFT) with every candidate: identification can
+    # fail on one scan and succeed on the next, and a perceptual hash is too fragile to pre-filter
     inl = sift(c, p)
     if not (same_product or same_number) and inl < SIFT_SAME:
         return None
@@ -569,9 +571,6 @@ def score_pair(c: dict, p: dict, sift: _Sift, surface=_surface) -> Optional[dict
           "geometry": geo, "surface": {k: surf.get(k) for k in ("verdict", "score", "flipped")}}
     if geo["verdict"] == "different":
         ev["rejected"] = "different cut: another physical copy"
-        return ev
-    if surf.get("verdict") == "different":
-        ev["rejected"] = "different back surface: another physical copy"
         return ev
     score = (3.0 * same_product + 2.0 * same_number + min(1.0, inl / 100) + (4.0 if geo["verdict"] == "match" else 0.0)
              + (3.0 if surf.get("verdict") == "match" else 0.0))
@@ -592,7 +591,9 @@ def _physical_ok(e: Optional[dict]) -> bool:
     if not e or e.get("rejected"):
         return False
     geo, surf = e["geometry"], (e.get("surface") or {}).get("verdict")
-    if geo["verdict"] != "match":
+    if geo["verdict"] != "match" or surf == "different":
+        # a back surface that clearly disagrees never rejects a candidate (a blurred rescan can
+        # score low) but it does stop an automatic match: a person decides
         return False
     return geo["n"] >= GEO_MIN_HIGH or (geo["n"] >= GEO_MIN_MATCH and surf == "match")
 
@@ -772,7 +773,9 @@ def reconcile_items(inv: list, runs: dict, res_by: dict, sift=None, surface=_sur
                                   + (f", back surface agrees ({surf.get('score')})" if surf.get("verdict") == "match" else ""))
                 else:
                     why = []
-                    if geo["verdict"] == "match" and not _physical_ok(e):
+                    if geo["verdict"] == "match" and surf.get("verdict") == "different":
+                        why.append(f"borders agree but the back surface differs ({surf.get('score')})")
+                    elif geo["verdict"] == "match" and not _physical_ok(e):
                         why.append("borders agree but too few were measured" +
                                    (" and the back surface does not confirm it" if surf.get("verdict") != "match" else ""))
                     elif geo["verdict"] == "insufficient":

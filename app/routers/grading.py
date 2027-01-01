@@ -110,17 +110,21 @@ def candidates(cls: Optional[str] = None, decision: Optional[str] = None, sort: 
     from app.services.review import ReviewService
     db = get_database()
     profiles, settings, thr = grading.load_profiles(db), grading.GradingSettings.load(db), _threshold(db)
-    reserved = db.reservations()
-    rows = []
-    for c in ReviewService(db, _catalog()).all_cards():
-        d = c.details or {}
-        if d.get("removed") or not c.path:
-            continue
-        r = _summary(c, profiles, settings, thr, reservation=reserved.get(c.id))
-        if q and not all(w in " ".join(str(x or "") for x in (r["sku"], r["name"], r["set"], r["number"])).lower()
-                         for w in q.lower().split()):
-            continue
-        rows.append(r)
+    from app.services import doc_cache
+
+    def base_rows():
+        # every candidate row, reused until a card, reservation, decision or setting changes
+        reserved = db.reservations()
+        out = []
+        for c in ReviewService(db, _catalog()).all_cards():
+            d = c.details or {}
+            if d.get("removed") or not c.path:
+                continue
+            out.append(_summary(c, profiles, settings, thr, reservation=reserved.get(c.id)))
+        return out
+    rows = [r for r in doc_cache.get("grading_rows", db, base_rows)
+            if not q or all(w in " ".join(str(x or "") for x in (r["sku"], r["name"], r["set"], r["number"])).lower()
+                            for w in q.lower().split())]
     counts = {k: sum(1 for r in rows if r["class"] == k) for k in grading.CLASSES}
     dcounts = {k: sum(1 for r in rows if (r["decision"] or {}).get("action") == k) for k in ("sell_raw", "review_later")}
     dcounts["set_aside"] = sum(1 for r in rows if r["reservation"])
