@@ -82,11 +82,11 @@ Weighted = input + 0.1 x cache read + 1.25 x cache write + 5 x output (input-equ
 | Static review of 21 modules | recurring | 4 | 130.9k | 500.3k | 23.3k | 4.1k | 99.5k |
 | Execution, peer review, t8 scoring, troubleshooting | one-time / experiment | 11 | 156.9k | 1.71M | 19.7k | 7.0k | 230.2k |
 | Reporting (docs, commit) | one-time | 3 | 172.4k | 498.4k | 18.7k | 18.2k | 164.4k |
-| **Whole session** | | 41 | 120.5k | 4.78M | 162.1k | 72.2k | 1.04M | |
+| **Whole session** | | 41 | 120.5k | 4.78M | 162.1k | 72.2k | 1.04M |
 
 Input tokens were negligible (under 100 in total). Local side: 30 jobs, 47.3k generated tokens, 396 s of inference. That is 24 main jobs (37.2k generated tokens, 310 s) plus 6 peer-review jobs. It cost no cloud tokens.
 
-**Context target missed.** Average context was well over the 30k target. The floor at session start was already 60k per call, about 30k of it from `CONTEXT.md` + `STATUS.md`, which are loaded into every call of every session. Reading 21 proposals and writing about 25 files pushed the average up to 157k by the end. The 30k target cannot be met while the global `CLAUDE.md` imports the full `STATUS.md`.
+**Context target missed.** Average context was well over the 30k target. The floor at session start was already 60k per call, about 11k of it from `CONTEXT.md` + `STATUS.md` (M11.7 measurement; this report first estimated 30k), which are loaded into every call of every session. Reading 21 proposals and writing about 25 files pushed the average up to 157k by the end. Most of the floor is Claude Code's own system prompt and tools, so the 30k target is below the fixed floor of an interactive session.
 
 **Infrastructure troubleshooting** (inside the experiment row): two shell path mistakes, one revision template that overflowed the 16K context, and one auto-mode denial. I had combined screening and executing the unreviewed t4-C revision in a single command, and the denial was correct. I split it into review first, then run.
 

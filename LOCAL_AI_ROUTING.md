@@ -75,6 +75,17 @@ The sandbox run after reading is what made the usable rate measurable. Static re
 | Runtime AI inside the product (card identification, condition suggestions) | Local models, as the app already does: product features, not development delegation |
 | Physical validation on the scanner (after the USB repair) | Patrick |
 
+## Supervised OpenCode (Patrick driving a local model directly)
+
+For local-only work where Patrick watches every step and no cloud review is wanted: drafts, renames, docstrings, small scripts in a scratch branch, or exploring an idea. This is interactive and supervised. It is not the unattended worker.
+
+1. Work in a separate clone or worktree, never in the checkout the live 8421 instance serves: `git worktree add ../pcs-scratch -b scratch/<topic>` (this and the following commands run on Sol).
+2. `cd ../pcs-scratch && opencode`, then pick Qwen4 with `/models` (`ollama/qwen4:35b-a3b-nvfp4` for code; the configured default `ollama/qwen3.6:35b-mlx` is fine for text). For a single request: `opencode run -m ollama/qwen4:35b-a3b-nvfp4 "<request>"`.
+3. Keep each request to one small change and read every diff OpenCode proposes before accepting it. Do not let it run servers, touch ports 8420 to 8424, or reach the scanner, the inventory or `~/pcs-private`.
+4. Run the tests yourself (`.venv/bin/python -m pytest -q`). Bring the result to Claude as a diff for review before it goes near `dev/sol-phase0-1`.
+
+Ollama stays on 127.0.0.1. Nothing here changes the proposal-only gateway, its validators or any service.
+
 ## To lower cloud cost regardless of routing
 
-The biggest fixed cost found was the session floor: 60k tokens per call before any work, about 30k of it from the global `CLAUDE.md` importing all of `STATUS.md` and `CONTEXT.md`. Trimming `STATUS.md` to a short current-state page, with history moved to a file that is read on demand, would cut every call in every session. That probably saves more than any delegation pattern measured here.
+The biggest fixed cost found was the session floor: 60k tokens per call before any work, about 11k of it (measured in M11.7; M11.6 estimated 30k) from the global `CLAUDE.md` importing all of `STATUS.md` and `CONTEXT.md`, the rest being Claude Code's own system prompt and tool definitions. Trimming `STATUS.md` to a short current-state page, with history moved to a file that is read on demand, would cut every call in every session. That probably saves more than any delegation pattern measured here.

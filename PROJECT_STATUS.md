@@ -6,6 +6,14 @@ Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only
 
 Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Hardware-tested so far: three fi-7160 batches (13 cards: 2 hardware-cropped, 11 overscan incl. a 10-card blind test; 600 DPI duplex (acquisition and manifest by Codex on the Windows PC; checksums, pairing, cropping and identification on Sol).** See VALIDATION_HANDOFF.md "Physical test 1".
 
+## Current state and next (2027-01-01)
+
+- **Deployed:** 8421 (scanner-connected) still runs `30faf6d`. Milestone 11 is on the branch, not deployed (VALIDATION_HANDOFF.md section 10 has the deploy steps, which need Patrick's approval). Previews on 8420, 8422, 8423 and 8424 are unchanged.
+- **Scanner:** offline until the USB connector is repaired. The 63-card physical calibration scan is pending.
+- **Milestone 11.6 (local AI benchmark):** done, no application code changed. Qwen4 is the best local model, but delegating small functions cost about 3x the cloud tokens of writing them directly. Routing: LOCAL_AI_ROUTING.md.
+- **Milestone 11.7 (context optimization):** done. This repo now has a short `CLAUDE.md` (boundaries plus a read-on-demand index). Global instructions were slimmed outside the repo.
+- **Pending CardEdge work (not started):** centering and edge measurement as the next development track. Start it in a fresh session. Claude writes the design and the measurement math, with hidden tests. Qwen4 critiques the design doc before building. Local models are used only for large repetitive new modules. No CardEdge training until Patrick approves the design.
+
 ## Milestone 11.5 (2027-01-01): local AI pilot
 
 Five tasks ran on Sol's local models through the proposal-only gateway; no proposal was executed or merged. Results, reviews and next steps: LOCAL_AI_PILOT.md. No application code changed.
