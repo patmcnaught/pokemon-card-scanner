@@ -392,7 +392,13 @@ def operational_metrics(db, catalog=None) -> dict:
 
 def valuation(db, catalog=None) -> dict:
     """Inventory value under the shared definitions (app/services/valuation.py) plus workload:
-    cards requiring attention, processing completion and estimated remaining human time."""
+    cards requiring attention, processing completion and estimated remaining human time.
+    Reused until the inventory or a setting changes (milestone 11)."""
+    from app.services import doc_cache
+    return doc_cache.get("valuation", db, lambda: _valuation(db, catalog))
+
+
+def _valuation(db, catalog=None) -> dict:
     from app.services import collection_profile as cp
     from app.services import routing
     from app.services import valuation as val

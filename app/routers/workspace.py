@@ -211,14 +211,24 @@ def _scanner() -> dict:
 
 @router.get("/dashboard")
 def dashboard():
+    """Collection overview, reused until the inventory changes (up to 5 s old while cards are
+    processed); connectivity and AI status are always live."""
+    from app.services import doc_cache
+    doc = dict(doc_cache.get("dashboard", get_database(), _dashboard_core, max_stale=5.0))
+    doc["connectivity"] = {"sol": {"ok": True}, "scanner": _cached("scanner", 15, _scanner),
+                           "local_ai": {"ok": _cached("ollama", 5, _ollama)["ok"]}}
+    doc["ai"] = ai_status()
+    return doc
+
+
+def _dashboard_core():
     from app.models import CardStatus
     from app.services.review import ReviewService, Economics, item, duplicate_map, in_queue
     db = get_database()
     svc = ReviewService(db, P._catalog, P._queue)
     econ = Economics.load(db)
     cards = svc.all_cards()
-    dups = duplicate_map(cards)
-    its = [item(c, P._catalog, econ, dups) for c in cards]
+    its = svc.cached_items(econ)
     active = [i for i in its if not i.get("removed")]
     lv = lambda k: sum(bool(i["levels"].get(k)) for i in active)
     q = lambda kind: sum(i["question"] == kind for i in active)
@@ -228,8 +238,6 @@ def dashboard():
     latest = sessions[0] if sessions else None
     st = lambda s: sum(c.status == s for c in cards)
     return {
-        "connectivity": {"sol": {"ok": True}, "scanner": _cached("scanner", 15, _scanner),
-                         "local_ai": {"ok": _cached("ollama", 5, _ollama)["ok"]}},
         "current_batch": {"id": latest.id, "cards": latest.total_scanned} if latest else None,
         "counts": {
             "total": len(cards), "removed": len(cards) - len(active),
@@ -257,7 +265,6 @@ def dashboard():
             "ebay_valuation": None, "actual_sales": None,
             "notes": v["notes"],
         },
-        "ai": ai_status(),
         "review_queues": {k: sum(1 for i in its if in_queue(i, k))
                           for k in ("unresolved", "finish", "finish_deferred", "edition", "candidates", "condition",
                                     "high_value", "image",
@@ -269,26 +276,36 @@ def dashboard():
 
 @router.get("/inventory/search")
 def inventory_search(q: str = "", box: Optional[int] = None, batch: Optional[str] = None, limit: int = 200,
-                     include_removed: bool = False):
-    """Find physical cards by SKU, inventory id, name, set or number."""
-    from app.services.review import ReviewService
+                     include_removed: bool = False, offset: int = 0):
+    """Find physical cards by SKU, inventory id, name, set or number. Filtering, ordering and
+    paging run in SQLite (milestone 11: 100,000 cards), only the returned page is decoded."""
+    import json as _json
     db = get_database()
-    ql = q.strip().lower()
+    where, args = [], []
+    if not include_removed:
+        where.append("(json_extract(details, '$.removed') IS NULL OR json_extract(details, '$.removed') IN (0, 'false'))")
+    if box is not None:
+        where.append("box = ?")
+        args.append(box)
+    if batch:
+        where.append("batch_id = ?")
+        args.append(batch)
+    hay = ("lower(coalesce(sku,'') || ' ' || coalesce(inventory_uuid,'') || ' ' || id || ' ' || "
+           "coalesce(json_extract(identification, '$.name'), json_extract(details, '$.base_identity.name'), '') || ' ' || "
+           "coalesce(json_extract(identification, '$.set_name'), '') || ' ' || coalesce(json_extract(identification, '$.number'), ''))")
+    for w in q.strip().lower().split():
+        where.append(f"instr({hay}, ?) > 0")
+        args.append(w)
+    sql = ("SELECT * FROM cards" + (" WHERE " + " AND ".join(where) if where else "") +
+           " ORDER BY coalesce(box, 0), coalesce(row_num, 0), coalesce(position, 0), rowid LIMIT ? OFFSET ?")
+    limit = max(1, min(5000, limit))
+    with db._get_conn() as conn:
+        rows = conn.execute(sql, args + [limit, max(0, offset)]).fetchall()
+        cards = [db._row_to_card(r) for r in rows]
     out = []
-    for c in ReviewService(db, P._catalog).all_cards():
+    for c in cards:
         d = c.details or {}
-        if d.get("removed") and not include_removed:
-            continue
-        if box is not None and c.box != box:
-            continue
-        if batch and c.batch_id != batch:
-            continue
         name = c.identification.name if c.identification else ((d.get("base_identity") or {}).get("name") or "")
-        hay = " ".join(str(x or "") for x in (c.sku, c.inventory_uuid, c.id, name,
-                                              c.identification.set_name if c.identification else "",
-                                              c.identification.number if c.identification else "")).lower()
-        if ql and not all(w in hay for w in ql.split()):
-            continue
         out.append({"id": c.id, "sku": c.sku, "inventory_uuid": c.inventory_uuid, "batch_id": c.batch_id,
                     "scan_seq": c.scan_seq, "box": c.box, "row": c.row, "position": c.position, "divider": c.divider,
                     "provisional": c.location_provisional, "status": c.status.value, "name": name or None,
@@ -297,9 +314,7 @@ def inventory_search(q: str = "", box: Optional[int] = None, batch: Optional[str
                     "printing": d.get("printing"), "condition": c.condition.value if d.get("condition_reviewed") else None,
                     "price_cents": c.price_cents, "ebay_status": c.ebay_status, "removed": d.get("removed"),
                     "location_history": d.get("location_history", [])})
-        if len(out) >= limit:
-            break
-    out.sort(key=lambda r: (r["box"] or 0, r["row"] or 0, r["position"] or 0))
+    _ = _json
     return out
 
 
@@ -388,3 +403,20 @@ def restore(card_id: str):
         return inventory.remove(get_database(), card_id, None, None)
     except (ValueError, KeyError) as e:
         raise HTTPException(400, str(e))
+
+
+# ------------------------------------------------------------------ collection analytics (milestone 11)
+
+@router.get("/analytics/collection")
+def analytics_collection(refresh: bool = False):
+    from app.services import analytics
+    return analytics.public(analytics.compute(get_database(), P._catalog, force=refresh))
+
+
+@router.get("/analytics/cards")
+def analytics_cards(key: str, offset: int = 0, limit: int = 100, sort: str = "value"):
+    from app.services import analytics
+    try:
+        return analytics.drill(analytics.compute(get_database(), P._catalog), key, offset, limit, sort)
+    except KeyError:
+        raise HTTPException(404, f"no metric {key!r}")

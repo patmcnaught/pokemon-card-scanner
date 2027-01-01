@@ -129,6 +129,13 @@ class Thresholds:
     # Added after the test5 error (WoTC promo Pikachu $496 accepted as the World Collection
     # promo $310 by visual + model agreement); replay cost about 1% coverage, 0 other errors.
     name_only_max_usd: float = float(os.getenv("REC_NAME_ONLY_MAX_USD", "50"))
+    # Milestone 11 visual-only path (number and name not read). Chosen on the development and
+    # calibration splits only (held-out test6 measured once): see IDENTIFICATION_ACCURACY.md.
+    visual_only: bool = os.getenv("REC_VISUAL_ONLY", "1") == "1"
+    vo_fp_max: float = float(os.getenv("REC_VO_FP_MAX", "0.60"))
+    vo_sift_min: int = int(os.getenv("REC_VO_SIFT_MIN", "150"))
+    vo_fp_margin: float = float(os.getenv("REC_VO_FP_MARGIN", "0.08"))
+    vo_sift_ratio: float = float(os.getenv("REC_VO_SIFT_RATIO", "3.0"))
     # Anniversary logo (app/services/stamps.py): at or above stamp_present the logo is on the
     # card; at or below stamp_absent it was not found. Calibrated on physical test 3 with
     # leave-one-template-out (stamped fronts >= 0.70, backs <= 0.37, originals <= 0.46).
@@ -744,6 +751,9 @@ class Recognizer:
             return None, "Japanese card: number matches but visual does not confirm one candidate"
         pool_raw = numbered or corrected or named
         if not pool_raw:
+            vo = sig.get("visual_only") or []
+            if vo and t.visual_only:
+                return Recognizer._visual_only(sig, vo, scores, stamped, fam, t)
             return None, "no candidate with matching number and name"
         reps, members, sc = collapse(pool_raw)
         llm_rep = fam.get(llm, llm) if llm is not None else None
@@ -812,6 +822,35 @@ class Recognizer:
         return fp is not None and fp <= t.fp_max and (sift or 0) >= t.sift_min
 
     @staticmethod
+    def _visual_only(sig: dict, vo: list, scores: dict, stamped: set, fam: dict, t: "Thresholds"):
+        """Milestone 11: accept a card whose number and name were not read only on a strong visual
+        match that is clearly separated from every other candidate, and never when a stamped,
+        same-artwork reprint, anniversary or same-name candidate could be the card, nor above
+        the name-only value limit."""
+        none = "no candidate with matching number and name"
+        v = Recognizer.visual_pick(vo, scores, t)
+        if v is None:
+            return None, none + "; visual does not separate one candidate"
+        fp, sift = scores.get(v, (None, None))
+        if fp is None or fp > t.vo_fp_max or (sift or 0) < t.vo_sift_min:
+            return None, none + f"; visual match not strong enough (distance {fp}, {sift} inliers)"
+        others = [(scores[p][0], scores[p][1] or 0) for p in vo if p != v and p in scores and scores[p][0] is not None]
+        if others and (min(o[0] for o in others) - fp < t.vo_fp_margin or
+                       (sift or 0) < t.vo_sift_ratio * max(o[1] for o in others)):
+            return None, none + "; another candidate is visually close"
+        risky = set(stamped) | set(sig.get("art_reprint", [])) | set(sig.get("anniversary", []))
+        names = sig.get("vo_names") or {}
+        if v in risky or any(p in risky for p in vo if names.get(p) and names.get(p) == names.get(v) and p != v):
+            return None, none + "; a stamped, reprint or anniversary version is among the candidates"
+        if any(names.get(p) == names.get(v) and fam.get(p, p) != fam.get(v, v) for p in vo if p != v and names.get(p)):
+            return None, none + "; another printing of the same card is among the candidates"
+        if (sig.get("max_price") or {}).get(str(v), (sig.get("max_price") or {}).get(v, 0)) >= t.name_only_max_usd > 0:
+            return None, none + "; worth too much to accept on visual evidence alone"
+        tag = "family:" if sum(1 for p in vo if fam.get(p, p) == fam.get(v, v)) > 1 else ""
+        return v, (f"{tag}collector number and name not read; strong visual match (distance {fp:.2f}, "
+                   f"{sift} inliers) clearly ahead of the other candidates")
+
+    @staticmethod
     def _confirmed(pid, scores: dict, t: Thresholds) -> bool:
         fp, sift = scores.get(pid, (None, None))
         return fp is not None and fp <= t.confirm_fp_max and (sift or 0) >= t.confirm_sift_min
@@ -877,8 +916,18 @@ class Recognizer:
             if need_llm:
                 c = self.llm_choice(path, key, pool[: mv])
                 sig["llm"] = c.product.product_id if c else None
+        if not pool and not jp_pool and self.cfg.visual and self.visual and t.visual_only:
+            # milestone 11: neither the collector number nor the name was read. The candidates
+            # still get visual scores; the gate may accept only a strong, separated visual match
+            vis_pool = cands[: mv]
+            self.visual_scores(path, vis_pool)
+            sig["visual_only"] = [c.product.product_id for c in vis_pool]
+            sig["scores"] = {c.product.product_id: (c.visual_distance, getattr(c, "sift", None))
+                             for c in vis_pool if c.visual_distance is not None}
+            sig["vo_names"] = {c.product.product_id: norm_name(c.product.name.split(" - ")[0]) for c in vis_pool}
         sig["families"] = self._families([c.product for c in (numbered or corrected or named)])
-        sig["max_price"] = {c.product.product_id: round(self._max_price(c.product), 2) for c in pool}
+        sig["max_price"] = {c.product.product_id: round(self._max_price(c.product), 2)
+                            for c in (pool or [c for c in cands[: mv] if c.product.product_id in sig.get("visual_only", [])])}
         sig["stamped"] = [c.product.product_id for c in cands if STAMPED.search(c.product.set_name + " " + c.product.name)]
         sig["art_reprint"] = [c.product.product_id for c in cands if ART_REPRINT.search(c.product.set_name)]
         st = getattr(res, "stamp", None)

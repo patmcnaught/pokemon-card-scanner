@@ -266,11 +266,21 @@ def _hamming(a: int, b: int) -> int:
     return bin(a ^ b).count("1")
 
 
+_ITEM_MEMO: dict = {}
+_ITEM_LOCK = __import__("threading").Lock()
+
+
 def duplicate_map(cards) -> dict:
     """card id -> ids of other cards whose front image hash is within 6 bits, or that share a resolved
     product in the same batch (possible double feed or rescan; never merged automatically)."""
+    return duplicate_map_light([(c.id, (c.details or {}).get("phash"), c.batch_id,
+                                 c.catalog_entry.product_id if c.catalog_entry else None) for c in cards])
+
+
+def duplicate_map_light(rows) -> dict:
+    """duplicate_map from (id, phash, batch_id, product_id) rows (read straight from SQLite)."""
     out: dict[str, set] = {}
-    hashed = [(c.id, int(c.details["phash"], 16)) for c in cards if (c.details or {}).get("phash")]
+    hashed = [(cid, int(ph, 16)) for cid, ph, _, _ in rows if ph]
     bands: dict = {}
     for cid, h in hashed:
         for b in range(4):
@@ -283,9 +293,9 @@ def duplicate_map(cards) -> dict:
                     out.setdefault(a, set()).add(b)
                     out.setdefault(b, set()).add(a)
     by_key: dict = {}
-    for c in cards:
-        if c.catalog_entry and c.batch_id:
-            by_key.setdefault((c.batch_id, c.catalog_entry.product_id), []).append(c.id)
+    for cid, _, batch, pid in rows:
+        if pid is not None and batch:
+            by_key.setdefault((batch, pid), []).append(cid)
     for ids in by_key.values():
         if len(ids) > 1:
             for a in ids:
@@ -476,11 +486,35 @@ class ReviewService:
     def all_cards(self):
         return [c for s in self.db.list_sessions(100000, 0) for c in (self.db.get_session_cards(s.id) or [])]
 
+    def cached_items(self, econ: "Economics") -> list[dict]:
+        """Review items of every card, recomputed only for cards whose row changed (revision
+        counter), whose duplicate set changed, or after a settings change (milestone 11)."""
+        revs = self.db.card_revisions() if hasattr(self.db, "card_revisions") else None
+        if revs is None:
+            cards = self.all_cards()
+            dups = duplicate_map(cards)
+            return [item(c, self.catalog, econ, dups) for c in cards]
+        with self.db._get_conn() as conn:
+            light = conn.execute("SELECT id, json_extract(details, '$.phash'), batch_id, "
+                                 "json_extract(catalog_entry, '$.product_id') FROM cards").fetchall()
+        dups = duplicate_map_light(light)
+        ekey = json.dumps(asdict(econ), sort_keys=True, default=str)
+        memo = _ITEM_MEMO.setdefault(str(self.db.db_path), {})
+        with _ITEM_LOCK:
+            need = [cid for cid, rev in revs
+                    if memo.get(cid, (None,))[0] != (rev, ekey, tuple(sorted(dups.get(cid, ()))))]
+            revmap = dict(revs)
+            for c in (self.db.get_cards_by_ids(need) if need else []):
+                memo[c.id] = ((revmap.get(c.id), ekey, tuple(sorted(dups.get(c.id, ())))),
+                              item(c, self.catalog, econ, dups))
+            live = {cid for cid, _ in revs}
+            for cid in [k for k in memo if k not in live]:
+                del memo[cid]
+            return [memo[cid][1] for cid, _ in revs if cid in memo]
+
     def items(self, queue: str = "unresolved", sort: str = "scan_order", limit: int = 500) -> dict:
         econ = Economics.load(self.db)
-        cards = self.all_cards()
-        dups = duplicate_map(cards)
-        its = [item(c, self.catalog, econ, dups) for c in cards]
+        its = self.cached_items(econ)
         counts = {q: sum(in_queue(i, q) for i in its) for q in QUEUES}
         chosen = sort_items([i for i in its if in_queue(i, queue)], sort)
         return {"queue": queue, "sort": sort, "total": len(chosen), "items": chosen[:limit], "counts": counts,

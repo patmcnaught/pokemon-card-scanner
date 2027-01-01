@@ -246,8 +246,44 @@ class DatabaseService:
                     PRIMARY KEY (card_id, side)
                 )
             """)
+            # milestone 11: change tracking for caches (updated_at has one-second resolution). Each card
+            # row carries a revision that every update raises; data_version counts all card changes.
+            try:
+                conn.execute("ALTER TABLE cards ADD COLUMN rev INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError:
+                pass
+            conn.execute("CREATE TABLE IF NOT EXISTS data_version (name TEXT PRIMARY KEY, n INTEGER NOT NULL)")
+            conn.execute("INSERT OR IGNORE INTO data_version (name, n) VALUES ('cards', 0)")
+            conn.execute("""CREATE TRIGGER IF NOT EXISTS cards_rev_update AFTER UPDATE ON cards WHEN NEW.rev = OLD.rev
+                            BEGIN UPDATE cards SET rev = OLD.rev + 1 WHERE id = NEW.id;
+                                  UPDATE data_version SET n = n + 1 WHERE name = 'cards'; END""")
+            conn.execute("""CREATE TRIGGER IF NOT EXISTS cards_rev_insert AFTER INSERT ON cards
+                            BEGIN UPDATE data_version SET n = n + 1 WHERE name = 'cards'; END""")
+            conn.execute("""CREATE TRIGGER IF NOT EXISTS cards_rev_delete AFTER DELETE ON cards
+                            BEGIN UPDATE data_version SET n = n + 1 WHERE name = 'cards'; END""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_slot ON cards(box, row_num, position)")
         self._migrate_set_aside_decisions()
         self._migrate_reference_groups()
+
+    def cards_version(self) -> int:
+        """Counter raised by every card insert, update and delete (triggers)."""
+        with self._get_conn() as conn:
+            r = conn.execute("SELECT n FROM data_version WHERE name='cards'").fetchone()
+        return int(r[0]) if r else 0
+
+    def card_revisions(self) -> list[tuple]:
+        """(id, rev) of every card, in storage order."""
+        with self._get_conn() as conn:
+            return [(r[0], r[1]) for r in conn.execute("SELECT id, rev FROM cards ORDER BY rowid")]
+
+    def get_cards_by_ids(self, ids: list[str]) -> list[Card]:
+        out = []
+        with self._get_conn() as conn:
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                out += [self._row_to_card(r) for r in conn.execute(
+                    f"SELECT * FROM cards WHERE id IN ({','.join('?' * len(chunk))})", chunk)]
+        return out
 
     # Session operations
 
