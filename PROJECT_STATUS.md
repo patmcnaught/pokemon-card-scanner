@@ -6,6 +6,10 @@ Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only
 
 Labels: hardware-tested / software-tested / simulated / unverified (definitions in TEST_RESULTS.md). **Hardware-tested so far: three fi-7160 batches (13 cards: 2 hardware-cropped, 11 overscan incl. a 10-card blind test; 600 DPI duplex (acquisition and manifest by Codex on the Windows PC; checksums, pairing, cropping and identification on Sol).** See VALIDATION_HANDOFF.md "Physical test 1".
 
+## Milestone 11.5 (2027-01-01): local AI pilot
+
+Five tasks ran on Sol's local models through the proposal-only gateway; no proposal was executed or merged. Results, reviews and next steps: LOCAL_AI_PILOT.md. No application code changed.
+
 ## Milestone 11 (2026-12-31)
 
 | Area | State | Label |
