@@ -44,6 +44,10 @@ The sandbox run after reading is what made the usable rate measurable. Static re
 
 **Proposed change for Patrick to decide:** allow the sandboxed hidden-test run **before** Claude reads the code. The sandbox blocks network access and all writes outside a temp folder, and the AST screen runs first. Claude would then read only the failing modules. That would cut the review step, the largest recurring cost after the spec, by about two thirds. It breaks the current "review before execute" rule, so it stays off until you approve it.
 
+## Gateway output limit (found 2027-01-01)
+
+The gateway accepts an answer only with exactly the keys `files`, `summary`, `assumptions`, `limitations`, `suggested_tests`, each note at most 2,048 bytes (`proposal_v2.py`, `validate`). Critiques of real documents overflow the notes and fail as "invalid structure". Add to every review template: "Put the whole critique, including Missing information and Recommended experiments, inside the file. The JSON fields summary, assumptions, limitations and suggested_tests must each be one or two sentences under 300 characters." With this sentence, 3 of 3 CardEdge critiques passed first time, after 0 of 10 without it.
+
 ## When to abandon a proposal
 
 - Invalid JSON on both attempts: abandon. Do not resubmit a bigger prompt.
