@@ -1,0 +1,33 @@
+t1-coder t1 15/15 | 15 passed in 0.01s
+t1-qwen4 t1 15/15 | 15 passed in 0.01s
+t1-q36 t1 15/15 | 15 passed in 0.01s
+t2-coder t2 15/15 | 15 passed in 0.01s
+t2-qwen4 t2 15/15 | 15 passed in 0.01s
+t2-q36 t2 15/15 | 15 passed in 0.01s
+t3-coder t3 10/11 | 1 failed, 10 passed in 0.01s
+check_t3.py:49: Failed: DID NOT RAISE ValueError
+t3-qwen4 t3 11/11 | 11 passed in 0.01s
+t3-q36 t3 10/11 | 1 failed, 10 passed in 0.01s
+check_t3.py:49: Failed: DID NOT RAISE ValueError
+t4-coder t4 17/17 | 17 passed in 0.02s
+t4-qwen4 t4 17/17 | 17 passed in 0.02s
+t4-q36 t4 16/17 | 1 failed, 16 passed in 0.02s
+check_t4.py:51: Failed: DID NOT RAISE ValueError
+t5-coder t5 10/11 | 1 failed, 10 passed in 0.03s
+/Users/patrickplex/pcs-private/m11_6/runs/m116-52024ebba0b04b50b4022e8d/proposed/cardedge_bench/transform.py:8: ValueError: points must be convertible to a float array of shape (N, 2)
+t5-qwen4 t5 10/11 | 1 failed, 10 passed in 0.03s
+check_t5.py:36: assert False
+t5-q36 t5 4/11 | 7 failed, 4 passed in 0.03s
+/Users/patrickplex/pcs-private/m11_6/runs/m116-ebb7d648e8b7463893267287/proposed/cardedge_bench/transform.py:23: AttributeError: 'list' object has no attribute 'dtype'
+check_t5.py:36: assert False
+/Users/patrickplex/pcs-private/m11_6/runs/m116-ebb7d648e8b7463893267287/proposed/cardedge_bench/transform.py:23: AttributeError: 'list' object has no attribute 'dtype'
+/Users/patrickplex/pcs-private/m11_6/runs/m116-ebb7d648e8b7463893267287/proposed/cardedge_bench/transform.py:23: AttributeError: 'list' object has no attribute 'dtype'
+t6-coder t6 11/11 | 11 passed in 0.03s
+t6-qwen4 t6 11/11 | 11 passed in 0.03s
+t6-q36 t6 11/11 | 11 passed in 0.03s
+t7-coder t7 14/15 | 1 failed, 14 passed in 0.03s
+/Users/patrickplex/pcs-private/m11_6/runs/m116-a76d338a580f4d13b8fbff0a/proposed/cardedge_bench/duplicates.py:60: RecursionError: maximum recursion depth exceeded
+t7-qwen4 t7 15/15 | 15 passed in 0.02s
+t7-q36 t7 15/15 | 15 passed in 0.02s
+t4 16/17 | 1 failed, 16 passed in 0.02s
+check_t4.py:51: Failed: DID NOT RAISE ValueError

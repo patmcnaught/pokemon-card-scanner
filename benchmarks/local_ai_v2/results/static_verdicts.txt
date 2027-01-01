@@ -1,0 +1,9 @@
+# static review, written before any execution (U usable, M minor fix, X major defect)
+t1-coder U | t1-qwen4 U | t1-q36 U
+t2-coder U | t2-qwen4 U | t2-q36 U
+t3-coder M NaN fraction accepted | t3-qwen4 U | t3-q36 M NaN fraction accepted
+t4-coder U (python loops in measure, allowed) | t4-qwen4 U | t4-q36 M all-border row not detected (sum==width never true)
+t5-coder M inverse([]) raises | t5-qwen4 X inverse = transform(-angle,-t) wrong when t!=0 | t5-q36 X same inverse bug + points.dtype on list -> AttributeError
+t6-coder U | t6-qwen4 U | t6-q36 U
+t7-coder M/X recursive find on unbalanced union -> RecursionError on long chains | t7-qwen4 U | t7-q36 U (bool similarity accepted)
+t4-C M regression: argmax on all-border row returns 0, ValueError never raised (original loop version was correct)
