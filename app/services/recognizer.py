@@ -132,7 +132,7 @@ class Thresholds:
     # Milestone 11 visual-only path (number and name not read). Chosen on the development and
     # calibration splits only (held-out test6 measured once): see IDENTIFICATION_ACCURACY.md.
     visual_only: bool = os.getenv("REC_VISUAL_ONLY", "1") == "1"
-    vo_fp_max: float = float(os.getenv("REC_VO_FP_MAX", "0.60"))
+    vo_fp_max: float = float(os.getenv("REC_VO_FP_MAX", "0.70"))   # = confirm_fp_max (calibrated 2026-12-28)
     vo_sift_min: int = int(os.getenv("REC_VO_SIFT_MIN", "150"))
     vo_fp_margin: float = float(os.getenv("REC_VO_FP_MARGIN", "0.08"))
     vo_sift_ratio: float = float(os.getenv("REC_VO_SIFT_RATIO", "3.0"))
