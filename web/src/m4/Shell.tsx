@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BatchesView } from "./Batches";
 import { CalibrationView } from "./Calibration";
 import { CalscanView } from "./Calscan";
+import { CollectionView, CorrectionsView } from "./Collection";
 import { DashboardView } from "./Dashboard";
 import { DraftsView } from "./Drafts";
 import { GradingView } from "./Grading";
@@ -15,16 +16,18 @@ import "./m4.css";
 const Legacy = lazy(() => import("../App"));
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
-type Route = "dashboard" | "batches" | "review" | "drafts" | "inventory" | "grading" | "calibration" | "calscan" | "settings" | "legacy";
+type Route = "dashboard" | "batches" | "review" | "drafts" | "inventory" | "grading" | "calibration" | "calscan" | "collection" | "corrections" | "settings" | "legacy";
 const ROUTES: { id: Route; label: string; key: string }[] = [
   { id: "dashboard", label: "Dashboard", key: "g d" },
   { id: "batches", label: "Batches", key: "g b" },
   { id: "review", label: "Review", key: "g r" },
   { id: "drafts", label: "Drafts", key: "g a" },
   { id: "inventory", label: "Inventory", key: "g i" },
+  { id: "collection", label: "Collection", key: "g o" },
   { id: "grading", label: "Grading", key: "g g" },
   { id: "calibration", label: "Calibration", key: "g c" },
   { id: "calscan", label: "Calibration scans", key: "g p" },
+  { id: "corrections", label: "Corrections", key: "g l" },
   { id: "settings", label: "Settings", key: "g s" },
   { id: "legacy", label: "Scanning (legacy)", key: "" },
 ];
@@ -52,6 +55,25 @@ export default function Shell() {
     window.history.pushState(null, "", `#/${r}`);
     setRoute(r);
   };
+  // keyboard-first navigation: "g" then the page letter (shown in each tab's tooltip). Not while
+  // typing, not with modifiers, and not on the Review page, whose single-key shortcuts are configurable.
+  useEffect(() => {
+    let armed = 0;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)))) return;
+      if (routeFromHash() === "review") return;
+      if (armed && Date.now() - armed < 1200) {
+        const hit = ROUTES.find((r) => r.key === `g ${e.key.toLowerCase()}`);
+        armed = 0;
+        if (hit) { e.preventDefault(); window.history.pushState(null, "", `#/${hit.id}`); setRoute(hit.id); }
+        return;
+      }
+      if (e.key === "g") armed = Date.now();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const openQueue = (queue: string) => {
     localStorage.setItem("pcs.review.state.v1", JSON.stringify({ queue, sort: "scan_order", current: null }));
     setReviewKey((k) => k + 1);
@@ -71,7 +93,7 @@ export default function Shell() {
           <div className="brand">Card Inventory</div>
           <nav>
             {ROUTES.map((r) => (
-              <button key={r.id} className={route === r.id ? "on" : ""} onClick={() => nav(r.id)}>
+              <button key={r.id} className={route === r.id ? "on" : ""} onClick={() => nav(r.id)} title={r.key ? `keys: ${r.key}` : undefined}>
                 {r.label}
               </button>
             ))}
@@ -89,6 +111,8 @@ export default function Shell() {
           {route === "grading" && <GradingView onOpenCard={setDrawer} />}
           {route === "calibration" && <CalibrationView />}
           {route === "calscan" && <CalscanView />}
+          {route === "collection" && <CollectionView onOpenCard={setDrawer} />}
+          {route === "corrections" && <CorrectionsView onOpenCard={setDrawer} />}
           {route === "settings" && <SettingsPanel />}
           {route === "legacy" && (
             <Suspense fallback={<div className="empty big">Loading…</div>}>

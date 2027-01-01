@@ -24,7 +24,9 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(p: string, b: unknown) => req<T>(p, { method: "POST", body: JSON.stringify(b) });
 
 interface Geo { verdict: string; n: number; mean: number | null; max: number | null; cut: number | null; flipped: boolean }
-interface Ev { score?: number; same_product?: boolean; same_set_number?: boolean; sift_inliers?: number; phash_distance?: number | null; geometry?: Geo; rejected?: string }
+interface Surf { verdict?: string; score?: number | null; cohort_margin?: number | null }
+interface Ev { score?: number; same_product?: boolean; same_set_number?: boolean; sift_inliers?: number; phash_distance?: number | null; geometry?: Geo; rejected?: string;
+  surface?: Surf; margin?: number | null; order_consistent?: boolean }
 interface Rec {
   id: string; run: number; class: "existing" | "possible" | "unseen" | "unresolved"; why: string; name: string | null;
   set: string | null; number: string | null; match?: string; match_kind?: string; match_card?: string; match_sku?: string | null;
@@ -174,9 +176,13 @@ export function CalscanView() {
                       <div className="mono">{x.match_sku ?? x.match_card}</div><div>{x.match_name}</div></> : ""}</td>
                     <td className="small mono">{x?.evidence ? <>
                       {x.evidence.same_product ? "same product · " : x.evidence.same_set_number ? "same set/number · " : ""}SIFT {x.evidence.sift_inliers}
-                      {g && <div>borders {g.verdict} n={g.n} mean {g.mean ?? "-"} max {g.max ?? "-"} mm{g.flipped ? " (180°)" : ""}</div>}</> : ""}</td>
+                      {g && <div>borders {g.verdict} n={g.n} mean {g.mean ?? "-"} max {g.max ?? "-"} mm{g.flipped ? " (180°)" : ""}</div>}
+                      {x.evidence.surface?.verdict && x.evidence.surface.verdict !== "unavailable" && (
+                        <div>back surface {x.evidence.surface.verdict} {x.evidence.surface.score ?? ""}</div>)}
+                      {x.evidence.margin != null && <div>margin {x.evidence.margin} over the next record</div>}
+                      {x.evidence.order_consistent && <div className="dim">feed order consistent (supporting only)</div>}</> : ""}</td>
                     <td className="small">{(x?.competing ?? []).slice(0, 3).map((k) => (
-                      <div key={k.ref} className="dim">{k.sku ?? k.ref.slice(4)} {k.rejected ? `(rejected: ${k.rejected})` : `(${k.geometry?.verdict}, SIFT ${k.sift_inliers})`}</div>))}</td>
+                      <div key={k.ref} className="dim">{k.sku ?? k.ref.slice(4)} {k.rejected ? `(rejected: ${k.rejected})` : `(${k.geometry?.verdict}, SIFT ${k.sift_inliers}${k.surface?.verdict && k.surface.verdict !== "unavailable" ? `, back ${k.surface.verdict}` : ""})`}</div>))}</td>
                     <td className="small">{need.length ? <span className="warn-t">needs {need.length}</span> : "complete"}</td>
                     <td className="small">
                       {x?.class === "possible" && x.match_card && x.match_kind === "inventory" && (

@@ -123,6 +123,16 @@ class CalStore:
 
     # batches
     def register_batch(self, batch_id: str, run: int, label: Optional[str] = None, expected: Optional[int] = None) -> None:
+        # milestone 11: a third record in the inventory database itself, so the inventory side still
+        # refuses the batch if the calibration folder is ever missing (fail closed). Written first:
+        # if it fails, registration fails and the scan is cancelled.
+        try:
+            from app.services.database import get_database
+            db = get_database()
+        except Exception:
+            db = None
+        if db is not None and hasattr(db, "register_calibration_batch"):
+            db.register_calibration_batch(batch_id)
         with _lock:
             with open(self.root / "registry.txt", "a") as f:       # redundant record, read by is_calibration
                 f.write(f"{batch_id}\n")
@@ -254,6 +264,8 @@ def is_calibration(batch_id: Optional[str] = None, folder=None) -> bool:
             pass
         if (f / MARKER).exists():
             return True
+    if batch_id and _db_registered(batch_id):
+        return True
     if batch_id and root.exists():
         reg = root / "registry.txt"
         if reg.exists() and batch_id in {l.strip() for l in reg.read_text().splitlines()}:
@@ -261,6 +273,16 @@ def is_calibration(batch_id: Optional[str] = None, folder=None) -> bool:
         if (root / "calibration.db").exists():
             return batch_id in get_store().batch_ids()
     return False
+
+
+def _db_registered(batch_id: str) -> bool:
+    """The inventory database's own record of calibration batch ids (milestone 11)."""
+    try:
+        import app.services.database as dbmod
+        db = dbmod._db_service
+    except Exception:
+        return False
+    return bool(db is not None and hasattr(db, "is_calibration_batch") and db.is_calibration_batch(batch_id))
 
 
 def assert_not_calibration(session_id: str, folder=None, paths=()) -> None:

@@ -262,8 +262,18 @@ class DatabaseService:
             conn.execute("""CREATE TRIGGER IF NOT EXISTS cards_rev_delete AFTER DELETE ON cards
                             BEGIN UPDATE data_version SET n = n + 1 WHERE name = 'cards'; END""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_slot ON cards(box, row_num, position)")
+            conn.execute("CREATE TABLE IF NOT EXISTS calibration_registry (batch_id TEXT PRIMARY KEY, registered_at REAL NOT NULL)")
         self._migrate_set_aside_decisions()
         self._migrate_reference_groups()
+
+    def register_calibration_batch(self, batch_id: str) -> None:
+        import time as _t
+        with self._get_conn() as conn:
+            conn.execute("INSERT OR IGNORE INTO calibration_registry (batch_id, registered_at) VALUES (?, ?)", (batch_id, _t.time()))
+
+    def is_calibration_batch(self, batch_id: str) -> bool:
+        with self._get_conn() as conn:
+            return conn.execute("SELECT 1 FROM calibration_registry WHERE batch_id=?", (batch_id,)).fetchone() is not None
 
     def cards_version(self) -> int:
         """Counter raised by every card insert, update and delete (triggers)."""
@@ -292,6 +302,9 @@ class DatabaseService:
         whichever path asks (CalibrationIsolationError)."""
         from app.services import calscan
         calscan.assert_not_calibration(session.id, session.folder, [c.path for c in (session.cards or [])])
+        for name in {session.id, Path(session.folder).name if session.folder else None} - {None}:
+            if self.is_calibration_batch(name):     # this database's own record (fail closed)
+                raise calscan.CalibrationIsolationError(f"{name} is a calibration scan and can never become inventory")
         with self._get_conn() as conn:
             conn.execute("""
                 INSERT INTO sessions (id, folder, bulk_settings, total_scanned,

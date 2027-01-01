@@ -1514,3 +1514,30 @@ kbd {
 .calscan-page { display: flex; flex-direction: column; gap: 12px; padding: 12px; min-width: 0; }
 .calscan-page .cal-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 4px 18px; }
 .calscan-tab img.gr-thumb { width: 64px; }
+
+/* milestone 11: collection analytics and corrections */
+.collection-page, .corrections-page { display: flex; flex-direction: column; gap: 12px; padding: 12px; min-width: 0; }
+.collection-page .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.collection-page .small-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.collection-page button.stat { text-align: left; font: inherit; color: inherit; }
+.collection-page button.stat:disabled { cursor: default; opacity: 1; }
+.col-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+.col-grid h3, .collection-page h3 { margin: 6px 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.kv dt { color: var(--dim, #8a93a3); }
+.kv dd { margin: 0; }
+table.grid.compact td { padding: 3px 6px; }
+tr.click { cursor: pointer; }
+tr.click:hover, tr.click:focus { background: rgba(255, 255, 255, 0.05); outline: none; }
+.col-drill { border: 1px solid var(--accent, #5b9cff); }
+.col-drill-h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.col-drill-h h3 { margin: 0; flex: 1; }
+.pager { display: flex; gap: 10px; align-items: center; padding-top: 6px; }
+.bar { display: inline-block; width: 90px; height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; vertical-align: middle; }
+.bar > span { display: block; height: 100%; background: var(--accent, #5b9cff); border-radius: 3px; }
+.row-gap { display: flex; gap: 6px; flex-wrap: wrap; }
+.row-gap button.on { outline: 1px solid var(--accent, #5b9cff); }
+.tag.lc-verified { background: rgba(91, 156, 255, 0.2); }
+.tag.lc-development { background: rgba(80, 200, 120, 0.2); }
+.tag.lc-revoked { opacity: 0.6; text-decoration: line-through; }
+@media (max-width: 700px) { .col-grid { grid-template-columns: 1fr; } .kv { grid-template-columns: 1fr; } }
