@@ -12,7 +12,8 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 - **Scanner:** offline until the USB connector is repaired. The 63-card physical calibration scan is pending.
 - **Milestone 11.6 (local AI benchmark):** done, no application code changed. Qwen4 is the best local model, but delegating small functions cost about 3x the cloud tokens of writing them directly. Routing: LOCAL_AI_ROUTING.md.
 - **Milestone 11.7 (context optimization):** done. This repo now has a short `CLAUDE.md` (boundaries plus a read-on-demand index). Global instructions were slimmed outside the repo.
-- **Pending CardEdge work (not started):** centering and edge measurement as the next development track. Start it in a fresh session. Claude writes the design and the measurement math, with hidden tests. Qwen4 critiques the design doc before building. Local models are used only for large repetitive new modules. No CardEdge training until Patrick approves the design.
+- **CardEdge (design draft, awaiting Patrick):** `CARDEDGE_DESIGN.md` v0.1 proposes shared card geometry, edge defect segments in mm with uncertainty, repeat-noise thresholds, a synthetic damage set and edge references. Four decisions in its section 9. The Qwen4 critique failed on structure (4 of 4 attempts; the gateway control passed), so only Claude has reviewed it. No code yet.
+- **CardEdge original plan:** centering and edge measurement as the next development track. Start it in a fresh session. Claude writes the design and the measurement math, with hidden tests. Qwen4 critiques the design doc before building. Local models are used only for large repetitive new modules. No CardEdge training until Patrick approves the design.
 
 ## Milestone 11.5 (2027-01-01): local AI pilot
 
