@@ -34,6 +34,8 @@ NBINS, ABSENT, WINDOW = 128, 128, 8
 MIN_WEIGHT = 0.5              # a column supports a line when its weight is at least this
 MIN_COLS = 12                 # supported columns needed in the span (7.7 mm of edge)
 MIN_PER_HALF = 3
+MIN_SUPPORT_SHARE = 0.20      # ... and at least this share of the span's columns (as v2's agreement share)
+MIN_WIDTH_MM = 0.30           # a printed border narrower than this anywhere along the edge: miscut, abstain
 ABSENT_SHARE = 0.5            # more than this share of span columns "absent": no printed border
 MAX_RESID_MM = 0.15           # robust residual spread above this: no single straight edge
 SYS_MM = 0.012                # systematic floor per line position (1 sigma), before temperature
@@ -41,6 +43,7 @@ REFINE_WIN_MM = 0.30
 REFINE_MAX_MOVE_MM = 0.15
 REFINE_MIN_STEP = 8.0         # CIELAB units between the two sides of an accepted step
 MAX_UNCERTAINTY_PTS = 4.0     # as centering-v2
+MAX_COLOR_MISMATCH = 22.0     # as centering-v2: CIELAB distance between opposite border colours
 
 
 def softmax(x: np.ndarray, axis: int) -> np.ndarray:
@@ -231,8 +234,11 @@ def edge_lines(outputs: dict, frames: dict) -> dict:
                 uu = u[used]
                 mid = u[span].mean()
                 halves = ((uu < mid).sum(), (uu >= mid).sum())
+                share = f["n"] / max(1, int(span.sum()))
                 if min(halves) < MIN_PER_HALF:
                     e["inner"], e["why"] = None, "support only in one half of the edge"
+                elif share < MIN_SUPPORT_SHARE:
+                    e["inner"], e["why"] = None, f"too little of the edge supports one line ({share:.0%} of columns)"
                 elif f["resid_bins"] * S.MM_PER_PX > MAX_RESID_MM:
                     e["inner"], e["why"] = None, f"edge varies by {f['resid_bins'] * S.MM_PER_PX:.2f} mm (no single edge)"
                 else:
@@ -292,13 +298,44 @@ def refine(img: np.ndarray, frames: dict, el: dict) -> dict:
     return out
 
 
+def border_colours(strips: np.ndarray, el: dict) -> dict:
+    """Median CIELAB colour of each printed border, between 0.3 mm inside the outer line and
+    0.2 mm outside the inner line, over the columns that support the inner line (None when the
+    border is narrower than 0.6 mm or has no line)."""
+    out = {}
+    for k, side in enumerate(geom.SIDES):
+        e = el.get(side) or {}
+        fo, fi = e.get("outer"), e.get("inner")
+        if fo is None or fi is None:
+            out[side] = None
+            continue
+        cols = np.where(fi["keep"])[0]
+        vals = []
+        for c in cols:
+            u = S.COL * c + S.COL / 2
+            v0 = int(math.ceil(at(fo, u) + 0.3 / S.MM_PER_PX))
+            v1 = int(math.floor(at(fi, u) - 0.2 / S.MM_PER_PX))
+            if v1 - v0 < 2 or v0 < 0 or v1 > S.DEPTH:
+                continue
+            blk = strips[k][:, v0:v1, S.COL * c:S.COL * (c + 1)].reshape(3, -1).astype(np.float64)
+            vals.append(np.median(blk, axis=1))
+        if len(vals) < 3:
+            out[side] = None
+            continue
+        m = np.median(np.array(vals), axis=0)
+        out[side] = [float(m[0] * S.NORM[1] + S.NORM[0]), float(m[1] * S.NORM[1]), float(m[2] * S.NORM[1])]
+    return out
+
+
 def _var(f: dict, u: float) -> float:
     return pos_var(f, u) + f.get("extra_var", 0.0)
 
 
 def measure(el: dict, frames: dict, ppm: float, temperature: float = 1.0,
-            max_unc: float = MAX_UNCERTAINTY_PTS) -> dict:
-    """Ratios, local centering, tilt and uncertainties from fitted lines (network or refined)."""
+            max_unc: float = MAX_UNCERTAINTY_PTS, strips: Optional[np.ndarray] = None) -> dict:
+    """Ratios, local centering, tilt and uncertainties from fitted lines (network or refined).
+    With the strips, opposite borders must also match in colour (centering-v2's rule): a miscut
+    whose printed border is gone shows the inner frame band as its outermost print."""
     outer, inner, support = {}, {}, {}
     for side, e in el.items():
         fr = frames[side]
@@ -319,6 +356,8 @@ def measure(el: dict, frames: dict, ppm: float, temperature: float = 1.0,
                            {k: (mm(inner[k]) if k in inner else None) for k in geom.SIDES}, support)
     res["geom"] = m
     T = temperature
+    cols = border_colours(strips, el) if strips is not None else {}
+    res["border_lab"] = cols
     for ax, (a, b) in geom.AXES.items():
         miss = [s for s in (a, b) if s not in inner]
         if miss:
@@ -328,6 +367,24 @@ def measure(el: dict, frames: dict, ppm: float, temperature: float = 1.0,
         g = m["axes"][ax]
         if g["status"] != "ok":
             res["axes"][ax] = {"status": "abstained", "why": f"measured span {g['status']}"}
+            continue
+        # the synthetic truth's validity rule, applied to the predicted lines: a printed border
+        # that comes within MIN_WIDTH_MM of the cut anywhere between the corners is a miscut
+        o_mm = {k: mm(v) for k, v in outer.items()}
+        cs = geom.corners({k: geom.orient(v, k) for k, v in o_mm.items()})
+        narrow = []
+        for sd in (a, b):
+            L = geom.edge_length(cs[sd])
+            w = geom.width_at(geom.orient(o_mm[sd], sd), mm(inner[sd]), cs[sd][0], np.linspace(0, L, 45), sd)
+            if w.min() < MIN_WIDTH_MM:
+                narrow.append(f"{sd} {w.min():.2f} mm")
+        if narrow:
+            res["axes"][ax] = {"status": "abstained", "why": "printed border reaches the cut (miscut): " + ", ".join(narrow)}
+            continue
+        ca, cb = cols.get(a), cols.get(b)
+        if ca and cb and float(np.linalg.norm(np.array(ca) - np.array(cb))) > MAX_COLOR_MISMATCH:
+            res["axes"][ax] = {"status": "abstained", "why": f"{a} and {b} borders differ in colour "
+                                                            f"(dE {np.linalg.norm(np.array(ca) - np.array(cb)):.0f}): probably different printed features"}
             continue
         f0, f1 = g["span"]
         sig = {}

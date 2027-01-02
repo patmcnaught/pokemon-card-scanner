@@ -136,11 +136,11 @@ def eval_side(args) -> dict:
         col = sample.column_truth(s, truth, frames)
         t4 = time.time()
         el = LN.edge_lines(outs, frames)
-        mb = LN.measure(el, frames, g["ppm"], T)
+        mb = LN.measure(el, frames, g["ppm"], T, strips=x)
         res["timing"]["decode"] = time.time() - t4
         t5 = time.time()
         rf = LN.refine(page, frames, el)
-        mc = LN.measure(rf, frames, g["ppm"], T)
+        mc = LN.measure(rf, frames, g["ppm"], T, strips=x)
         res["timing"]["refine"] = time.time() - t5
         res["lines"] = _line_errors(el, frames, col, "B_net", s["family"]) + _line_errors(rf, frames, col, "C_refined", s["family"])
         res["refine_info"] = {sd: rf[sd].get("refine") for sd in geom.SIDES}

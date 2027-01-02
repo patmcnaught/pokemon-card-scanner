@@ -72,7 +72,7 @@ def measure_side(img: np.ndarray, dpi, model: Model, temperature: float = 1.0, r
     el = LN.edge_lines(run_network(model, x), frames)
     if refine:
         el = LN.refine(img, frames, el)
-    m = LN.measure(el, frames, g["ppm"], temperature)
+    m = LN.measure(el, frames, g["ppm"], temperature, strips=x)
     axes = {}
     for ax, a in m["axes"].items():
         axes[ax] = {k: (float(v) if isinstance(v, (float, np.floating)) else v) for k, v in a.items() if k != "sigma_mm"}

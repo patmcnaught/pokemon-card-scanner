@@ -147,7 +147,7 @@ def validate(model, store, dev, n_sides: int, temperature: float = 1.0) -> dict:
             continue
         fr = frames_of(meta)
         el = LN.edge_lines(oi[i], fr)
-        recs += axis_records(meta, LN.measure(el, fr, meta["ppm"], temperature))
+        recs += axis_records(meta, LN.measure(el, fr, meta["ppm"], temperature, strips=np.asarray(x[i])))
     model.train()
     s = MT.summarise(recs)
     s["loss"] = tot / max(1, nb)

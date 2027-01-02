@@ -40,7 +40,7 @@ def _side(args):
     el = LN.edge_lines(outs, r["frames"])
     rf = LN.refine(r["page"], r["frames"], el)
     ppm = r["g"]["ppm"]
-    return i, axis_records(meta, LN.measure(el, r["frames"], ppm, 1.0)), axis_records(meta, LN.measure(rf, r["frames"], ppm, 1.0))
+    return i, axis_records(meta, LN.measure(el, r["frames"], ppm, 1.0, strips=r["x"])), axis_records(meta, LN.measure(rf, r["frames"], ppm, 1.0, strips=r["x"]))
 
 
 def rescale(recs: list[dict], T: float) -> list[dict]:

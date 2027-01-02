@@ -288,7 +288,7 @@ def visual_examples(ev: dict, onnx: str, T: float, out_dir: Path, n_each: int = 
             outs = {"outer": np.asarray(o), "inner": np.asarray(n_), "vis": np.asarray(v)}
             el = LN.edge_lines(outs, frames)
             rf = LN.refine(page, frames, el)
-            mb, mc = LN.measure(el, frames, g["ppm"], T), LN.measure(rf, frames, g["ppm"], T)
+            mb, mc = LN.measure(el, frames, g["ppm"], T, strips=x), LN.measure(rf, frames, g["ppm"], T, strips=x)
             o_t, i_t = synth.lines_scan(truth)
             sets = [("scan", None, None), ("truth", {"outer": o_t, "inner": i_t}, (60, 200, 60)),
                     ("centering-v2", {k: {s2: (np.array(l[0]), np.array(l[1])) for s2, l in d.items()} for k, d in v2_lines(v2).items()}, (255, 160, 0)),

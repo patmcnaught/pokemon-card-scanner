@@ -104,7 +104,7 @@ def _side(args) -> dict:
         rf = LN.refine(img, frames, el)
         lines_out = {}
         for t, e in (("B_net", el), ("C_refined", rf)):
-            m = LN.measure(e, frames, g["ppm"], T)
+            m = LN.measure(e, frames, g["ppm"], T, strips=x)
             for ax in geom.AXES:
                 p = m["axes"][ax]
                 meth[t][ax] = ({"status": "measured", "first_pct": p["first_pct"], "unc": p["uncertainty_pts"],
