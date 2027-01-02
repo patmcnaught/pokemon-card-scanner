@@ -22,15 +22,16 @@ import numpy as np
 from training.cardedge import analysis2 as AN
 
 EXP2 = Path("~/pcs-private/cardedge/exp2").expanduser()
-COLORS = {"A_v2": "#e08a00", "M0": "#7a7a7a", "M1": "#1f77b4", "M2": "#2ca02c", "M3": "#9467bd", "M4": "#8c564b", "M5": "#17becf"}
+COLORS = {"A_v2": "#e08a00", "M0": "#7a7a7a", "M1": "#1f77b4", "M2": "#2ca02c", "M3": "#9467bd", "M4": "#8c564b", "M5": "#17becf",
+          "F1": "#000080", "F4": "#c71585", "S1": "#6b8e23"}
 
 
 def col(m: str) -> str:
-    base = m.split(":")[-1]
-    for k, v in COLORS.items():
-        if base.startswith(k):
-            return v if not m.startswith(("D:", "E:")) else ("#d62728" if m.startswith("E:") else "#ff7f0e")
-    return "#333333"
+    if m.startswith("D:"):
+        return "#ff7f0e"
+    if m.startswith("E:"):
+        return "#d62728"
+    return COLORS.get(m, "#333333")
 
 
 # ------------------------------------------------------------------ synthetic
@@ -413,7 +414,9 @@ def main():
                               "methods": {m: {kk: vv for kk, vv in d.items() if kk not in ("calibration",)} for m, d in v["methods"].items()}}
                           for k, v in syn.items()}, "real": rl, "m10": rl10}
     (out / "summary.json").write_text(json.dumps(summ, indent=1, default=float))
-    extra = {"note": "Private. Real scans are development data; nothing here is ground truth for physical cards.", "images": {}}
+    extra = {"note": f"Private. Experiment 1 versus Experiment 2: M0 is Experiment 1's model (generator v1); {a.best} is the selected "
+                     f"Experiment 2 model" + (f" and {a.seed} its independent-seed replicate" if a.seed else "") +
+                     ". Real scans are development data; nothing here is ground truth for physical cards.", "images": {}}
     t2 = Path(a.eval).expanduser() / "test2.jsonl"
     if a.seed and t2.exists():
         extra["seed_synth"] = AN.seed_agreement_synth(AN.load_rows(t2), a.best, a.seed)

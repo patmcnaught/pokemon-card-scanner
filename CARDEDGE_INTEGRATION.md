@@ -27,6 +27,14 @@ Nothing in the application imports CardEdge. No preview or production instance r
 
 These modules need only numpy and OpenCV (hybrid.py is pure Python). They are not imported by `app/main.py` or any service. `infer.measure_side` still implements Experiment 1's M0 path (CIELAB input, optional refinement). An Experiment 2 model needs its channel subset and no refinement: see CARDEDGE_EXPERIMENT_2.md section 8 before wiring one in.
 
+**Experiment 2 status (milestone 12.1): nothing is integrated or deployed.** The selected model, F1, takes CIELAB input (`REPR_CHANNELS["lab3"]`, channels bit-identical to M0's), uses no refinement and has temperature 0.240. Its private export is `~/pcs-private/cardedge/exp2/exports/F1.onnx` (5.5 MB, the same input and output shapes as M0). An isolated preview would need:
+1. an `infer` path that takes the channel subset and the Experiment 2 temperature (the M0 path is unchanged);
+2. the conservative hybrid beside centering-v2, showing the source and reason of every number;
+3. a separate preview instance and database (not 8420 to 8424);
+4. Patrick's approval.
+
+The hybrid's catalog full-art rule needs centering-v2's abstention reason to pass through unchanged, because it keys on the words "full-art card".
+
 ## Future steps (each needs Patrick's approval; none is part of milestone 12)
 
 1. **Isolated preview:** a new port with its own data (for example 8425). It runs CardEdge in the low-priority grading job after centering-v2 and stores `cardedge-m0` beside v2's result. Never on 8420 to 8424.

@@ -1,6 +1,23 @@
 # Project Status
 
-Last updated: 2027-01-01 (sol), **branch `dev/cardedge-v1`: milestone 12, CardEdge v1 (Experiments 0 and 1 done; stopped for Patrick's review).** The main line (`dev/sol-phase0-1`, milestone 11) is unchanged by this branch; 8421 still runs `30faf6d`; previews 8420, 8422, 8423, 8424 untouched. The fi-7160 is offline (broken USB connector).
+Last updated: 2027-01-02 (sol), **branch `dev/cardedge-v1`: milestone 12.1, CardEdge Experiment 2 done; stopped for review by Patrick and Codex.** The main line (`dev/sol-phase0-1`, milestone 11) is unchanged by this branch; 8421 still runs `30faf6d`; nothing deployed.
+
+## Milestone 12.1 (2027-01-02): CardEdge Experiment 2, synthetic-to-real (branch only)
+
+- **Why Experiment 1 failed:** generator v1 tied each card family to a narrow colour and texture template. Real backs are near-black navy (L* 2.3) and real dark fronts are sparkle-textured, and the model read both as art. Direct evidence: feeding M0 grayscale raised its real axes from 46 to 120 (backs 88 of 88).
+- **Fix:** generator v2 (`synth2.py`) samples colour, material, bands, banners and scanner effects independently. Eight models (five screening candidates, two full-length runs and one independent-seed replicate) were trained in 6.2 hours of Sol MPS training (budget 14 hours).
+- **Selected: F1** (M0's architecture and Lab input, generator v2, 25,000 steps):
+  - real development axes 163 of 176 (v2 134, M0 45), repeatable 77 of 78;
+  - independent-seed replicate 162;
+  - synthetic test: eligible coverage 98.3%, MAE 0.051, p95 0.143, 0 full-art measurements.
+  - All real and synthetic targets are met. **Not physical accuracy:** there are no references; the 41 reserved cards are untouched.
+- **Open issues:**
+  - 1 to 2 point consistent differences from v2 on a few cards;
+  - a real full-art card whose frame every v2 model measures;
+  - one confidently wrong real scan for the runner-up F4;
+  - OOD calibration (81.9% inside 95%).
+- **Next:** decide whether to build an isolated preview with the conservative hybrid; annotate references after the scanner repair (CARDEDGE_ANNOTATION_PLAN.md section 9). Needs Patrick's decision.
+- Details: CARDEDGE_EVALUATION.md (top), CARDEDGE_EXPERIMENT_2.md, VALIDATION_HANDOFF.md "Milestone 12.1"; private report `~/pcs-private/cardedge/exp2/reports/final/report.html`.
 
 ## Milestone 12 (2027-01-01): CardEdge v1, first custom-trained model (branch only)
 
@@ -8,7 +25,7 @@ Last updated: 2027-01-01 (sol), **branch `dev/cardedge-v1`: milestone 12, CardEd
 - **Trained:** 25,000 steps (800,000 strips) on MPS in 1 h 52 min, about 124 strips/s (bound by procedural generation), 4.4 GB GPU memory, deterministic.
 - **Synthetic test (2,000 sides):** network lines measure 94.9% of axes (centering-v2 54.0%), mean error 0.081 points (v2 0.397), p95 0.096 (v2 0.747), modern front top/bottom coverage 93.1% (v2 55.9%); full art always abstains. Weakness: energy banners (52 of 53 confidently wrong). Refinement made results worse. Label: simulated.
 - **Real scans (22 development cards twice, read only):** CardEdge measures only 22 and 23 of 88 axes (v2 66 and 68); it says "no printed border" on most real borders (the synthetic-to-real gap). Where it measures it is repeatable (18/19) and within 0.3 to 0.4 points of v2. Label: hardware scans (read only), no ground truth.
-- **Verdict:** not ready for an isolated preview. Experiment 2 should close the synthetic-to-real gap first (CARDEDGE_EVALUATION.md section 8). Needs Patrick's decision.
+- **Verdict then:** not ready for an isolated preview; Experiment 2 (milestone 12.1) addressed the gap.
 - Details: CARDEDGE_EVALUATION.md, CARDEDGE_TRAINING.md, CARDEDGE_DATASET.md, CARDEDGE_INTEGRATION.md, VALIDATION_HANDOFF.md "Milestone 12".
 
 ## Previous state (main line, milestone 11)
@@ -25,7 +42,7 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 - **Scanner:** offline until the USB connector is repaired. The 63-card physical calibration scan is pending.
 - **Milestone 11.6 (local AI benchmark):** done, no application code changed. Qwen4 is the best local model, but delegating small functions cost about 3x the cloud tokens of writing them directly. Routing: LOCAL_AI_ROUTING.md.
 - **Milestone 11.7 (context optimization):** done. This repo now has a short `CLAUDE.md` (boundaries plus a read-on-demand index). Global instructions were slimmed outside the repo.
-- **CardEdge:** superseded by milestone 12 above (design v0.4 approved; Experiments 0 and 1 done on `dev/cardedge-v1`).
+- **CardEdge:** see milestones 12.1 and 12 above (design v0.4 approved; Experiments 0, 1 and 2 done on `dev/cardedge-v1`).
 
 ## Milestone 11.5 (2027-01-01): local AI pilot
 

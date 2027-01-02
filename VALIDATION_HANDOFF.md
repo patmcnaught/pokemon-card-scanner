@@ -1,5 +1,69 @@
 # Validation Handoff
 
+# Milestone 12.1 (2027-01-02): CardEdge Experiment 2, synthetic-to-real generalization (branch `dev/cardedge-v1` only)
+
+Worktree `~/Projects/pcs-cardedge`, started from `772c478`.
+
+**Boundaries kept:**
+- Nothing deployed; no preview started; no instance on 8420 to 8424 touched (read-only HTTP checks only).
+- No scanner access, and no live data, inventory, ScannerLink or ingest folder changed.
+- Nothing trained on real scans; no pretrained weights or outside images; no cloud or paid compute.
+- The 41 reserved cards were not accessed. The M10 cards were used read-only, as regression evidence.
+- Experiment 1's code, checkpoints, exports and reports are unchanged.
+
+Labels: simulated (synthetic) and hardware scans read only (real development replay, no ground truth).
+
+**Commits** (in order):
+1. `2ffc8b8` forensics, research, generator v2, trainer, plan
+2. `854c818` plan amendments after two Qwen4 critiques, tests
+3. `d37e5fa` evaluation, analysis, report and hybrid tools, annotation plan
+4. `c33a16d` screening results
+5. `3a32d2e` figures and interval analysis
+6. `ba8f992` Stage 2 results
+7. `e6f4f84` report extensions
+8. `2139f00` final results and the hybrid full-art rule
+9. the final documentation commit (see `git log`)
+
+**What to review**
+1. CARDEDGE_EVALUATION.md (top): the four kinds of evidence kept apart, every candidate, targets, weaknesses.
+2. CARDEDGE_EXPERIMENT_2.md:
+   - section 2: why Experiment 1 failed;
+   - sections 7.2 to 7.9: results;
+   - section 8: hybrid;
+   - section 6.2: the one post hoc amendment (stricter only).
+3. The private HTML report, `~/pcs-private/cardedge/exp2/reports/final/report.html`: real overlays (original, v2, M0, F1, hybrid), learning curves, coverage and calibration curves, strips, distributions, examples, audits.
+4. The audit crops in `~/pcs-private/cardedge/exp2/audit/`: F4 confidently wrong on Mega Gardevoir ex; the Mewtwo ex 157/128 full-art frame.
+5. CARDEDGE_RESEARCH.md and CARDEDGE_ANNOTATION_PLAN.md (section 9: what to annotate first).
+
+**Results in one paragraph:** Experiment 1 failed on real scans mainly because generator v1 tied each card family to a narrow colour and texture template. Real near-black backs and dark sparkle fronts were read as art; grayscale input alone lifted M0 from 46 to 120 real axes. Generator v2 samples appearance independently. On one shared data stream, every v2 model measures 161 to 164 of 176 real development axes, against 45 for M0 and 134 for centering-v2. The input representation barely changes real coverage, but colour-free inputs are far less safe under shift. **F1** (M0's architecture and Lab input, generator v2, 25,000 steps) was selected by the pre-registered rules:
+- real: 163 axes (82 and 81 per batch), 77 of 78 repeat pairs within the stated uncertainty;
+- replicate: an independent seed measures 162;
+- final synthetic test: eligible coverage 98.3%, MAE 0.051, p95 0.143 points, 0 of 236 full-art axes measured;
+- every aspirational real and synthetic target is met.
+
+**Physical accuracy is not known.** Agreement with centering-v2 is not truth, and the development cards drove the selection.
+
+**Open issues:**
+- consistent 1 to 2 point differences from v2 on 6 cards;
+- a real full-art card whose frame every v2 model measures (now sent to review by the conservative hybrid);
+- the runner-up F4 was confidently wrong on one real scan;
+- intervals are too narrow out of distribution (81.9% inside 95%).
+
+**Checks**
+- App suite: 555 passed, 4 skipped (unchanged from Experiment 1).
+- Training suite: 52 passed (Experiment 2: 15 tests in `test_exp2.py`, 7 in `test_hybrid.py`).
+- ONNX to OpenCV DNN parity at most 2.7e-5 for every candidate (tolerance 1e-4).
+- The new evaluation path reproduces Experiment 1's M0 exactly (22 and 23 real axes).
+- Synthetic set isolation audit passed.
+- No private files, card images, checkpoints or credentials in Git (verified before the final push).
+- Training time: 6.2 of 14 hours.
+
+**Decisions for Patrick**
+1. **Isolated preview:** build one (a separate instance and database, not 8420 to 8424) showing F1 through the conservative hybrid beside centering-v2? Every CardEdge number would be labelled unverified, and no grading decision would rely on it. Recommended as a review aid only (details in the final summary).
+2. **Full-art frames:** should centering on full-art cards with an art-coloured frame (Mewtwo ex 157/128) use that frame, or always abstain?
+3. **References:** approve the annotation plan for after the scanner repair, starting with CARDEDGE_ANNOTATION_PLAN.md section 9 and then the 41 reserved cards.
+4. **Optional extra compute (7.8 hours of budget left):** more seeds or a generator ablation would tighten the evidence, but more synthetic training is unlikely to raise real coverage.
+
 # Milestone 12 (2027-01-01): CardEdge v1, Experiments 0 and 1 (branch `dev/cardedge-v1` only)
 
 Worktree `~/Projects/pcs-cardedge`. Design v0.4 approved by Patrick. Nothing deployed, no preview started, no instance on 8420 to 8424 touched, no scanner access, no live data changed, no pretrained weights or outside images used. Label: simulated (synthetic) and hardware scans read only (real replay, no ground truth).

@@ -1,3 +1,75 @@
+# CardEdge evaluation
+
+Experiment 2 (milestone 12.1) is first. Experiment 1 (milestone 12) is preserved unchanged below it. Full Experiment 2 detail: CARDEDGE_EXPERIMENT_2.md. Private report: `~/pcs-private/cardedge/exp2/reports/final/report.html`.
+
+# Experiment 2 evaluation (milestone 12.1)
+
+**Selected model:** F1, CardEdge-M0's architecture and CIELAB input, trained on generator v2 for 25,000 steps (run `exp2-full`, commit `c33a16d`). Temperature 0.240. ONNX in OpenCV DNN, at most 8.6e-6 from PyTorch. **Replicate:** S1 (same configuration, new initialisation and data seeds). Every model was evaluated through ONNX in OpenCV DNN on identical pixels. Nothing here is physical accuracy.
+
+## Four kinds of evidence, kept apart
+
+| Kind | What it shows | F1 | centering-v2 | Experiment 1 M0 |
+|---|---|---|---|---|
+| Synthetic performance (test2, 2,000 unseen v2 sides, evaluated once after selection) | accuracy against exact truth, on procedural cards only | eligible coverage 98.3%, MAE 0.051, p95 0.143, max 8.2 points, 6 confidently wrong, 0 of 236 full-art axes measured | coverage 58.2%, p95 0.60, max 22.8, 40 confidently wrong | eligible coverage 42.0%, p95 1.20, 83 confidently wrong |
+| Real-world coverage (22 development cards scanned twice, 176 axes) | how often it commits to a number on real scans | 163 (82 and 81 per batch) | 134 (66 and 68) | 45 (22 and 23) |
+| Repeatability (same card and axis on both scans) | precision only; misses shared bias | 77 of 78 within stated uncertainty, mean difference 0.15 points | 65 of 65 | 18 of 19 |
+| Verified physical accuracy | error against a trusted human reference | **not measured**: no references exist yet | not measured | not measured |
+
+The development cards drove selection, so their numbers are optimistic for F1. The 41 reserved cards were not touched. Agreement with centering-v2 (118 of 129 axes within 1 point) is consistency between engines, not accuracy.
+
+## Every candidate
+
+Real: development scans (of 176 axes). test2: final synthetic test. Steps: 6,250 for M1 to M5, 25,000 for F1, F4, S1 and M0.
+
+| Model | Generator, input | Real axes | Repeatable | Over 2 pt from v2 | sel2 gates | test2 eligible coverage | test2 MAE | test2 p95 | test2 max | test2 conf. wrong | Outcome |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| M0 | v1, Lab | 45 | 18/19 | 0 | fails (conf. wrong) | 42.0% | 0.325 | 1.197 | 28.3 | 83 | Experiment 1 reference |
+| M1 | v2, Lab | 162 | 76/78 | 0 | pass | 98.1% | 0.090 | 0.195 | 38.8 | 13 | second in screening; became F1 |
+| M2 | v2, lightness | 161 | 74/77 | 2 | pass | 97.4% | 0.094 | 0.229 | 27.0 | 16 | lost tie-breaks |
+| M3 | v2, lightness + gradients | 163 | 74/78 | 3 | fails repeatability | 97.5% | 0.089 | 0.206 | 27.3 | 15 | rejected |
+| M4 | v2, Lab + gradients | 164 | 77/79 | 0 | pass | 97.7% | 0.069 | 0.183 | 13.0 | 10 | first in screening; became F4 |
+| M5 | v2, M4 + wide context | 164 | 79/79 | 0 | pass | 98.0% | 0.077 | 0.216 | 7.6 | 14 | exploratory; no gain |
+| **F1** | v2, Lab | **163** | 77/78 | 0 | pass | 98.3% | 0.051 | 0.143 | 8.2 | 6 | **selected** (sel2 p95 tie-break) |
+| F4 | v2, Lab + gradients | 162 | 77/79 | 1 | pass | 98.4% | 0.050 | 0.150 | 2.4 | 5 | not selected; one confidently wrong real scan |
+| S1 | v2, Lab (seed 2) | 162 | 78/78 | 0 | pass | 98.4% | 0.047 | 0.141 | 2.7 | 5 | replicate: robust by the pre-set rule |
+
+## Targets
+
+| Target (from the brief) | F1 | Met |
+|---|---|---|
+| Real: at least 75 of 88 axes per development batch | 82 and 81 | yes (development data) |
+| Real: front top/bottom at least 36 of 44 | 38 | yes |
+| Real: back left/right at least 40 of 44 | 44 | yes |
+| Real: back top/bottom at least 42 of 44 | 44 | yes |
+| Synthetic: at least 95% eligible coverage | 98.3% | yes |
+| Synthetic: MAE under 0.30 points | 0.051 | yes |
+| Synthetic: p95 under 1.0 point | 0.143 | yes |
+| Synthetic: 0 false measurements on borderless full art | 0 of 236 (test2), 0 of 400 (stress) | yes on synthetic. One real catalog full-art card has a frame that every v2 model measures (section 7.6 of CARDEDGE_EXPERIMENT_2.md) |
+
+## Where it is weak
+
+- **Out-of-distribution calibration.** On unseen materials and hue, F1's 95% intervals contain only 81.9% of errors (errors stay small: p95 0.37).
+- **Low-contrast borders:** 5 confidently wrong and 3 of 13 false measurements in the stress set.
+- **Dark borders:** the shared geometry (not the network) fails on 29% of dark-border stress sides.
+- **Real tail risk:** F4 reported 87.2 ± 0.9 on one real scan where the truth is near 50. F1 avoided the same misreading only through the miscut rule.
+- **Real agreement with centering-v2 fell with longer training** (126 to 118 of 129 within 1 point). The 1 to 2 point differences are consistent per card and unexplained until references exist.
+- **Two seeds only.**
+
+## Hybrid (research code, not deployed)
+
+On the real development scans, the conservative policy (F1 plus centering-v2; disagreements and unsupported CardEdge-only results go to a person) measures 159 of 176 axes and sends 9 to review. The sides needing a person fall from 31 of 88 (centering-v2 alone) to 12. On synthetic test2, either hybrid imports centering-v2's gross errors (confidently wrong 6 to 15). Details: CARDEDGE_EXPERIMENT_2.md section 8.
+
+## Reproduction and locations
+
+- Evaluations: `~/pcs-private/cardedge/exp2/evaluations/{screen,stage2,stage3,final}/`
+- Models and temperatures: `~/pcs-private/cardedge/exp2/models.json`
+- Exports: `~/pcs-private/cardedge/exp2/exports/`
+- Registry: `~/pcs-private/cardedge/exp2/registry/registry.json`
+- Scripts: `~/pcs-private/cardedge/exp2/run_final_eval.sh` and `run_after_stage3.sh`
+- Commands: `training/cardedge/evaluate2.py` (synth, real), `analysis2.py select` and `report2.py`, all documented in CARDEDGE_TRAINING.md.
+
+---
+
 # CardEdge Experiment 1 evaluation (milestone 12)
 
 Model: CardEdge-M0, step 25,000 (best and final), ONNX SHA-256 `7e46c803...e17744`, run through OpenCV DNN (the planned production path). Temperatures from split validation: network lines T = 0.112, refined lines T = 0.352. Every set was evaluated once. Nothing in this document is evidence of accuracy on physical cards.

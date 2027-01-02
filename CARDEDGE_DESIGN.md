@@ -312,3 +312,10 @@ Details and evidence: CARDEDGE_EXPERIMENT_2.md (forensics, generator, matrix, re
 | Training | one model per run | `train2.py`: several candidates on one shared generator stream (identical batches), each with its own optimiser | generation was the bottleneck; sharing makes the comparison controlled and nearly free |
 | Scanner blur | encoded values | linear light on half of the sides, encoded values on the other half | linear-light blur shifts the encoded 50% crossing of a high-contrast edge by up to about 40 µm; the fi-7160's behaviour is not settled |
 | Hybrid | D: agree within max(U) + 0.5 (refined lines) | `app/services/cardedge/hybrid.py` on network lines: "fallback" (CardEdge first, v2 where it abstains) and "conservative" (agreement, v2 only, CardEdge only with U at most 2 and an in-distribution side, disagreement to review) | refinement was dropped from the default path after Experiment 1 |
+| Catalog full art | not used by CardEdge | the conservative hybrid sends a CardEdge-only result to review when centering-v2 abstained because the catalog marks the card full art (post hoc, stricter only) | every v2 model measures the frame of a real 30th Celebration full-art card; whether that frame is the centering reference is a grading convention |
+
+**Outcome:** F1 (the M0 layout, CIELAB input, generator v2, 25,000 steps) was selected; results in CARDEDGE_EVALUATION.md. The architecture did not change. The wide-context variant (M5) and the gradient channels gave no measurable real gain. The open design questions are now about references, not capacity:
+- where a grader puts the inner edge of a frame band;
+- how full-art frames count;
+- whether the 1 to 2 point per-card differences from centering-v2 belong to CardEdge or to v2.
+

@@ -73,3 +73,14 @@ Suggested first batch (25 cards, stratified): 8 modern silver or yellow fronts w
 2. Annotate 25 development cards in blind mode, with 5 repeated. Measure human variability.
 3. Annotate the 41 unseen cards in blind mode: the independent evaluation of centering-v2, CardEdge and the hybrid.
 4. Decide from those numbers whether fine-tuning on real data is worth it (section 7, 100 cards).
+
+## 9. Priorities from the Experiment 2 results (added after the final evaluation)
+
+These development-card axes answer the open questions fastest. Annotate them blind: the annotator sees no engine lines.
+1. **The consistent 1 to 2 point differences between F1 and centering-v2** (both scans agree within 0.6 points per engine): Mew, Wooloo, Fuecoco ex and Mew ex back top/bottom; Pikachu front top/bottom. They decide which engine's edge convention is right.
+2. **Frame-band and full-art conventions:** Mewtwo ex 157/128 (30th Celebration full art, where every v2 model measures a frame about 2.3 mm wide), and the sel2-style case of a border followed by a band of nearly the same colour. A grader's rule is needed before any engine can be scored on them.
+3. **Dark textured borders near the miscut limit:** Mega Gardevoir ex, Lucario and Decidueye front right edges (F4 was confidently wrong on one; F1 abstains through the miscut rule).
+4. **The seed-disagreement axes:** Lucario front top/bottom, Marnie's Grimmsnarl front top/bottom.
+
+These are development cards, so annotating them settles conventions and the visible disagreements. It is not an independent evaluation: that remains the 41 reserved cards (section 8, step 3).
+
