@@ -1,0 +1,9789 @@
+{
+ "blue_back": {
+  "angle_deg": 0.801,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.86,
+    "first_pct": 54.36,
+    "method": "strip-profile + line-support",
+    "ratio": "54/46",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.79,
+    "widths_mm": {
+     "left": 3.097,
+     "right": 2.6
+    },
+    "widths_px": {
+     "left": 73.16,
+     "right": 61.43
+    },
+    "worst_pct": 54.36
+   },
+   "top_bottom": {
+    "confidence_score": 0.87,
+    "first_pct": 53.95,
+    "method": "strip-profile + line-support",
+    "ratio": "54/46",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.72,
+    "widths_mm": {
+     "bottom": 2.897,
+     "top": 3.394
+    },
+    "widths_px": {
+     "bottom": 68.43,
+     "top": 80.17
+    },
+    "worst_pct": 53.95
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     14.6,
+     148.0,
+     91.2
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.897,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.898,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.898,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.898,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.898,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.896,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.896,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.898,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.896,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.898,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.896,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.896,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.896,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.897,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.897,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 79.3,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 2.897,
+    "width_px": 68.43
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     14.6,
+     148.0,
+     91.2
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.097,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.097,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 80.8,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 3.097,
+    "width_px": 73.16
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     14.6,
+     148.0,
+     91.2
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.601,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.6,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.601,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.601,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 79.2,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.002,
+    "width_mm": 2.6,
+    "width_px": 61.43
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     14.6,
+     148.0,
+     91.2
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.394,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.395,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.395,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.395,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.394,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.393,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.394,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 81.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.001,
+    "width_mm": 3.394,
+    "width_px": 80.17
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   34,
+   38,
+   1736,
+   2323
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.002,
+  "inner": {
+   "bottom": 0.92497,
+   "left": 0.10587,
+   "right": 0.90103,
+   "top": 0.08017
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95491,
+   "left": 0.06288,
+   "right": 0.93712,
+   "top": 0.04509
+  },
+  "outer_px": {
+   "bottom": 2181.98,
+   "left": 107.03,
+   "right": 1594.98,
+   "top": 103.02
+  },
+  "print_layout": "unknown",
+  "side": "back",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1702,
+   2285
+  ]
+ },
+ "copyright_full": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.86,
+    "first_pct": 47.3,
+    "method": "strip-profile + line-support",
+    "ratio": "47/53",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.82,
+    "widths_mm": {
+     "left": 2.604,
+     "right": 2.901
+    },
+    "widths_px": {
+     "left": 61.52,
+     "right": 68.52
+    },
+    "worst_pct": 52.7
+   },
+   "top_bottom": {
+    "status": "abstained",
+    "why": "bottom: the agreeing strips cover only one half of the edge (1 and 9): place the guides by hand"
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 10,
+    "clean_strips": 10,
+    "measured": false,
+    "method": "strip-profile",
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "state": "text"
+     },
+     {
+      "at": 0.183,
+      "state": "text"
+     },
+     {
+      "at": 0.216,
+      "state": "text"
+     },
+     {
+      "at": 0.25,
+      "state": "text"
+     },
+     {
+      "at": 0.283,
+      "state": "text"
+     },
+     {
+      "at": 0.317,
+      "state": "text"
+     },
+     {
+      "at": 0.35,
+      "state": "text"
+     },
+     {
+      "at": 0.383,
+      "state": "text"
+     },
+     {
+      "at": 0.416,
+      "state": "text"
+     },
+     {
+      "at": 0.45,
+      "state": "text"
+     },
+     {
+      "at": 0.483,
+      "state": "text"
+     },
+     {
+      "at": 0.516,
+      "state": "text"
+     },
+     {
+      "at": 0.55,
+      "state": "text"
+     },
+     {
+      "at": 0.583,
+      "state": "text"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.303,
+      "state": "used"
+     }
+    ],
+    "strips": 24,
+    "text_strips": 14,
+    "why": "the agreeing strips cover only one half of the edge (1 and 9): place the guides by hand"
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.605,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.604,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 39.6,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 2.604,
+    "width_px": 61.52
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.901,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.9,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 39.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.001,
+    "width_mm": 2.901,
+    "width_px": 68.52
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.1,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.099,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.101,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 3.1,
+    "width_px": 73.24
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "medium",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "left": 0.09329,
+   "right": 0.90254,
+   "top": 0.07415
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95812,
+   "left": 0.05662,
+   "right": 0.94338,
+   "top": 0.04188
+  },
+  "outer_px": {
+   "bottom": 2173.98,
+   "left": 95.01,
+   "right": 1582.99,
+   "top": 95.02
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ]
+ },
+ "copyright_middle": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.86,
+    "first_pct": 47.3,
+    "method": "strip-profile + line-support",
+    "ratio": "47/53",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.82,
+    "widths_mm": {
+     "left": 2.604,
+     "right": 2.901
+    },
+    "widths_px": {
+     "left": 61.52,
+     "right": 68.52
+    },
+    "worst_pct": 52.7
+   },
+   "top_bottom": {
+    "confidence_score": 0.88,
+    "first_pct": 48.42,
+    "method": "strip-profile + line-support",
+    "ratio": "48/52",
+    "samples": {
+     "bottom": 16,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.7,
+    "widths_mm": {
+     "bottom": 3.303,
+     "top": 3.101
+    },
+    "widths_px": {
+     "bottom": 78.01,
+     "top": 73.24
+    },
+    "worst_pct": 51.58
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 16,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 16,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.302,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "state": "text"
+     },
+     {
+      "at": 0.383,
+      "state": "text"
+     },
+     {
+      "at": 0.416,
+      "state": "text"
+     },
+     {
+      "at": 0.45,
+      "state": "text"
+     },
+     {
+      "at": 0.483,
+      "state": "text"
+     },
+     {
+      "at": 0.516,
+      "state": "text"
+     },
+     {
+      "at": 0.55,
+      "state": "text"
+     },
+     {
+      "at": 0.583,
+      "state": "text"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.303,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.302,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.303,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 41.3,
+    "strips": 24,
+    "text_strips": 8,
+    "tilt_mm": 0.0,
+    "width_mm": 3.303,
+    "width_px": 78.01
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.604,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.603,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.603,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.604,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 39.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.604,
+    "width_px": 61.52
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.901,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.899,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.902,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.9,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.901,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.9,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 39.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.901,
+    "width_px": 68.52
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.1,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.102,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.099,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.101,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.1,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.101,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 40.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 3.101,
+    "width_px": 73.24
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "bottom": 0.92374,
+   "left": 0.09329,
+   "right": 0.90254,
+   "top": 0.07415
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95813,
+   "left": 0.05662,
+   "right": 0.94338,
+   "top": 0.04187
+  },
+  "outer_px": {
+   "bottom": 2173.99,
+   "left": 95.01,
+   "right": 1582.98,
+   "top": 95.01
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ]
+ },
+ "dark_blue": {
+  "angle_deg": -0.001,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.87,
+    "first_pct": 48.4,
+    "method": "strip-profile + line-support",
+    "ratio": "48/52",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.73,
+    "widths_mm": {
+     "left": 2.993,
+     "right": 3.191
+    },
+    "widths_px": {
+     "left": 70.69,
+     "right": 75.39
+    },
+    "worst_pct": 51.6
+   },
+   "top_bottom": {
+    "confidence_score": 0.87,
+    "first_pct": 52.51,
+    "method": "strip-profile + line-support",
+    "ratio": "53/47",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.76,
+    "widths_mm": {
+     "bottom": 2.8,
+     "top": 3.096
+    },
+    "widths_px": {
+     "bottom": 66.15,
+     "top": 73.12
+    },
+    "worst_pct": 52.51
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     6.1,
+     138.8,
+     105.1
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.8,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.801,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.801,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.8,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.801,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.8,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 77.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 2.8,
+    "width_px": 66.15
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     6.1,
+     138.8,
+     105.1
+    ],
+    "border_variation": 0.0,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.993,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.992,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.993,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 77.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.001,
+    "width_mm": 2.993,
+    "width_px": 70.69
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     6.1,
+     138.8,
+     105.1
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.191,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.191,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 76.1,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 3.191,
+    "width_px": 75.39
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     6.1,
+     138.8,
+     105.1
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.095,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.095,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.095,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.095,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.095,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.095,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.095,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.095,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.096,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.095,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 77.4,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 3.096,
+    "width_px": 73.12
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   48,
+   48,
+   1722,
+   2313
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.005,
+  "inner": {
+   "bottom": 0.92973,
+   "left": 0.09779,
+   "right": 0.89939,
+   "top": 0.07336
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95893,
+   "left": 0.05556,
+   "right": 0.94443,
+   "top": 0.04108
+  },
+  "outer_px": {
+   "bottom": 2171.98,
+   "left": 93.01,
+   "right": 1580.97,
+   "top": 93.04
+  },
+  "print_layout": "unknown",
+  "side": "back",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1674,
+   2265
+  ]
+ },
+ "dark_grey": {
+  "angle_deg": -0.001,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.87,
+    "first_pct": 48.38,
+    "method": "strip-profile + line-support",
+    "ratio": "48/52",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.73,
+    "widths_mm": {
+     "left": 2.994,
+     "right": 3.194
+    },
+    "widths_px": {
+     "left": 70.72,
+     "right": 75.45
+    },
+    "worst_pct": 51.62
+   },
+   "top_bottom": {
+    "confidence_score": 0.87,
+    "first_pct": 52.51,
+    "method": "strip-profile + line-support",
+    "ratio": "53/47",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.76,
+    "widths_mm": {
+     "bottom": 2.802,
+     "top": 3.098
+    },
+    "widths_px": {
+     "bottom": 66.19,
+     "top": 73.18
+    },
+    "worst_pct": 52.51
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     18.0,
+     129.1,
+     128.3
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.801,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.801,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.801,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 60.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.802,
+    "width_px": 66.19
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     18.0,
+     129.1,
+     128.3
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.994,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.993,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.994,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.994,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 59.7,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 2.994,
+    "width_px": 70.72
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     18.0,
+     129.1,
+     128.3
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.194,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.194,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.193,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 58.8,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 3.194,
+    "width_px": 75.45
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     18.0,
+     129.1,
+     128.3
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.097,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.097,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.098,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.098,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 60.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 3.098,
+    "width_px": 73.18
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   48,
+   48,
+   1722,
+   2313
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.004,
+  "inner": {
+   "bottom": 0.92973,
+   "left": 0.0978,
+   "right": 0.89938,
+   "top": 0.07336
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95895,
+   "left": 0.05555,
+   "right": 0.94445,
+   "top": 0.04105
+  },
+  "outer_px": {
+   "bottom": 2172.02,
+   "left": 92.99,
+   "right": 1581.02,
+   "top": 92.98
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1674,
+   2265
+  ]
+ },
+ "diamond": {
+  "angle_deg": -0.0,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.86,
+    "first_pct": 47.47,
+    "method": "strip-profile + line-support",
+    "ratio": "47/53",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.79,
+    "widths_mm": {
+     "left": 2.712,
+     "right": 3.001
+    },
+    "widths_px": {
+     "left": 64.07,
+     "right": 70.89
+    },
+    "worst_pct": 52.53
+   },
+   "top_bottom": {
+    "confidence_score": 0.87,
+    "first_pct": 47.4,
+    "method": "strip-profile + line-support",
+    "ratio": "47/53",
+    "samples": {
+     "bottom": 22,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.74,
+    "widths_mm": {
+     "bottom": 3.192,
+     "top": 2.877
+    },
+    "widths_px": {
+     "bottom": 75.4,
+     "top": 67.95
+    },
+    "worst_pct": 52.6
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 22,
+    "border_lab": [
+     50.7,
+     131.9,
+     144.5
+    ],
+    "border_variation": 1.7,
+    "clean_strips": 22,
+    "definition_mm": 0.001,
+    "line_support_mm": 3.196,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.004,
+    "samples": [
+     {
+      "at": 0.116,
+      "state": "text"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.189,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "state": "text"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.19,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.19,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.188,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.191,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.192,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.193,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.189,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.189,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 35.7,
+    "strips": 24,
+    "text_strips": 2,
+    "tilt_mm": -0.001,
+    "width_mm": 3.192,
+    "width_px": 75.4
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     50.6,
+     131.9,
+     144.5
+    ],
+    "border_variation": 1.8,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.713,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.713,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.417,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.713,
+      "state": "used"
+     },
+     {
+      "at": 0.517,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.711,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.713,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.711,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.712,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.711,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.712,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 36.8,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 2.712,
+    "width_px": 64.07
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     52.3,
+     131.8,
+     144.8
+    ],
+    "border_variation": 1.9,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.0,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.002,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.002,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.417,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.002,
+      "state": "used"
+     },
+     {
+      "at": 0.517,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.002,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.001,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 37.7,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 3.001,
+    "width_px": 70.89
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     51.1,
+     131.9,
+     144.6
+    ],
+    "border_variation": 1.9,
+    "clean_strips": 24,
+    "definition_mm": 0.001,
+    "line_support_mm": 2.878,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.875,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.875,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.878,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.877,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.876,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.875,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.877,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.877,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.877,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.875,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.876,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.878,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.877,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.876,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.875,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.876,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.878,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.878,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.876,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.876,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.878,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.877,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.877,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.875,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 36.1,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.001,
+    "width_mm": 2.877,
+    "width_px": 67.95
+   }
+  },
+  "card_mm": [
+   63.01,
+   87.99
+  ],
+  "confidence": "high",
+  "crop": [
+   46,
+   47,
+   1724,
+   2314
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.015,
+  "inner": {
+   "bottom": 0.92527,
+   "left": 0.09463,
+   "right": 0.90119,
+   "top": 0.07166
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95853,
+   "left": 0.05644,
+   "right": 0.94344,
+   "top": 0.04169
+  },
+  "outer_px": {
+   "bottom": 2172.99,
+   "left": 94.71,
+   "right": 1583.09,
+   "top": 94.51
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2267
+  ]
+ },
+ "ereader_layout": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_bottom": {
+    "confidence_score": 0.85,
+    "first_pct": 36.34,
+    "method": "strip-profile + line-support",
+    "ratio": "36/64",
+    "samples": {
+     "bottom": 24,
+     "left": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.85,
+    "widths_mm": {
+     "bottom": 3.504,
+     "left": 2.0
+    },
+    "widths_px": {
+     "bottom": 82.78,
+     "left": 47.24
+    },
+    "worst_pct": 63.66
+   },
+   "top_right": {
+    "confidence_score": 0.86,
+    "first_pct": 45.47,
+    "method": "strip-profile + line-support",
+    "ratio": "45/55",
+    "samples": {
+     "right": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.82,
+    "widths_mm": {
+     "right": 2.996,
+     "top": 2.498
+    },
+    "widths_px": {
+     "right": 70.78,
+     "top": 59.01
+    },
+    "worst_pct": 54.53
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.0,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.505,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.503,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.505,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.504,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.6,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 3.504,
+    "width_px": 82.78
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.0,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 1.999,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 1.999,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 2.0,
+    "width_px": 47.24
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.997,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.996,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.6,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.996,
+    "width_px": 70.78
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.498,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.497,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.499,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.499,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.499,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.499,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.497,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.497,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.499,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.497,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.498,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.499,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.499,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 41.2,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 2.498,
+    "width_px": 59.01
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "bottom": 0.92164,
+   "left": 0.08478,
+   "right": 0.90119,
+   "top": 0.06788
+  },
+  "layout": "ereader",
+  "outer": {
+   "bottom": 0.95812,
+   "left": 0.05662,
+   "right": 0.94338,
+   "top": 0.04187
+  },
+  "outer_px": {
+   "bottom": 2173.99,
+   "left": 95.01,
+   "right": 1582.98,
+   "top": 95.01
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ]
+ },
+ "extreme_offset": {
+  "angle_deg": 2.399,
+  "axes": {
+   "left_right": {
+    "status": "abstained",
+    "why": "left and right borders differ in colour: the two edges are probably different printed features"
+   },
+   "top_bottom": {
+    "confidence_score": 0.83,
+    "first_pct": 82.22,
+    "method": "strip-profile + line-support",
+    "ratio": "82/18",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.96,
+    "widths_mm": {
+     "bottom": 0.996,
+     "top": 4.606
+    },
+    "widths_px": {
+     "bottom": 23.53,
+     "top": 108.8
+    },
+    "worst_pct": 82.22
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     69.8,
+     127.8,
+     195.1
+    ],
+    "border_variation": 0.2,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 0.996,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 0.995,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 0.996,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 0.997,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 0.996,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 34.3,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 0.996,
+    "width_px": 23.53
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     79.6,
+     127.9,
+     203.0
+    ],
+    "border_variation": 0.2,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 1.102,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 1.103,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 1.103,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 1.101,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 1.103,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 1.103,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 1.102,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 1.103,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 1.104,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 1.103,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 39.9,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.001,
+    "width_mm": 1.102,
+    "width_px": 26.04
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     61.4,
+     127.7,
+     188.0
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 4.403,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 4.405,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 4.405,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 4.405,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 4.403,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 4.405,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 4.405,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 4.405,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 4.403,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 4.405,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 4.404,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 4.404,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 32.3,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 4.404,
+    "width_px": 104.04
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     70.9,
+     127.8,
+     195.9
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 4.607,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 4.607,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 4.607,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 4.605,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 4.607,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 4.607,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 4.605,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 4.605,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 4.605,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 4.606,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 4.606,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 35.4,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 4.606,
+    "width_px": 108.8
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "medium",
+  "crop": [
+   7,
+   20,
+   1763,
+   2342
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "bottom": 0.93732,
+   "left": 0.09114,
+   "right": 0.86444,
+   "top": 0.09896
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.94746,
+   "left": 0.07632,
+   "right": 0.92369,
+   "top": 0.05211
+  },
+  "outer_px": {
+   "bottom": 2200.0,
+   "left": 134.01,
+   "right": 1622.0,
+   "top": 121.0
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1756,
+   2322
+  ]
+ },
+ "full_art_catalog": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_right": {
+    "status": "abstained",
+    "why": "left: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand; right: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand"
+   },
+   "top_bottom": {
+    "status": "abstained",
+    "why": "top: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand; bottom: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand"
+   }
+  },
+  "borders": {
+   "bottom": {
+    "full_art": true,
+    "measured": false,
+    "method": "none",
+    "why": "full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand"
+   },
+   "left": {
+    "full_art": true,
+    "measured": false,
+    "method": "none",
+    "why": "full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand"
+   },
+   "right": {
+    "full_art": true,
+    "measured": false,
+    "method": "none",
+    "why": "full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand"
+   },
+   "top": {
+    "full_art": true,
+    "measured": false,
+    "method": "none",
+    "why": "full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand"
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "none",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {},
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95812,
+   "left": 0.05663,
+   "right": 0.94337,
+   "top": 0.04187
+  },
+  "outer_px": {
+   "bottom": 2173.97,
+   "left": 95.02,
+   "right": 1582.98,
+   "top": 95.01
+  },
+  "print_layout": "full_art",
+  "side": "front",
+  "status": "abstained",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ],
+  "why": "left_right: left: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand; right: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand; top_bottom: top: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand; bottom: full-art card (the catalog image shows no printed border): judge the frame by eye and place the guides by hand"
+ },
+ "full_art_unknown": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_right": {
+    "status": "abstained",
+    "why": "left: printed border edge found in 4 of 24 strips; right: printed border edge found in 4 of 24 strips"
+   },
+   "top_bottom": {
+    "status": "abstained",
+    "why": "top: printed border edge found in 2 of 24 strips; bottom: printed border edge found in 4 of 24 strips"
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 4,
+    "clean_strips": 24,
+    "measured": false,
+    "method": "strip-profile",
+    "samples": [
+     {
+      "at": 0.116,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.15,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.183,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.216,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.25,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.283,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.317,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.35,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.383,
+      "mm": 1.741,
+      "state": "found"
+     },
+     {
+      "at": 0.416,
+      "mm": 1.368,
+      "state": "found"
+     },
+     {
+      "at": 0.45,
+      "mm": 1.295,
+      "state": "found"
+     },
+     {
+      "at": 0.483,
+      "mm": 1.507,
+      "state": "found"
+     },
+     {
+      "at": 0.516,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.55,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.583,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.616,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.65,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.683,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.716,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.75,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.783,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.817,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.85,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.883,
+      "state": "no_edge"
+     }
+    ],
+    "strips": 24,
+    "text_strips": 0,
+    "why": "printed border edge found in 4 of 24 strips"
+   },
+   "left": {
+    "agree": 4,
+    "clean_strips": 24,
+    "measured": false,
+    "method": "strip-profile",
+    "samples": [
+     {
+      "at": 0.116,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.15,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.183,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.216,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.25,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.283,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.316,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.35,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.383,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.416,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.45,
+      "mm": 4.768,
+      "state": "found"
+     },
+     {
+      "at": 0.483,
+      "mm": 4.635,
+      "state": "found"
+     },
+     {
+      "at": 0.516,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.55,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.583,
+      "mm": 4.092,
+      "state": "found"
+     },
+     {
+      "at": 0.616,
+      "mm": 4.221,
+      "state": "found"
+     },
+     {
+      "at": 0.65,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.683,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.716,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.75,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.783,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.816,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.85,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.883,
+      "state": "no_edge"
+     }
+    ],
+    "strips": 24,
+    "text_strips": 0,
+    "why": "printed border edge found in 4 of 24 strips"
+   },
+   "right": {
+    "agree": 4,
+    "clean_strips": 24,
+    "measured": false,
+    "method": "strip-profile",
+    "samples": [
+     {
+      "at": 0.116,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.15,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.183,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.38,
+      "state": "found"
+     },
+     {
+      "at": 0.25,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.283,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.316,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.35,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.383,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.416,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.45,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.483,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.516,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.55,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.583,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.616,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.65,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.683,
+      "mm": 6.709,
+      "state": "found"
+     },
+     {
+      "at": 0.716,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.75,
+      "mm": 6.711,
+      "state": "found"
+     },
+     {
+      "at": 0.783,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.816,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.85,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.883,
+      "mm": 4.582,
+      "state": "found"
+     }
+    ],
+    "strips": 24,
+    "text_strips": 0,
+    "why": "printed border edge found in 4 of 24 strips"
+   },
+   "top": {
+    "agree": 2,
+    "clean_strips": 24,
+    "measured": false,
+    "method": "strip-profile",
+    "samples": [
+     {
+      "at": 0.116,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.15,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.183,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.216,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.25,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.283,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.317,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.35,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.383,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.416,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.45,
+      "mm": 4.688,
+      "state": "found"
+     },
+     {
+      "at": 0.483,
+      "mm": 4.919,
+      "state": "found"
+     },
+     {
+      "at": 0.516,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.55,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.583,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.616,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.65,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.683,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.716,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.75,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.783,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.817,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.85,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.883,
+      "state": "no_edge"
+     }
+    ],
+    "strips": 24,
+    "text_strips": 0,
+    "why": "printed border edge found in 2 of 24 strips"
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "none",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {},
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95812,
+   "left": 0.05662,
+   "right": 0.94337,
+   "top": 0.04188
+  },
+  "outer_px": {
+   "bottom": 2173.98,
+   "left": 95.02,
+   "right": 1582.98,
+   "top": 95.03
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "abstained",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ],
+  "why": "left_right: left: printed border edge found in 4 of 24 strips; right: printed border edge found in 4 of 24 strips; top_bottom: top: printed border edge found in 2 of 24 strips; bottom: printed border edge found in 4 of 24 strips"
+ },
+ "silver_rule": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_right": {
+    "status": "abstained",
+    "why": "right: the two detection methods disagree (3.00 vs 3.22 mm): place the guides by hand"
+   },
+   "top_bottom": {
+    "confidence_score": 0.85,
+    "first_pct": 52.79,
+    "method": "strip-profile + line-support",
+    "ratio": "53/47",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.85,
+    "widths_mm": {
+     "bottom": 2.506,
+     "top": 2.802
+    },
+    "widths_px": {
+     "bottom": 59.21,
+     "top": 66.2
+    },
+    "worst_pct": 52.79
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     81.4,
+     128.6,
+     129.4
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.5,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.006,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.507,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.507,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.507,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.506,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.507,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.507,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.507,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 55.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 2.506,
+    "width_px": 59.21
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     81.4,
+     128.6,
+     129.4
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.298,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.007,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.306,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.306,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.306,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.306,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.305,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.305,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 54.8,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 2.305,
+    "width_px": 54.46
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     81.4,
+     128.6,
+     129.4
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.216,
+    "measured": false,
+    "method": "strip-profile",
+    "methods_diff_mm": 0.211,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.006,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.005,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.005,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 56.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "why": "the two detection methods disagree (3.00 vs 3.22 mm): place the guides by hand",
+    "width_mm": 3.005,
+    "width_px": 70.99
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     81.4,
+     128.6,
+     129.4
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.797,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.006,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.803,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.802,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.803,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 55.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.802,
+    "width_px": 66.2
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "medium",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "bottom": 0.93203,
+   "left": 0.08907,
+   "right": 0.90108,
+   "top": 0.07105
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95813,
+   "left": 0.05662,
+   "right": 0.94338,
+   "top": 0.04187
+  },
+  "outer_px": {
+   "bottom": 2174.0,
+   "left": 95.01,
+   "right": 1583.0,
+   "top": 95.01
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ]
+ },
+ "silver_sheen": {
+  "angle_deg": -1.1,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.85,
+    "first_pct": 52.89,
+    "method": "strip-profile + line-support",
+    "ratio": "53/47",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.85,
+    "widths_mm": {
+     "left": 2.809,
+     "right": 2.502
+    },
+    "widths_px": {
+     "left": 66.35,
+     "right": 59.1
+    },
+    "worst_pct": 52.89
+   },
+   "top_bottom": {
+    "confidence_score": 0.86,
+    "first_pct": 52.59,
+    "method": "strip-profile + line-support",
+    "ratio": "53/47",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.79,
+    "widths_mm": {
+     "bottom": 2.705,
+     "top": 3.001
+    },
+    "widths_px": {
+     "bottom": 63.89,
+     "top": 70.88
+    },
+    "worst_pct": 52.59
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     81.2,
+     128.6,
+     129.4
+    ],
+    "border_variation": 1.1,
+    "clean_strips": 24,
+    "definition_mm": 0.001,
+    "line_support_mm": 2.705,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.704,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.705,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.705,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.704,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.703,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.703,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.704,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.705,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.704,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.703,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.703,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.703,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.705,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.706,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.705,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.703,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.703,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.002,
+    "step": 50.7,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 2.705,
+    "width_px": 63.89
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     81.0,
+     128.7,
+     129.3
+    ],
+    "border_variation": 5.5,
+    "clean_strips": 24,
+    "definition_mm": 0.001,
+    "line_support_mm": 2.808,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.806,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.806,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.809,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.809,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.811,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.811,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.809,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.808,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.807,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.807,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.808,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.81,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.811,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.81,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.809,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.807,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.807,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.808,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.808,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.81,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.811,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.81,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.809,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.808,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.002,
+    "step": 50.2,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.001,
+    "width_mm": 2.809,
+    "width_px": 66.35
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     81.5,
+     128.7,
+     129.3
+    ],
+    "border_variation": 7.9,
+    "clean_strips": 24,
+    "definition_mm": 0.001,
+    "line_support_mm": 2.502,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.501,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.5,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.503,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.503,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.501,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.5,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.501,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.501,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.503,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.503,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.5,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.5,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.503,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.502,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.5,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 51.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 2.502,
+    "width_px": 59.1
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     81.0,
+     128.7,
+     129.4
+    ],
+    "border_variation": 9.8,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.001,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.002,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.001,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.0,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.999,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 50.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 3.001,
+    "width_px": 70.88
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   28,
+   34,
+   1742,
+   2327
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.002,
+  "inner": {
+   "bottom": 0.92548,
+   "left": 0.10463,
+   "right": 0.8996,
+   "top": 0.07757
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95334,
+   "left": 0.06592,
+   "right": 0.93408,
+   "top": 0.04666
+  },
+  "outer_px": {
+   "bottom": 2186.02,
+   "left": 112.98,
+   "right": 1601.01,
+   "top": 106.99
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1714,
+   2293
+  ]
+ },
+ "textured": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.74,
+    "first_pct": 38.33,
+    "method": "strip-profile + line-support",
+    "ratio": "38/62",
+    "samples": {
+     "left": 24,
+     "right": 18
+    },
+    "status": "measured",
+    "uncertainty_pts": 1.09,
+    "widths_mm": {
+     "left": 2.179,
+     "right": 3.506
+    },
+    "widths_px": {
+     "left": 51.47,
+     "right": 82.81
+    },
+    "worst_pct": 61.67
+   },
+   "top_bottom": {
+    "status": "abstained",
+    "why": "bottom: two candidate edges (1.99 and 3.20 mm in) on a textured border: place the guides by hand"
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 0,
+    "clean_strips": 24,
+    "measured": false,
+    "method": "strip-profile",
+    "samples": [
+     {
+      "at": 0.116,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.15,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.183,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.216,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.25,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.283,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.317,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.35,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.383,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.416,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.45,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.483,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.516,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.55,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.583,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.616,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.65,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.683,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.716,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.75,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.783,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.817,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.85,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.883,
+      "state": "no_edge"
+     }
+    ],
+    "strips": 24,
+    "text_strips": 0,
+    "why": "two candidate edges (1.99 and 3.20 mm in) on a textured border: place the guides by hand"
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     60.6,
+     130.8,
+     127.6
+    ],
+    "border_variation": 17.3,
+    "clean_strips": 24,
+    "definition_mm": 0.033,
+    "line_support_mm": 2.203,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.024,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.201,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.192,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.197,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.058,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.197,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.17,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.093,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.209,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.046,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.201,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.015,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.204,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.207,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.085,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.2,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.214,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.026,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.194,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.215,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.206,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.138,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.18,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0459,
+    "spread_mm": 0.016,
+    "step": 51.7,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.002,
+    "width_mm": 2.179,
+    "width_px": 51.47
+   },
+   "right": {
+    "agree": 18,
+    "border_lab": [
+     61.2,
+     124.9,
+     132.2
+    ],
+    "border_variation": 10.6,
+    "clean_strips": 23,
+    "definition_mm": 0.005,
+    "line_support_mm": 3.507,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.495,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.512,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.517,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.501,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.238,
+      "state": "rejected"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.515,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.497,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.5,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.238,
+      "state": "rejected"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.513,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.504,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.486,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "state": "text"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.238,
+      "state": "rejected"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.514,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.238,
+      "state": "rejected"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.513,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.238,
+      "state": "rejected"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.476,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.462,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.506,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.513,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0321,
+    "spread_mm": 0.01,
+    "step": 53.0,
+    "strips": 24,
+    "text_strips": 1,
+    "tilt_mm": -0.015,
+    "width_mm": 3.506,
+    "width_px": 82.81
+   },
+   "top": {
+    "agree": 21,
+    "border_lab": [
+     60.4,
+     134.0,
+     123.9
+    ],
+    "border_variation": 12.6,
+    "clean_strips": 24,
+    "definition_mm": 0.007,
+    "line_support_mm": 2.606,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.609,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.582,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.618,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.582,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.609,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.607,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.616,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.349,
+      "state": "rejected"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.607,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.61,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.587,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.611,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.602,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.613,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.612,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.605,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.604,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.599,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.603,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.563,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "state": "no_edge"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.576,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.349,
+      "state": "rejected"
+     }
+    ],
+    "sigma_mm": 0.0325,
+    "spread_mm": 0.009,
+    "step": 50.2,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.02,
+    "width_mm": 2.604,
+    "width_px": 61.52
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "medium",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "left": 0.0873,
+   "right": 0.89402,
+   "top": 0.06899
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95812,
+   "left": 0.05662,
+   "right": 0.94337,
+   "top": 0.04188
+  },
+  "outer_px": {
+   "bottom": 2173.98,
+   "left": 95.02,
+   "right": 1582.98,
+   "top": 95.02
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ]
+ },
+ "white_vintage": {
+  "angle_deg": -2.2,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.9,
+    "first_pct": 46.11,
+    "method": "strip-profile + line-support",
+    "ratio": "46/54",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.59,
+    "widths_mm": {
+     "left": 3.509,
+     "right": 4.101
+    },
+    "widths_px": {
+     "left": 82.88,
+     "right": 96.89
+    },
+    "worst_pct": 53.89
+   },
+   "top_bottom": {
+    "confidence_score": 0.9,
+    "first_pct": 52.04,
+    "method": "strip-profile + line-support",
+    "ratio": "52/48",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.6,
+    "widths_mm": {
+     "bottom": 3.603,
+     "top": 3.91
+    },
+    "widths_px": {
+     "bottom": 85.11,
+     "top": 92.35
+    },
+    "worst_pct": 52.04
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     94.1,
+     128.1,
+     129.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.603,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.602,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.602,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.603,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.603,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 55.9,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 3.603,
+    "width_px": 85.11
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     94.1,
+     128.1,
+     129.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.509,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.508,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.509,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.509,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 55.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 3.509,
+    "width_px": 82.88
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     94.1,
+     128.1,
+     129.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 4.102,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 4.101,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 4.102,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 4.102,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 55.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 4.101,
+    "width_px": 96.89
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     94.1,
+     128.1,
+     129.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.909,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.909,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.91,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.91,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 54.5,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 3.91,
+    "width_px": 92.35
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   10,
+   22,
+   1760,
+   2340
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "bottom": 0.91152,
+   "left": 0.1222,
+   "right": 0.86977,
+   "top": 0.09117
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.94824,
+   "left": 0.07484,
+   "right": 0.92514,
+   "top": 0.05133
+  },
+  "outer_px": {
+   "bottom": 2198.01,
+   "left": 130.98,
+   "right": 1618.99,
+   "top": 118.99
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1750,
+   2318
+  ]
+ },
+ "yellow_centred": {
+  "angle_deg": 0.0,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.87,
+    "first_pct": 50.0,
+    "method": "strip-profile + line-support",
+    "ratio": "50/50",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.75,
+    "widths_mm": {
+     "left": 2.996,
+     "right": 2.996
+    },
+    "widths_px": {
+     "left": 70.78,
+     "right": 70.77
+    },
+    "worst_pct": 50.0
+   },
+   "top_bottom": {
+    "confidence_score": 0.87,
+    "first_pct": 50.0,
+    "method": "strip-profile + line-support",
+    "ratio": "50/50",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.75,
+    "widths_mm": {
+     "bottom": 2.996,
+     "top": 2.996
+    },
+    "widths_px": {
+     "bottom": 70.77,
+     "top": 70.77
+    },
+    "worst_pct": 50.0
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.997,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.998,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.996,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.6,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.0,
+    "width_mm": 2.996,
+    "width_px": 70.77
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.0,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.997,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.996,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.6,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.996,
+    "width_px": 70.78
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.997,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.995,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.996,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.6,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.996,
+    "width_px": 70.77
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     81.7,
+     127.9,
+     204.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.997,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.997,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.995,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.995,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.996,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.996,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.0,
+    "step": 40.6,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.996,
+    "width_px": 70.77
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   46,
+   46,
+   1724,
+   2315
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "bottom": 0.92693,
+   "left": 0.09881,
+   "right": 0.9012,
+   "top": 0.07307
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95812,
+   "left": 0.05662,
+   "right": 0.94338,
+   "top": 0.04188
+  },
+  "outer_px": {
+   "bottom": 2173.98,
+   "left": 95.02,
+   "right": 1582.98,
+   "top": 95.02
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1678,
+   2269
+  ]
+ },
+ "yellow_offset_rot": {
+  "angle_deg": 1.7,
+  "axes": {
+   "left_right": {
+    "confidence_score": 0.85,
+    "first_pct": 35.73,
+    "method": "strip-profile + line-support",
+    "ratio": "36/64",
+    "samples": {
+     "left": 24,
+     "right": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.84,
+    "widths_mm": {
+     "left": 2.001,
+     "right": 3.599
+    },
+    "widths_px": {
+     "left": 47.26,
+     "right": 85.02
+    },
+    "worst_pct": 64.27
+   },
+   "top_bottom": {
+    "confidence_score": 0.87,
+    "first_pct": 63.94,
+    "method": "strip-profile + line-support",
+    "ratio": "64/36",
+    "samples": {
+     "bottom": 24,
+     "top": 24
+    },
+    "status": "measured",
+    "uncertainty_pts": 0.76,
+    "widths_mm": {
+     "bottom": 2.203,
+     "top": 3.906
+    },
+    "widths_px": {
+     "bottom": 52.03,
+     "top": 92.27
+    },
+    "worst_pct": 63.94
+   }
+  },
+  "borders": {
+   "bottom": {
+    "agree": 24,
+    "border_lab": [
+     73.9,
+     127.9,
+     198.3
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.202,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.204,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.204,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 2.202,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.203,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.202,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 37.4,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.0,
+    "width_mm": 2.203,
+    "width_px": 52.03
+   },
+   "left": {
+    "agree": 24,
+    "border_lab": [
+     80.2,
+     127.9,
+     203.4
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 2.001,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 2.002,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 2.002,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 2.001,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 2.0,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 2.001,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 39.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": -0.001,
+    "width_mm": 2.001,
+    "width_px": 47.26
+   },
+   "right": {
+    "agree": 24,
+    "border_lab": [
+     68.2,
+     127.8,
+     193.8
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.599,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.0,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.598,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.316,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.599,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.601,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.816,
+      "mm": 3.601,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.6,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.6,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 35.0,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.002,
+    "width_mm": 3.599,
+    "width_px": 85.02
+   },
+   "top": {
+    "agree": 24,
+    "border_lab": [
+     74.4,
+     127.9,
+     198.7
+    ],
+    "border_variation": 0.1,
+    "clean_strips": 24,
+    "definition_mm": 0.0,
+    "line_support_mm": 3.905,
+    "measured": true,
+    "method": "strip-profile + line-support",
+    "methods_diff_mm": 0.001,
+    "samples": [
+     {
+      "at": 0.116,
+      "mm": 3.905,
+      "state": "used"
+     },
+     {
+      "at": 0.15,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.183,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.216,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.25,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.283,
+      "mm": 3.905,
+      "state": "used"
+     },
+     {
+      "at": 0.317,
+      "mm": 3.907,
+      "state": "used"
+     },
+     {
+      "at": 0.35,
+      "mm": 3.905,
+      "state": "used"
+     },
+     {
+      "at": 0.383,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.416,
+      "mm": 3.905,
+      "state": "used"
+     },
+     {
+      "at": 0.45,
+      "mm": 3.907,
+      "state": "used"
+     },
+     {
+      "at": 0.483,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.516,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.55,
+      "mm": 3.905,
+      "state": "used"
+     },
+     {
+      "at": 0.583,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.616,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.65,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.683,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.716,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.75,
+      "mm": 3.907,
+      "state": "used"
+     },
+     {
+      "at": 0.783,
+      "mm": 3.908,
+      "state": "used"
+     },
+     {
+      "at": 0.817,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.85,
+      "mm": 3.906,
+      "state": "used"
+     },
+     {
+      "at": 0.883,
+      "mm": 3.906,
+      "state": "used"
+     }
+    ],
+    "sigma_mm": 0.0318,
+    "spread_mm": 0.001,
+    "step": 36.9,
+    "strips": 24,
+    "text_strips": 0,
+    "tilt_mm": 0.001,
+    "width_mm": 3.906,
+    "width_px": 92.27
+   }
+  },
+  "card_mm": [
+   62.99,
+   88.01
+  ],
+  "confidence": "high",
+  "crop": [
+   18,
+   27,
+   1752,
+   2334
+  ],
+  "dpi": 600.0,
+  "edge_noise_mm": 0.001,
+  "inner": {
+   "bottom": 0.92803,
+   "left": 0.09818,
+   "right": 0.88003,
+   "top": 0.08941
+  },
+  "layout": "standard",
+  "outer": {
+   "bottom": 0.95058,
+   "left": 0.07093,
+   "right": 0.92906,
+   "top": 0.04941
+  },
+  "outer_px": {
+   "bottom": 2193.0,
+   "left": 122.99,
+   "right": 1610.99,
+   "top": 114.0
+  },
+  "print_layout": "unknown",
+  "side": "front",
+  "status": "measured",
+  "version": "centering-v2",
+  "view_px": [
+   1734,
+   2307
+  ]
+ }
+}
