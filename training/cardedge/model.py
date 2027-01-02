@@ -130,7 +130,7 @@ def losses(out, batch: dict, ramp: float) -> tuple[torch.Tensor, dict]:
     q_out = gaussian_target(batch["t_out"])
     ce_out = -(q_out * F.log_softmax(lo, 1)).sum(1)
     q_in = gaussian_target(batch["t_in"].clamp(0, NBINS - 1))
-    q_in = torch.where((st == 3).unsqueeze(1), F.one_hot(torch.full_like(st, ABSENT).long(), NBINS + 1)
+    q_in = torch.where((st == 3).unsqueeze(1), F.one_hot(torch.full_like(st, ABSENT, dtype=torch.long), NBINS + 1)
                        .permute(0, 2, 1).to(q_in.dtype), q_in)
     ce_in = -(q_in * F.log_softmax(li, 1)).sum(1)
     l_cls = _masked_mean(ce_out, m_out) + _masked_mean(ce_in, m_in_cls)

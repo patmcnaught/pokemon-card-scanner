@@ -173,6 +173,20 @@ def spec(split: str, index: int, family: str | None = None, **force) -> dict:
     s["art_seed"] = int(r.integers(0, 2**31))
     s["rest_seed"] = int(r.integers(0, 2**31))
     s.update(force)
+    # a forced negative changes the border geometry; a separate generator keeps every other
+    # draw of the default stream unchanged
+    fr = np.random.default_rng([SPLIT_BASE[split] + index, 11])
+    if s["negative"] == "miscut" and "miscut_axis" not in force and "miscut_axis" not in s:
+        ax = int(fr.integers(0, 2))
+        T = s["totals"][ax] = float(fr.uniform(3.6, 8.0))
+        sh = float(fr.uniform(-0.6, 0.35)) / T
+        s["shares"][ax] = sh if fr.random() < 0.5 else 1 - sh
+        s["miscut_axis"] = ax
+        s["cut_skew"] = [float(np.clip(fr.normal(0, 0.25), -0.75, 0.75)) for _ in range(4)]
+    elif s["negative"] != "miscut" and "miscut_axis" in s and "shares" not in force:
+        s.pop("miscut_axis")
+        s["shares"] = [float(fr.uniform(0.3, 0.7)) for _ in range(2)]
+        s["cut_skew"] = [float(np.clip(fr.normal(0, 0.02), -0.06, 0.06)) for _ in range(4)]
     return s
 
 
@@ -661,7 +675,7 @@ def _scanner(page: np.ndarray, s: dict, r, Wp: int, Hp: int) -> np.ndarray:
         c = (int(r.integers(0, Wp)), int(r.integers(0, Hp)))
         v = float(r.uniform(0, 60) if r.random() < 0.5 else r.uniform(190, 255))
         cv2.circle(page, c, int(r.integers(1, 4)), (v, v, v), -1, cv2.LINE_AA)
-    page = page + r.normal(0, s["noise"], page.shape).astype(np.float32)
+    page = page + s["noise"] * r.standard_normal(page.shape, dtype=np.float32)
     out = np.clip(page, 0, 255).astype(np.uint8)
     if s["jpeg"]:
         ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, s["jpeg"]])

@@ -10,7 +10,7 @@ from training.cardedge import model as M
 def _batch(B=4, seed=0):
     g = torch.Generator().manual_seed(seed)
     N = M.NCOL
-    st = torch.randint(0, 4, (B, N), generator=g)
+    st = torch.randint(0, 4, (B, N), generator=g).to(torch.int8)      # as the data loader delivers it
     t_out = 12.5 + 0.3 * torch.randn(B, N, generator=g)
     t_in = 40 + 5 * torch.rand(B, N, generator=g)
     lines = torch.zeros(B, 2, 2)
