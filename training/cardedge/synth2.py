@@ -215,6 +215,7 @@ def spec(split: str, index: int, layout: str | None = None, stress: str | None =
     s["wb"] = [float(r.uniform(0.94, 1.06)) for _ in range(3)]
     s["black_pt"] = float(r.uniform(0, 20)) if r.random() < 0.8 else 0.0
     s["blur"] = [float(r.uniform(0.5, 1.3)), float(r.uniform(0.5, 1.3))]
+    s["blur_linear"] = bool(r.random() < 0.5)
     s["sharpen"] = [float(r.uniform(0, 0.8)), float(r.uniform(0.6, 1.5))] if r.random() < 0.6 else [0.0, 1.0]
     s["noise"] = float(r.uniform(0.2, 2.0) if r.random() < 0.85 else r.uniform(2.0, 4.5))
     s["halftone"] = ({"amp": float(r.uniform(0.02, 0.12)), "period": float(r.uniform(3.0, 5.0)),
@@ -779,9 +780,15 @@ def _scanner(page: np.ndarray, s: dict, r, Wp: int, Hp: int) -> np.ndarray:
     xx = np.linspace(-0.5, 0.5, Wp, dtype=np.float32)[None, :]
     ramp = 1 - s["light"] * (0.5 + xx * math.cos(s["light_dir"]) + yy * math.sin(s["light_dir"]))
     ramp = ramp * (1 + s["light_wave"] * np.sin(2 * np.pi * (xx * r.uniform(1, 3) + yy * r.uniform(1, 3))))
-    lin = (np.clip(page, 0, 255) / 255.0) ** 2.2 * ramp[..., None]
-    lin = cv2.GaussianBlur(lin, (0, 0), sigmaX=s["blur"][0], sigmaY=s["blur"][1])
-    v = np.clip(lin, 0, None) ** (1 / 2.2) * 255.0
+    if s.get("blur_linear", True):
+        # optical blur in linear light: moves the encoded 50% crossing of a high-contrast edge up
+        # to about 40 um towards its dark side; whether the fi-7160 behaves so is not settled
+        # (CARDEDGE_EXPERIMENT_2.md section 6), so half of the sides blur the encoded values instead
+        lin = (np.clip(page, 0, 255) / 255.0) ** 2.2 * ramp[..., None]
+        lin = cv2.GaussianBlur(lin, (0, 0), sigmaX=s["blur"][0], sigmaY=s["blur"][1])
+        v = np.clip(lin, 0, None) ** (1 / 2.2) * 255.0
+    else:
+        v = cv2.GaussianBlur(np.clip(page, 0, 255) * ramp[..., None], (0, 0), sigmaX=s["blur"][0], sigmaY=s["blur"][1])
     v = v + s["noise"] * r.standard_normal(v.shape, dtype=np.float32)
     v = 255.0 * (np.clip(v * s["gain"], 0, 255) / 255.0) ** s["gamma"]
     v = v * np.array(s["wb"], np.float32)

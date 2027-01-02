@@ -127,6 +127,18 @@ Within a run, the checkpoint with the lowest val2 loss is kept, as in Experiment
 
 Synthetic results alone never promote a candidate. Agreement with centering-v2 is a consistency signal, not accuracy.
 
+### 6.1 Amendments before screening (from the Qwen4 critiques, section 10)
+
+Recorded after the two critiques and before any screening result existed:
+
+1. **Blur domain.** Blurring in linear light shifts the encoded 50% crossing of a black-to-light edge by 17 to 43 µm towards the dark side (σ 0.5 to 1.3 px; 2 to 12 µm at moderate contrast). A slanted-edge asymmetry test on real edges was inconclusive: real outer edges are asymmetric in both domains, more than either generator, probably because of the black clip and the physical cut. So generator v2 now blurs in linear light on a random half of the sides and on encoded values on the other half. The truth stays at the physical edge, and the network must read it from the profile shape. Consequence: a convention uncertainty of up to about 20 to 40 µm at high-contrast edges, which only human references on physical cards can settle. Generator version unchanged (`cardedge-synth-2`); val2 was rebuilt with this change before training.
+2. **Repeatability is precision, not accuracy.** The repeatability gate is also reported per card.
+3. **Development data bias.** The 22 development cards drive selection, so their numbers are optimistic for the chosen candidate. Rankings are also reported on the two halves of the cards (odd and even positions). A choice that flips between halves is called unstable. Independent physical validation remains the 41 unseen cards with human references after the scanner repair.
+4. **Matched-steps reference.** Experiment 1's step-5,000 checkpoint is evaluated on the same real monitor beside the 6,250-step screening candidates. M0 at 25,000 steps is compared with a 25,000-step v2 candidate.
+5. **Stage 3 is confirmatory.** If the independent replicate differs from the selected run by more than 8 real axes or fails a safety gate, the improvement is reported as not robust. It does not change the selection.
+6. **M5 is exploratory.** Its change is chosen from the screening evidence, so it is reported separately from the controlled M1 to M4 comparison.
+7. **Stress sets are diagnostic only.** They do not enter the selection.
+
 ## 7. Results
 
 (Filled in after the runs.)
@@ -134,6 +146,12 @@ Synthetic results alone never promote a candidate. Agreement with centering-v2 i
 ## 8. Hybrid inference
 
 (Filled in after the runs.)
+
+## 10. Local AI contribution
+
+Two bounded critiques by Qwen4 (`qwen4:35b-a3b-nvfp4`) through the proposal-only gateway, 17 s of inference each. Assignments and outputs: `~/pcs-private/cardedge/exp2/critiques/`. Nothing generated was executed.
+- **Generator critique** (8 findings): one led to a change (quantify the linear-light blur bias: amendment 1). One was already answered by a test (rasterisation under the affine feed scale). One is a valid minor point kept as a limitation (the hard 6 dE visibility cut adds label noise near the threshold). Five were not acted on: layout-appearance conjunctions that real cards share (backs lighter inside, banners mostly at the top), the held-out hue boundary, and the geometry abstention mix.
+- **Design critique** (7 findings plus missing information): three led to amendments (development-data bias, matched-steps reference, Stage 3's role). The repeatability-is-not-accuracy point was a fair clarification. It miscounted the real set as 88 unique cards (it is 22 cards, 44 sides per scan). It also asked for ground truth that does not exist yet, which is the known limitation.
 
 ## 9. Future self-supervised adaptation (design only, not executed)
 

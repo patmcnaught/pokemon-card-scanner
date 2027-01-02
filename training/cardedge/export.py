@@ -25,7 +25,7 @@ NAMES = ["outer", "inner", "vis"]
 
 def export(m: torch.nn.Module, path: str) -> None:
     m = m.eval().cpu()
-    x = torch.zeros(1, 3, 128, 1120)
+    x = torch.zeros(1, getattr(m, "in_ch", 3), 128, 1120)
     torch.onnx.export(m, x, path, input_names=["strips"], output_names=NAMES, opset_version=17,
                       do_constant_folding=True, dynamic_axes={"strips": {0: "n"}, "outer": {0: "n"}, "inner": {0: "n"},
                                                              "vis": {0: "n"}}, dynamo=False)
