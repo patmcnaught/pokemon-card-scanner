@@ -267,3 +267,27 @@ def seed_agreement_real(real_doc: dict, a: str, b: str) -> dict:
         for ax in ("left_right", "top_bottom"):
             c[_agree(da["axes"][ax], db["axes"][ax])] += 1
     return dict(c)
+
+
+# ------------------------------------------------------------------ calibration under shift (real, no truth)
+
+def real_interval_inflation(real_doc: dict, method: str) -> dict:
+    """Lower bounds on how much a method's stated intervals must grow on real scans:
+    repeat scans (same card and axis on both batches) need |d| <= k sqrt(u1^2 + u2^2) for 95% of pairs;
+    agreement with centering-v2 needs |CE - v2| <= k sqrt(u_ce^2 + u_v2^2) for 95% of axes. Neither is
+    accuracy (no truth): repeatability misses shared bias, and v2 is not truth."""
+    sides = real_doc["sides"]
+    dec = real_doc["models"][method]["decoded"]
+    by_key, v2r = {}, []
+    for s, d in zip(sides, dec):
+        v2 = real_doc["v2"][f"{s['set']}|{s['id']}|{s['side']}"]
+        for ax in ("left_right", "top_bottom"):
+            a = d["axes"][ax]
+            by_key.setdefault((s["id"].split("-")[-1], s["side"], ax), {})[s["set"]] = a
+            if a["status"] == "measured" and v2[ax]["status"] == "measured":
+                v2r.append(abs(a["first_pct"] - v2[ax]["first_pct"]) / np.hypot(a["unc"], v2[ax]["unc"]))
+    pairs = [tuple(v.values()) for v in by_key.values() if len(v) == 2 and all(x["status"] == "measured" for x in v.values())]
+    rep = [abs(a["first_pct"] - b["first_pct"]) / np.hypot(a["unc"], b["unc"]) for a, b in pairs]
+    q = lambda x: float(np.quantile(x, 0.95)) if len(x) else None          # noqa: E731
+    return {"repeat_pairs": len(rep), "repeat_k95": q(rep), "repeat_share_inside": float(np.mean(np.array(rep) <= 1)) if rep else None,
+            "v2_pairs": len(v2r), "v2_k95": q(v2r), "v2_share_inside": float(np.mean(np.array(v2r) <= 1)) if v2r else None}

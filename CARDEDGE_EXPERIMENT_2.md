@@ -180,17 +180,12 @@ Every full-art axis abstained for every method (0 of 136 measured). Banner sides
   - 3 are the miscut rule on a right edge (Decidueye, Lucario, Mega Gardevoir ex: predicted border narrower than 0.30 mm somewhere);
   - 2 are the inherited colour-match rule (Mew ex top/bottom, dE 23 and 24 against 22: a black sparkle top border against a grey-brown bottom);
   - 1 is "edge varies" (Pikachu). Safety rules were not relaxed.
+- **M5 (exploratory): wider along-edge context** (M4's input plus three dilated 1-D context layers, about 40 mm per column, 2,364,963 parameters: +71%; run `exp2-screen-m5` on the same batches as M1 to M4, 35 minutes, data-bound). Real: 164 axes (M4: 164), repeatable 79/79 (M4 77/79), within 1 point of v2 on 123 of 129 (M4 126). sel2: p95 0.218 (M4 0.180), confidently wrong 7 (M4 3), banner confidently wrong 1 (M4 0). It did not meet the rule fixed before its result (beat M4 by more than 4 real axes or by more than 20% on sel2 p95), so Stage 2 trains M4 and M1 as pre-registered. More context and capacity bought nothing measurable at this length.
 - **Visual audit** (native resolution, private `exp2/audit/`): on the axes only M4 measures (30th Celebration mosaic and sparkle borders, the dark textured ex borders), its inner lines lie on the visible border-to-art transition. No interior feature was picked. This is development data and not ground truth.
 
 ## 8. Hybrid inference
 
 (Filled in after the runs.)
-
-## 10. Local AI contribution
-
-Two bounded critiques by Qwen4 (`qwen4:35b-a3b-nvfp4`) through the proposal-only gateway, 17 s of inference each. Assignments and outputs: `~/pcs-private/cardedge/exp2/critiques/`. Nothing generated was executed.
-- **Generator critique** (8 findings): one led to a change (quantify the linear-light blur bias: amendment 1). One was already answered by a test (rasterisation under the affine feed scale). One is a valid minor point kept as a limitation (the hard 6 dE visibility cut adds label noise near the threshold). Five were not acted on: layout-appearance conjunctions that real cards share (backs lighter inside, banners mostly at the top), the held-out hue boundary, and the geometry abstention mix.
-- **Design critique** (7 findings plus missing information): three led to amendments (development-data bias, matched-steps reference, Stage 3's role). The repeatability-is-not-accuracy point was a fair clarification. It miscounted the real set as 88 unique cards (it is 22 cards, 44 sides per scan). It also asked for ground truth that does not exist yet, which is the known limitation.
 
 ## 9. Future self-supervised adaptation (design only, not executed)
 
@@ -199,3 +194,11 @@ Needs Patrick's approval, because it trains on private scans.
 - **Objective:** a consistency loss between two photometric augmentations of the same strip (colour jitter, blur, noise), and between the two scans of the same card (the same physical border after the shared geometry aligns them). Keep the synthetic supervised loss on every batch. No entropy minimization (it pushes towards overconfidence).
 - **Safety:** the student never sees labels from centering-v2 or from itself. The abstention rules and temperature are recalibrated on synthetic data, and the result is checked only against human references.
 - **Evaluation:** real coverage and repeatability on a disjoint development subset, then the human-annotated set.
+
+## 10. Local AI contribution
+
+Two bounded critiques by Qwen4 (`qwen4:35b-a3b-nvfp4`) through the proposal-only gateway, 17 s of inference each. Assignments and outputs: `~/pcs-private/cardedge/exp2/critiques/`. Nothing generated was executed.
+- **Generator critique** (8 findings): one led to a change (quantify the linear-light blur bias: amendment 1). One was already answered by a test (rasterisation under the affine feed scale). One is a valid minor point kept as a limitation (the hard 6 dE visibility cut adds label noise near the threshold). Five were not acted on: layout-appearance conjunctions that real cards share (backs lighter inside, banners mostly at the top), the held-out hue boundary, and the geometry abstention mix.
+- **Design critique** (7 findings plus missing information): three led to amendments (development-data bias, matched-steps reference, Stage 3's role). The repeatability-is-not-accuracy point was a fair clarification. It miscounted the real set as 88 unique cards (it is 22 cards, 44 sides per scan). It also asked for ground truth that does not exist yet, which is the known limitation.
+
+- **Metrics critique (failed):** submitted at 00:40 during Stage 2 training, on the assumption that a 20-second GPU job would not matter to a CPU-bound run. It timed out at the gateway's 600 s limit (`sol-46b2183d...`, status `timed_out`). Meanwhile training throughput fell from about 85 to 16 to 37 strips/s and system free memory from 86% to 41%, until Qwen4 unloaded at 00:56. Cost: about 10 to 15 minutes of training time, no output. **Lesson:** with 31 generator workers saturating the CPU, a local LLM can neither load nor generate in time, and it slows training. Local AI jobs run only when Sol is idle. The metrics questions were folded into the final review after training.

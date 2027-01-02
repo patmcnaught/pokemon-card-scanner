@@ -75,12 +75,17 @@ def real(real_doc: dict, methods: list[str], best: str) -> dict:
         sides = real_doc["sides"]
         dec = real_doc["models"][best]["decoded"]
         keyed = {(s["set"], s["id"], s["side"]): d for s, d in zip(sides, dec)}
+        v2_person = sum(any(v2[ax]["status"] != "measured" for ax in ("left_right", "top_bottom")) for v2 in real_doc["v2"].values())
+        res["workflow"] = {"sides": len(real_doc["v2"]), "v2_alone_sides_needing_a_person": v2_person}
         for pol in ("fallback", "conservative"):
             c = Counter()
             groups = Counter()
+            person = 0
             for key, v2 in real_doc["v2"].items():
                 st, cid, side = key.split("|")
                 d = keyed.get((st, cid, side))
+                person += any(combine(v2[ax], d["axes"][ax] if d else {"status": "abstained", "why": "geometry failed"}, policy=pol)["status"] != "measured"
+                              for ax in ("left_right", "top_bottom"))
                 for ax in ("left_right", "top_bottom"):
                     ce = d["axes"][ax] if d else {"status": "abstained", "why": "geometry failed"}
                     r = combine(v2[ax], ce, policy=pol)
@@ -94,7 +99,7 @@ def real(real_doc: dict, methods: list[str], best: str) -> dict:
                         c["added beyond v2"] += 1
                     if r["source"] == "disagree":
                         c["possible error flagged"] += 1
-            res["hybrid"][pol] = {"counts": dict(c), "groups": dict(groups)}
+            res["hybrid"][pol] = {"counts": dict(c), "groups": dict(groups), "sides_needing_a_person": person}
     return res
 
 
@@ -134,8 +139,10 @@ def fig_learning(runs: list[str], out: Path) -> str | None:
     ax[0].set_ylim(2.5, 4.0); ax[0].set_title("Training loss (lines) and val2 loss (dots)"); ax[0].set_xlabel("step")
     ax[1].set_title("val2 coverage (synthetic)"); ax[1].set_xlabel("step")
     ax[2].set_title("Real development axes measured (of 176)"); ax[2].set_xlabel("step")
-    ax[2].axhline(134, color=COLORS["A_v2"], lw=1, ls="--"); ax[2].text(0, 136, "centering-v2: 134", color=COLORS["A_v2"], fontsize=8)
-    ax[2].axhline(45, color=COLORS["M0"], lw=1, ls="--"); ax[2].text(0, 47, "CardEdge-M0: 45", color=COLORS["M0"], fontsize=8)
+    tr = ax[2].get_yaxis_transform()
+    ax[2].axhline(134, color=COLORS["A_v2"], lw=1, ls="--"); ax[2].text(0.02, 137, "centering-v2: 134", color=COLORS["A_v2"], fontsize=8, transform=tr)
+    ax[2].axhline(45, color=COLORS["M0"], lw=1, ls="--"); ax[2].text(0.02, 48, "CardEdge-M0: 45", color=COLORS["M0"], fontsize=8, transform=tr)
+    ax[2].set_ylim(0, 180)
     for a in ax:
         a.grid(alpha=0.3)
     ax[1].legend(fontsize=6, ncol=2)
@@ -255,9 +262,9 @@ def overlays(real_doc: dict, methods: list[str], best: str, out: Path, limit: in
                 for ax in ("left_right", "top_bottom"):
                     a = axes[ax]
                     if a["status"] == "measured":
-                        txt.append(f"{ax[:2].upper()} {a['first_pct']:.1f} +-{a['unc']:.1f}" + (f" [{a['source']}]" if "source" in a else ""))
+                        txt.append(f"{'LR' if ax == 'left_right' else 'TB'} {a['first_pct']:.1f} +-{a['unc']:.1f}" + (f" [{a['source']}]" if "source" in a else ""))
                     else:
-                        txt.append(f"{ax[:2].upper()} {a['status']}: {str(a.get('why') or a.get('reason'))[:34]}")
+                        txt.append(f"{'LR' if ax == 'left_right' else 'TB'} {a['status']}: {str(a.get('why') or a.get('reason'))[:34]}")
             pad = np.full((62, p.shape[1], 3), 255, np.uint8)
             for k, t in enumerate(txt):
                 cv2.putText(pad, t[:44], (2, 13 + 16 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (0, 0, 0), 1, cv2.LINE_AA)
