@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -56,15 +57,19 @@ def synthetic(eval_dir: Path, methods: list[str]) -> dict:
 
 # ------------------------------------------------------------------ real
 
-def real(real_doc: dict, methods: list[str], best: str) -> dict:
+def real(real_doc: dict, methods: list[str], best: str, seed: str | None = None) -> dict:
+    """Real development tables. seed: a second, independently trained model of the same configuration;
+    adds the policy "conservative+seed", where a side counts as outside the validated distribution
+    (hybrid.combine ood=True) when the two seeds do not agree on that axis."""
     from app.services.cardedge.hybrid import combine
-    res = {"v2": real_doc["v2_baseline"], "methods": {}, "paired": {}, "hybrid": {}}
+    res = {"v2": real_doc["v2_baseline"], "methods": {}, "paired": {}, "hybrid": {}, "inflation": {}}
     tabs = {"A_v2": AN.real_card_table(real_doc, "A_v2")}
     for m in methods:
         if m in real_doc["models"]:
             res["methods"][m] = {**real_doc["models"][m]["metrics"], "halves": AN.real_halves(real_doc, m),
                                  "net_seconds_per_side": real_doc["models"][m]["net_seconds_per_side"]}
             tabs[m] = AN.real_card_table(real_doc, m)
+            res["inflation"][m] = AN.real_interval_inflation(real_doc, m)
     for m in tabs:
         if m != "A_v2":
             res["paired"][f"{m} - A_v2"] = AN.bootstrap_diff(tabs[m], tabs["A_v2"])
@@ -75,20 +80,28 @@ def real(real_doc: dict, methods: list[str], best: str) -> dict:
         sides = real_doc["sides"]
         dec = real_doc["models"][best]["decoded"]
         keyed = {(s["set"], s["id"], s["side"]): d for s, d in zip(sides, dec)}
+        keyed_seed = ({(s["set"], s["id"], s["side"]): d for s, d in zip(sides, real_doc["models"][seed]["decoded"])}
+                      if seed and seed in real_doc["models"] else None)
+        if keyed_seed is not None:
+            res["seed_agreement"] = {"pair": f"{best} / {seed}", "counts": AN.seed_agreement_real(real_doc, best, seed)}
         v2_person = sum(any(v2[ax]["status"] != "measured" for ax in ("left_right", "top_bottom")) for v2 in real_doc["v2"].values())
         res["workflow"] = {"sides": len(real_doc["v2"]), "v2_alone_sides_needing_a_person": v2_person}
-        for pol in ("fallback", "conservative"):
+        none = {"status": "abstained", "why": "geometry failed"}
+        pols = ("fallback", "conservative") + (("conservative+seed",) if keyed_seed is not None else ())
+        for pol in pols:
             c = Counter()
             groups = Counter()
             person = 0
             for key, v2 in real_doc["v2"].items():
                 st, cid, side = key.split("|")
                 d = keyed.get((st, cid, side))
-                person += any(combine(v2[ax], d["axes"][ax] if d else {"status": "abstained", "why": "geometry failed"}, policy=pol)["status"] != "measured"
-                              for ax in ("left_right", "top_bottom"))
+                ds = keyed_seed.get((st, cid, side)) if keyed_seed is not None else None
+                need = False
                 for ax in ("left_right", "top_bottom"):
-                    ce = d["axes"][ax] if d else {"status": "abstained", "why": "geometry failed"}
-                    r = combine(v2[ax], ce, policy=pol)
+                    ce = d["axes"][ax] if d else none
+                    ood = pol == "conservative+seed" and AN._agree(ce, ds["axes"][ax] if ds else none) != "agree"
+                    r = combine(v2[ax], ce, policy=pol.split("+")[0], ood=ood)
+                    need |= r["status"] != "measured"
                     c[r["status"]] += 1
                     c[f"source: {r['source']}"] += 1
                     if r["status"] == "measured":
@@ -99,6 +112,7 @@ def real(real_doc: dict, methods: list[str], best: str) -> dict:
                         c["added beyond v2"] += 1
                     if r["source"] == "disagree":
                         c["possible error flagged"] += 1
+                person += need
             res["hybrid"][pol] = {"counts": dict(c), "groups": dict(groups), "sides_needing_a_person": person}
     return res
 
@@ -330,8 +344,27 @@ def build_html(out: Path, syn: dict, rl: dict, rl10: dict | None, methods: list[
                        [[k, _fmt(v["diff"], 0), f"{v['ci95'][0]:.0f} to {v['ci95'][1]:.0f}"] for k, v in rl["paired"].items()]))
     if rl.get("hybrid"):
         parts.append(f"<h3>Hybrids with {html.escape(best)} on real scans (176 axes)</h3>")
+        wf = rl.get("workflow", {})
+        parts.append(f"<p>Sides needing a person (any axis not measured), of {wf.get('sides')}: centering-v2 alone "
+                     f"{wf.get('v2_alone_sides_needing_a_person')}; " +
+                     "; ".join(f"{p} {v['sides_needing_a_person']}" for p, v in rl["hybrid"].items()) + "</p>")
         parts.append(table(["policy", "counts", "measured by group"],
                            [[p, v["counts"], v["groups"]] for p, v in rl["hybrid"].items()]))
+    if rl.get("seed_agreement"):
+        parts.append(f"<h3>Independent seeds on real scans ({html.escape(rl['seed_agreement']['pair'])}; a signal, not accuracy)</h3>")
+        parts.append(table(["outcome", "axes"], [[k, v] for k, v in sorted(rl["seed_agreement"]["counts"].items())]))
+    if extra.get("seed_synth"):
+        parts.append("<h3>Independent seeds on synthetic test2 (axes that should be measured; error of the first model by agreement)</h3>")
+        ss = extra["seed_synth"]
+        parts.append(table(["outcome", "axes", "MAE", "p95", "max"],
+                           [[k, n, _fmt(ss["error_of_first"].get(k, {}).get("mae")), _fmt(ss["error_of_first"].get(k, {}).get("p95")),
+                             _fmt(ss["error_of_first"].get(k, {}).get("max"), 2)] for k, n in sorted(ss["counts"].items())]))
+    if rl.get("inflation"):
+        parts.append("<h3>How far stated intervals must grow on real scans (k95: the factor that puts 95% of pairs inside; "
+                     "lower bounds, not accuracy)</h3>")
+        parts.append(table(["method", "repeat pairs", "repeat k95", "repeat inside at k=1", "v2 pairs", "v2 k95", "v2 inside at k=1"],
+                           [[m, v["repeat_pairs"], _fmt(v["repeat_k95"], 2), _fmt(v["repeat_share_inside"], 3), v["v2_pairs"],
+                             _fmt(v["v2_k95"], 2), _fmt(v["v2_share_inside"], 3)] for m, v in rl["inflation"].items()]))
     if rl10:
         parts.append("<h3>M10 cards (historical regression evidence only)</h3>")
         parts.append(table(["method", "axes (of 64)", "groups", "v2 agreement <=1 pt"],
@@ -360,6 +393,8 @@ def main():
     ap.add_argument("--best", required=True)
     ap.add_argument("--runs", default="")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--seed", default=None, help="second seed of the best configuration (seed agreement, seed-flagged hybrid)")
+    ap.add_argument("--images", default="", help="extra figures: 'Title=path;Title=path' (copied next to the report)")
     a = ap.parse_args()
     out = Path(a.out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
@@ -367,7 +402,7 @@ def main():
     allm = ["A_v2"] + methods + [f"D:{a.best}", f"E:{a.best}"]
     syn = synthetic(Path(a.eval).expanduser(), allm)
     real_doc = json.loads((Path(a.real).expanduser() / "real_dev.json").read_text())
-    rl = real(real_doc, methods, a.best)
+    rl = real(real_doc, methods, a.best, a.seed)
     m10p = Path(a.real).expanduser() / "real_m10.json"
     rl10 = real(json.loads(m10p.read_text()), methods, a.best) if m10p.exists() else None
     figs = {"learning": fig_learning([r for r in a.runs.split(",") if r], out)}
@@ -378,7 +413,20 @@ def main():
                               "methods": {m: {kk: vv for kk, vv in d.items() if kk not in ("calibration",)} for m, d in v["methods"].items()}}
                           for k, v in syn.items()}, "real": rl, "m10": rl10}
     (out / "summary.json").write_text(json.dumps(summ, indent=1, default=float))
-    build_html(out, syn, rl, rl10, allm, a.best, figs, {"note": "Private. Real scans are development data; nothing here is ground truth for physical cards."})
+    extra = {"note": "Private. Real scans are development data; nothing here is ground truth for physical cards.", "images": {}}
+    t2 = Path(a.eval).expanduser() / "test2.jsonl"
+    if a.seed and t2.exists():
+        extra["seed_synth"] = AN.seed_agreement_synth(AN.load_rows(t2), a.best, a.seed)
+        summ["seed_synth"] = extra["seed_synth"]
+        (out / "summary.json").write_text(json.dumps(summ, indent=1, default=float))
+    for item in [x for x in a.images.split(";") if x.strip()]:
+        title, src = item.split("=", 1)
+        src = Path(src).expanduser()
+        if src.exists():
+            if src.parent.resolve() != out.resolve():
+                shutil.copy(src, out / src.name)
+            extra["images"][title] = src.name
+    build_html(out, syn, rl, rl10, allm, a.best, figs, extra)
     print("report:", out / "report.html")
 
 
