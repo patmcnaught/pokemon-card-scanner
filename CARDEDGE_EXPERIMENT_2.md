@@ -183,6 +183,35 @@ Every full-art axis abstained for every method (0 of 136 measured). Banner sides
 - **M5 (exploratory): wider along-edge context** (M4's input plus three dilated 1-D context layers, about 40 mm per column, 2,364,963 parameters: +71%; run `exp2-screen-m5` on the same batches as M1 to M4, 35 minutes, data-bound). Real: 164 axes (M4: 164), repeatable 79/79 (M4 77/79), within 1 point of v2 on 123 of 129 (M4 126). sel2: p95 0.218 (M4 0.180), confidently wrong 7 (M4 3), banner confidently wrong 1 (M4 0). It did not meet the rule fixed before its result (beat M4 by more than 4 real axes or by more than 20% on sel2 p95), so Stage 2 trains M4 and M1 as pre-registered. More context and capacity bought nothing measurable at this length.
 - **Visual audit** (native resolution, private `exp2/audit/`): on the axes only M4 measures (30th Celebration mosaic and sparkle borders, the dark textured ex borders), its inner lines lie on the visible border-to-art transition. No interior feature was picked. This is development data and not ground truth.
 
+### 7.2 Stage 2 (M4 and M1 to 25,000 steps on one stream)
+
+Run `exp2-full`, commit `c33a16d` (clean), 00:20 to 02:57 on 2027-01-02: **2 hours 37 minutes** for both (data-bound at 80 to 100 strips/s; 10 to 15 minutes lost to the failed Qwen4 job, section 10). Validation loss fell at every validation, so the best checkpoint is the final one (step 25,000) for both. Temperatures: F4 (M4 at 25,000) 0.233, F1 (M1 at 25,000) 0.240; even-side inside-95% 95.1 and 94.7%. ONNX parity at most 1.0e-5.
+
+**Learning curve on the real monitor (axes of 176, both scans; monitoring only, not used for the checkpoint choice):**
+
+| Step | 3,125 | 6,250 | 9,375 | 12,500 | 15,625 | 18,750 | 21,875 | 25,000 |
+|---|---|---|---|---|---|---|---|---|
+| M4 real axes | 164 | 164 | 165 | 164 | 164 | 162 | 163 | 162 |
+| M1 real axes | 163 | 163 | 163 | 165 | 163 | 162 | 162 | 163 |
+| M4 val2 p95 (points) | 0.304 | 0.237 | 0.217 | 0.181 | 0.173 | 0.164 | 0.145 | 0.146 |
+| M1 val2 p95 (points) | 0.319 | 0.232 | 0.209 | 0.181 | 0.158 | 0.155 | 0.141 | 0.143 |
+
+**Longer training improves synthetic accuracy but not real coverage.** val2 p95 halves from step 3,125 to step 25,000, while real coverage is flat at 162 to 165 from the first validation. The remaining real abstentions are not a training-length problem. They are bounded by the geometry failures, the safety rules and the synthetic-to-real gap on dark textured borders.
+
+**sel2 and real development at step 25,000** (the chained script applied the section 6 rules unattended):
+
+| Model | sel2 coverage | MAE | p95 | p99 | max | Conf. wrong | False meas. | Banner cov. / conf. wrong | Real axes (141349 / 165012) | front L/R | front T/B | back L/R | back T/B | Repeatable | v2 over 2 pt |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| F4 (M4 labgeo5) | 92.5% | 0.050 | 0.147 | 0.313 | 3.8 | 1 | 0/176 | 96.5% / 0 | 162 (82 / 80) | 38 | 36 | 44 | 44 | 77/79 | 1 |
+| F1 (M1 lab3) | 93.1% | 0.050 | **0.144** | 0.233 | 7.7 | 1 | 0/176 | 96.5% / 0 | **163** (82 / 81) | 37 | 38 | 44 | 44 | 77/78 | 0 |
+
+Both pass every automatic gate and lie within 4 real axes, so the first tie-breaker (sel2 p95) decides: **F1 is selected** (0.144 against 0.147). This margin is negligible and is not evidence that colour-only input is better than colour plus gradients. The halves agree (F1 83 and 80, F4 82 and 80).
+
+**Visual inspection of F4's one disagreement over 2 points** (the section 6 gate; private crop `exp2/audit/audit_f4_mega_gardevoir.jpg`): Mega Gardevoir ex, front, left/right. On scan 141349, centering-v2, F4 and F1 agree (50.4 to 51.2), and all three put the right inner line on the art-to-border transition. On scan 165012, both networks read the whole dark textured right border as art and put their inner line within about 0.3 mm of the cut. F1's thin border (0.17 mm) triggers the miscut rule and it abstains. F4's is just wide enough to pass, so **F4 reports 87.2 with a stated uncertainty of 0.93: a confidently wrong real measurement**. (v2: 50.0; the same network on the other scan: 50.4.) At screening, M4 and M1 also read this border as art on scan 165012 and abstained through the same rule (0.03 and 0.11 mm). This is one case, not a systematic interior pick, so the gate as written does not reject F4. It does show that:
+- dark textured borders are still read as art on some real scans (root cause D survives in a weaker form);
+- the miscut rule is a load-bearing safety net and must not be relaxed;
+- repeat-scan disagreement is a useful real-time warning (section 8).
+
 ## 8. Hybrid inference
 
 (Filled in after the runs.)
