@@ -324,7 +324,7 @@ def visual_examples(ev: dict, onnx: str, T: float, out_dir: Path, n_each: int = 
             fn = out_dir / f"example-{r['set']}-{r['i']}.png"
             cv2.imwrite(str(fn), strip)
             panels.append((title, f"{r['family']} (test #{r['i']}, rot {s['scan_rot_deg']:+.1f}, tilt {s['tilt_deg']:+.2f}): " + "; ".join(cap),
-                           base64.b64encode(cv2.imencode('.png', strip)[1].tobytes()).decode()))
+                           base64.b64encode(cv2.imencode('.jpg', strip, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()).decode()))
     return panels
 
 
@@ -395,7 +395,7 @@ def build_html(exp: str, S: dict, tc: dict, ec: dict, bench: dict, panels, extra
             if title != cur:
                 h.append(f"<h3>{html.escape(title)}</h3>")
                 cur = title
-            h.append(f"<p class='note'>{html.escape(cap)}</p><img src='data:image/png;base64,{b64}'>")
+            h.append(f"<p class='note'>{html.escape(cap)}</p><img src='data:image/jpeg;base64,{b64}'>")
     h.append("</body></html>")
     return "\n".join(h)
 

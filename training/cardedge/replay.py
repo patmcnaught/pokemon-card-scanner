@@ -75,6 +75,7 @@ def _side(args) -> dict:
     from training.cardedge import sample
     from training.cardedge.evaluate import _combine, _net
     card, side, dpi, onnx, T = args
+    Tb, Tc = T if isinstance(T, (tuple, list)) else (T, T)
     img = cv2.imread(card[side])
     pl = None
     if card.get("catalog_image"):
@@ -103,8 +104,8 @@ def _side(args) -> dict:
         el = LN.edge_lines(outs, frames)
         rf = LN.refine(img, frames, el)
         lines_out = {}
-        for t, e in (("B_net", el), ("C_refined", rf)):
-            m = LN.measure(e, frames, g["ppm"], T, strips=x)
+        for t, e, tt in (("B_net", el, Tb), ("C_refined", rf, Tc)):
+            m = LN.measure(e, frames, g["ppm"], tt, strips=x)
             for ax in geom.AXES:
                 p = m["axes"][ax]
                 meth[t][ax] = ({"status": "measured", "first_pct": p["first_pct"], "unc": p["uncertainty_pts"],
@@ -279,14 +280,15 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("copy"); c.add_argument("--sets", required=True); c.add_argument("--out", required=True)
     r = sub.add_parser("run"); r.add_argument("--replay", required=True); r.add_argument("--onnx", required=True)
-    r.add_argument("--temperature", type=float, required=True); r.add_argument("--workers", type=int, default=24)
+    r.add_argument("--temperature", type=float, required=True)
+    r.add_argument("--temperature-b", type=float, default=None); r.add_argument("--workers", type=int, default=24)
     p = sub.add_parser("report"); p.add_argument("--replay", required=True); p.add_argument("--pair", action="append", default=[])
     a = ap.parse_args()
     rp = Path(getattr(a, "out", None) or a.replay).expanduser()
     if a.cmd == "copy":
         copy(a.sets.split(","), rp)
     elif a.cmd == "run":
-        run(rp, a.onnx, a.temperature, a.workers)
+        run(rp, a.onnx, (a.temperature_b if a.temperature_b is not None else a.temperature, a.temperature), a.workers)
     else:
         pairs = [tuple(x.split(":")) for x in a.pair]
         res = report(rp, pairs, rp / "replay_report.json")

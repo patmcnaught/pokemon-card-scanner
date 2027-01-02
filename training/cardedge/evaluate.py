@@ -98,6 +98,7 @@ def eval_side(args) -> dict:
     from app.services.cardedge import geom, lines as LN
     from training.cardedge import dataset as DS, sample, synth
     name, i, onnx, T = args
+    Tb, Tc = T if isinstance(T, (tuple, list)) else (T, T)
     split, idx, fam, force = DS.entry_args(name, i)
     t0 = time.time()
     s, page, truth = synth.make(split, idx, fam, **force)
@@ -136,11 +137,11 @@ def eval_side(args) -> dict:
         col = sample.column_truth(s, truth, frames)
         t4 = time.time()
         el = LN.edge_lines(outs, frames)
-        mb = LN.measure(el, frames, g["ppm"], T, strips=x)
+        mb = LN.measure(el, frames, g["ppm"], Tb, strips=x)
         res["timing"]["decode"] = time.time() - t4
         t5 = time.time()
         rf = LN.refine(page, frames, el)
-        mc = LN.measure(rf, frames, g["ppm"], T, strips=x)
+        mc = LN.measure(rf, frames, g["ppm"], Tc, strips=x)
         res["timing"]["refine"] = time.time() - t5
         res["lines"] = _line_errors(el, frames, col, "B_net", s["family"]) + _line_errors(rf, frames, col, "C_refined", s["family"])
         res["refine_info"] = {sd: rf[sd].get("refine") for sd in geom.SIDES}
@@ -218,7 +219,8 @@ def records(rows: list[dict], method: str, axis_filter=None) -> list[dict]:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--onnx", required=True)
-    ap.add_argument("--temperature", type=float, required=True)
+    ap.add_argument("--temperature", type=float, required=True, help="T for C (refined)")
+    ap.add_argument("--temperature-b", type=float, default=None, help="T for B (network); default: --temperature")
     ap.add_argument("--sets", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=30)
@@ -231,7 +233,8 @@ def main():
         n = DS.SETS[name][1] if not a.limit else min(a.limit, DS.SETS[name][1])
         t = time.time()
         with ProcessPoolExecutor(a.workers) as ex:
-            rows = list(ex.map(eval_side, [(name, i, a.onnx, a.temperature) for i in range(n)], chunksize=2))
+            T = (a.temperature_b if a.temperature_b is not None else a.temperature, a.temperature)
+            rows = list(ex.map(eval_side, [(name, i, a.onnx, T) for i in range(n)], chunksize=2))
         with open(out / f"{name}.jsonl", "w") as f:
             for r in rows:
                 f.write(json.dumps(r, default=float) + "\n")

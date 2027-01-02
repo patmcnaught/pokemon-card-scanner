@@ -1,6 +1,8 @@
-# CardEdge: learned card boundary and printed border detection (design v0.4, for approval)
+# CardEdge: learned card boundary and printed border detection (design v0.4, approved 2027-01-01)
 
-Status: design only, for approval. No model is trained and no application code is changed. Branch `dev/cardedge-v1`. v0.1 (commit `37fa58c` on `dev/sol-phase0-1`) was a deterministic edge-condition design; that content now lives in CARDCONDITION_DESIGN.md for a later milestone. v0.2 follows the design review of 2027-01-01: CardEdge is our own specialised model for the physical card boundary and the printed border, trained locally from random weights on procedural synthetic data.
+Status (milestone 12): **v0.4 approved by Patrick; Experiments 0 and 1 implemented and run on the branch.** Section 17 records the implementation and every deviation; results are in CARDEDGE_EVALUATION.md. The text below is the approved design as written.
+
+Original status: design only, for approval. No model is trained and no application code is changed. Branch `dev/cardedge-v1`. v0.1 (commit `37fa58c` on `dev/sol-phase0-1`) was a deterministic edge-condition design; that content now lives in CARDCONDITION_DESIGN.md for a later milestone. v0.2 follows the design review of 2027-01-01: CardEdge is our own specialised model for the physical card boundary and the printed border, trained locally from random weights on procedural synthetic data.
 
 All speed, memory and accuracy figures for the model below are **estimates** to be measured in experiment 0 or 1. Figures for centering-v2 are measured (CENTERING_CALIBRATION.md).
 
@@ -270,3 +272,29 @@ Full-art and borderless cards have no printed border, so the question becomes wh
 - **Catalog images are untrusted.** They are photos or scans that may be miscentred, cropped or rescaled. They can supply only the *relative* layout of landmarks (distances between features), never the true offset from the cut.
 - **Building a verified reference:** scan N physical copies of the same card, with N at least 5. Register each to the landmark layout and take the median layout offset as the design centre. Report the spread. This assumes miscentring varies randomly between copies; an offset shared by a whole print run would not be detected, and the document says so. A person verifies the reference in the Calibration tab before it is used.
 - **Timing:** a synthetic study (known offsets on procedural full art) can run after experiment 1. Real references wait for the scanner and several copies per card. None of this enters the CardEdge v1 training data.
+
+## 17. Implementation record (milestone 12)
+
+Approved decisions (Patrick, 2027-01-01): separate training venv (1); procedural artwork only (2); v2's blue-back inner-edge convention (3); Experiments 0 and 1 only (4); branch-only (5); research addendum split (6); uncertainty-aware eligibility and independent tiers as a future integration design, with unrounded values and worst supported local centering as our conservative interpretation, not a grading company's method (7).
+
+Where the implementation differs from sections 1 to 16:
+
+| Item | Design | Implemented | Why |
+|---|---|---|---|
+| Parameters | about 1.377 M | 1,380,579 (5.52 MB fp32) | the table omitted batch-norm scale and shift (2 per channel) |
+| Column encoder, context | linear 1536 to 256; residual 1-D conv | 1x1 Conv1d (the same linear map); relu(x + conv5(x)) | exports cleanly to ONNX |
+| Optimiser | AdamW, 1e-3, 500 warm-up, cosine, wd 1e-4, batch 32, 25,000 steps | as designed; cosine decays to 0; gradient norm clipped at 10 | clipping added as NaN protection |
+| Batch size | 32 | 32 | measured best MPS throughput (674 strips/s; 64 gave 533) |
+| Losses | as section 7 | as section 7; smooth-L1 beta 0.1 mm; reg and line ramp over the first 10% | - |
+| Families | 8 families | 10: added white_border and gold_metallic (5% each, taken from the larger shares) plus an OOD-only family | brief section 8.2 lists white and gold borders |
+| Print tilt, skew | section 13 | as designed; cut skew added (sd 0.02 degrees per edge) | brief section 8.2: physical cut geometry |
+| Back inner edge | v2 convention | soft ramp of 2 to 5 px, truth at its 50% point | decision 3; ambiguity kept in the uncertainty discussion |
+| Geometry validity | not specified | valid / clipped / absent / occluded / invalid, invalid geometry redrawn and counted | brief section 7A |
+| Strip input transport | float | float16 strips between processes, float32 into the network | memory and IPC |
+| Data loading | 12 to 16 workers | 31 workers, numpy batches | measured: generation is the bottleneck (about 0.9 s per side per core); torch shared-memory batches stalled on macOS |
+| Uncertainty | SE of column residuals plus spread, temperature | weighted least-squares covariance x AR(1) correlation inflation (bias-corrected) x Student-t quantile on the effective sample size, plus a 0.012 mm floor per line; temperature fitted on odd validation sides, checked on even ones | Monte Carlo showed i.i.d. standard errors cover only 30 to 56% at realistic column correlation (brief 7D) |
+| Average centering | mean widths over the span | fitted lines over the standard 10 to 90% span; worst supported local only over the supported span | the average must not depend on where text hides the edge |
+| Extra abstention rules | absent share, too few columns, 4 points | plus: support under 20% of the span, printed border narrower than 0.30 mm anywhere (miscut), opposite border colours differ by more than 22 dE (v2's rule) | chosen on validation only, frozen before the test (CARDEDGE_EVALUATION.md section 2) |
+| Refinement | v2 step detector within 0.3 mm | half-departure crossing between the medians 0.3 to 0.6 mm either side of the network line, step at least 8 dE, refit; moves over 0.15 mm rejected with added uncertainty | the same convention as v2, on a per-column profile |
+| Combined method | not specified | agree within max(U) + 0.5: the lower stated uncertainty; only CardEdge with U at most 2: CardEdge; only v2: v2; disagree: abstain | Qwen4 critique: symmetric choice |
+| Validation set use | early stopping and temperature | best checkpoint by validation loss; decoding rules and temperature from validation; the test set evaluated once | - |
