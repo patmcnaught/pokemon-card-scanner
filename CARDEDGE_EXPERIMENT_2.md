@@ -141,7 +141,46 @@ Recorded after the two critiques and before any screening result existed:
 
 ## 7. Results
 
-(Filled in after the runs.)
+### 7.1 Stage 1 screening (M1 to M4 on one stream; 6,250 steps each)
+
+Run `exp2-screen`, commit `854c818` (clean), 22:51 to 23:34 on 2027-01-01: **42 minutes of wall time for all four candidates** (GPU-bound at about 100 strips/s for four models; data wait 14 to 35%). Best checkpoint = final (step 6,250) for every candidate. Temperatures fitted on odd val2 sides: M1 0.276, M2 0.279, M3 0.285, M4 0.253 (even-side inside-95% 96.0, 94.5, 95.7, 93.9%). ONNX in OpenCV DNN against PyTorch: at most 1.2e-5.
+
+**Selection set sel2** (1,000 v2 sides, 1,824 axes that should be measured, 176 that should abstain; every method on identical pixels; sides whose shared geometry fails count as CardEdge abstentions):
+
+| Method | Coverage (with geometry failures) | Coverage (geometry ok) | MAE | median | p95 | p99 | max | Conf. wrong | False meas. | Inside 95% |
+|---|---|---|---|---|---|---|---|---|---|---|
+| A centering-v2 | 54.5% | 54.5% | 0.463 | 0.077 | 0.782 | 13.87 | 26.8 | 29 | 0/176 | 96.3% |
+| M0 (frozen, T 0.112) | 38.5% | 40.6% | 0.248 | 0.053 | 0.895 | 5.21 | 8.3 | 36 | 0/176 | 54.1% |
+| M1 lab3 | 92.5% | 97.3% | 0.071 | 0.036 | 0.180 | 0.373 | 14.9 | 3 | 0/176 | 95.1% |
+| M2 lum1 | 92.9% | 97.8% | 0.070 | 0.039 | 0.220 | 0.506 | 2.3 | 2 | 1/176 | 93.3% |
+| M3 geo3 | 92.9% | 97.8% | 0.069 | 0.038 | 0.211 | 0.467 | 2.5 | 5 | 1/176 | 94.2% |
+| M4 labgeo5 | 92.4% | 97.3% | 0.072 | 0.038 | 0.180 | 0.392 | 18.6 | 3 | 0/176 | 93.7% |
+
+Every full-art axis abstained for every method (0 of 136 measured). Banner sides: M4 96.0% coverage with 0 confidently wrong; M1 1, M2 1, M3 2; M0 5. Geometry failures cost 91 of 1,824 axes for every CardEdge model.
+
+**Real development scans** (22 cards scanned twice, 176 axes; float32 strips; Experiment 1's M0 reproduced exactly: 22 and 23):
+
+| Method | Axes (141349 / 165012, of 88) | front L/R | front T/B | back L/R | back T/B | Repeatable | Agree with v2 within 1 pt | Over 2 pt | Only CardEdge |
+|---|---|---|---|---|---|---|---|---|---|
+| centering-v2 | 66 / 68 | 31 | 18 | 41 | 44 | 65/65 | | | |
+| M0 | 22 / 23 | 19 | 16 | 0 | 10 | 18/19 | 38/38 | 0 | 7 |
+| M0 at step 5,000 (matched steps) | 32 / 39 | 29 | 24 | 15 | 3 | 24/30 | 41/55 | 11 | 16 |
+| M1 lab3 | 82 / 80 | 37 | 37 | 44 | 44 | 76/78 | 126/129 | 0 | 33 |
+| M2 lum1 | 82 / 79 | 35 | 38 | 44 | 44 | 74/77 | 118/128 | 2 | 33 |
+| M3 geo3 | 83 / 80 | 37 | 39 | 43 | 44 | 74/78 (94.9%) | 119/128 | 3 | 35 |
+| M4 labgeo5 | **83 / 81** | 37 | **39** | **44** | **44** | 77/79 | 126/129 | 0 | 35 |
+
+**Selection (section 6 rules):** M3 fails the repeatability gate (94.9%). M1, M2 and M4 pass every gate and lie within 4 real axes of each other (161 to 164), so the tie-breakers decide. sel2 p95: M4 and M1 0.180, M2 0.220. Banner confidently wrong: M4 0, M1 1. **M4 is first and M1 second** for Stage 2. The ranking of M4 over M1 holds on odd cards (84 against 82) and the two tie on even cards (80 each).
+
+**What the screening shows:**
+- **The generator was the problem.** M0 against M1 (same input, same architecture, M1 with a quarter of M0's steps): real axes 45 to 162, backs 10 to 88 of 88, sel2 coverage 38.5 to 92.5%. The matched-steps M0 (step 5,000) measures only 71 real axes and is noisy, so the gain is not a training-length effect.
+- **Input representation barely matters for real coverage** once the generator is fixed (161 to 164 of 176). Colour-free inputs (M2, M3) agree with centering-v2 less often (118 to 119 against 126 of about 128) and produce the only disagreements over 2 points. The colour models (M1, M4) each made one gross error on sel2 (side 357: a dark sparkle border followed by a 2.3 mm flat band of nearly the same colour; they took the band's inner edge, 18.6 and 14.9 points off, at a small stated uncertainty). This is a genuine ambiguity (which boundary is "the border" when the first frame band matches it) that human references must settle on real cards.
+- **Remaining real abstentions for M4 (12 of 176 axes):**
+  - 6 are the 3 sides where the shared geometry fails (v2 fails them too);
+  - 3 are the miscut rule on a right edge (Decidueye, Lucario, Mega Gardevoir ex: predicted border narrower than 0.30 mm somewhere);
+  - 2 are the inherited colour-match rule (Mew ex top/bottom, dE 23 and 24 against 22: a black sparkle top border against a grey-brown bottom);
+  - 1 is "edge varies" (Pikachu). Safety rules were not relaxed.
+- **Visual audit** (native resolution, private `exp2/audit/`): on the axes only M4 measures (30th Celebration mosaic and sparkle borders, the dark textured ex borders), its inner lines lie on the visible border-to-art transition. No interior feature was picked. This is development data and not ground truth.
 
 ## 8. Hybrid inference
 

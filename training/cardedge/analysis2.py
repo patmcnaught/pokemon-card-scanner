@@ -233,3 +233,37 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ------------------------------------------------------------------ seed ensemble (out-of-distribution signal)
+
+def _agree(a: dict, b: dict) -> str:
+    am, bm = a.get("status") == "measured", b.get("status") == "measured"
+    if am and bm:
+        return "agree" if abs(a["first_pct"] - b["first_pct"]) <= max(a["unc"], b["unc"]) + CW_MARGIN else "disagree"
+    if am != bm:
+        return "one measures"
+    return "both abstain"
+
+
+def seed_agreement_synth(rows: list[dict], a: str, b: str) -> dict:
+    """How often two independently trained seeds agree, and how the errors split by agreement."""
+    c, err = Counter(), defaultdict(list)
+    for r in rows:
+        for ax in r["axes"].values():
+            if ax["expected"] != "measure":
+                continue
+            k = _agree(ax["methods"][a], ax["methods"][b])
+            c[k] += 1
+            p = ax["methods"][a]
+            if p.get("status") == "measured" and p.get("err") is not None and np.isfinite(p["err"]):
+                err[k].append(abs(p["err"]))
+    return {"counts": dict(c), "error_of_first": {k: err_stats(v) for k, v in err.items()}}
+
+
+def seed_agreement_real(real_doc: dict, a: str, b: str) -> dict:
+    c = Counter()
+    for da, db in zip(real_doc["models"][a]["decoded"], real_doc["models"][b]["decoded"]):
+        for ax in ("left_right", "top_bottom"):
+            c[_agree(da["axes"][ax], db["axes"][ax])] += 1
+    return dict(c)

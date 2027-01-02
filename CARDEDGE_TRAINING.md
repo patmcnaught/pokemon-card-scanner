@@ -72,3 +72,31 @@ PYTHONPATH=. training/.venv/bin/python -m training.cardedge.train --name exp1 --
 ```
 
 Stop a run with Ctrl-C or `touch ~/pcs-private/cardedge/experiments/NAME/STOP` (saves `last.pt`), then continue with `--resume`. A resumed data stream starts at a new index range, so no side is reused.
+
+# Experiment 2 training (milestone 12.1)
+
+Same venv, hardware and optimiser configuration as Experiment 1 (AdamW 1e-3, 500 warm-up steps, cosine to 0, weight decay 1e-4, batch 32, loss weights cls 1, reg 1, line 2, vis 0.2, position losses ramped over the first 10%, gradient clip 10). What changed:
+- **Generator v2:** `synth2.py`, 0.76 s per side on one core.
+- **Shared representation:** `strips.represent`, 5 channels in float16 between processes.
+- **One stream for several candidates:** `train2.py` trains them on identical batches.
+- **Validation:** on the stored val2 set (1,000 v2 sides) and on the real development strips (monitoring only).
+- **Best checkpoint:** by val2 loss.
+
+| Run | Models (input, context) | Steps each | Data stream | Wall time | Throughput | Notes |
+|---|---|---|---|---|---|---|
+| `exp2-screen` | M1 lab3, M2 lum1, M3 geo3, M4 labgeo5 (M0 context) | 6,250 (200,000 strips) | data seed 0 | 42 min for all four | about 100 strips/s (GPU-bound, 4 models) | commit `854c818`; best = final for all |
+| `exp2-screen-m5` | M5 labgeo5, wide context (2,364,963 parameters) | 6,250 | data seed 0 (same batches as M1 to M4) | see CARDEDGE_EXPERIMENT_2.md | data-bound | exploratory |
+
+Resource use during the screening: MPS driver memory 4.4 GB, system free memory 69 to 89% (Ollama idle; Qwen4 unloaded after the critiques), 31 data workers, no thermal warning, no memory-pressure pause, 0 non-finite losses. Checkpoints: `~/pcs-private/cardedge/exp2/checkpoints/<run>/<model>/` (`best.pt`, `final.pt`, `last.pt`, one `step_XXXXXX.pt` per validation). Histories: `~/pcs-private/cardedge/exp2/experiments/<run>/history.jsonl`. Registry: `~/pcs-private/cardedge/exp2/registry/registry.json`.
+
+Reproduction:
+```
+cd ~/Projects/pcs-cardedge
+PYTHONPATH=. training/.venv/bin/python -m training.cardedge.dataset2 audit --out ~/pcs-private/cardedge/exp2/datasets/audit.json
+PYTHONPATH=. training/.venv/bin/python -m training.cardedge.dataset2 build --set val2 --out ~/pcs-private/cardedge/exp2/datasets/val2
+PYTHONPATH=. training/.venv/bin/python -m training.cardedge.forensics extract && ... extract-real32      # real strips (private)
+PYTHONPATH=. training/.venv/bin/python -m training.cardedge.train2 --name exp2-screen --models M1:lab3,M2:lum1,M3:geo3,M4:labgeo5 --steps 6250
+PYTHONPATH=. training/.venv/bin/python -m training.cardedge.prepare2 --out ~/pcs-private/cardedge/exp2/models.json M4=<ckpt> ...
+PYTHONPATH=. training/.venv/bin/python -m training.cardedge.evaluate2 synth|real --models ... --names ... --sets ... --out ...
+```
+Stop with Ctrl-C or `touch ~/pcs-private/cardedge/exp2/experiments/NAME/STOP`; continue with `--resume`.
