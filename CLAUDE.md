@@ -1,6 +1,8 @@
 # Pokemon card scanner: project instructions (always loaded; keep under ~1,500 tokens)
 
-Scans Pokemon cards on a Fujitsu fi-7160 (through a Windows PC), identifies them, grades condition and centering, manages inventory and prepares eBay listings. Sol runs the server and the local models. Next development track: **CardEdge** (centering and edge measurement), which has not started. See PROJECT_STATUS.md for its pending scope.
+Scans Pokemon cards on a Fujitsu fi-7160 (through a Windows PC), identifies them, grades condition and centering, manages inventory and prepares eBay listings. Sol runs the server and the local models.
+
+**This checkout is the CardEdge worktree** (`~/Projects/pcs-cardedge`, branch `dev/cardedge-v1`): milestone 12, CardEdge v1, our first custom-trained vision model (card edge and printed border detection). Branch-only research: not integrated, not deployed, disabled by default. Current state: PROJECT_STATUS.md; design CARDEDGE_DESIGN.md; results CARDEDGE_EVALUATION.md.
 
 ## Read on demand (do not read by default)
 
@@ -12,6 +14,7 @@ Scans Pokemon cards on a Fujitsu fi-7160 (through a Windows PC), identifies them
 | Deployment, ports, recovery | `DEPLOYMENT.md`, `RECOVERY.md` |
 | Local AI use | `LOCAL_AI_ROUTING.md` (routing), `LOCAL_AI_BENCHMARK_V2.md` (evidence) |
 | Topic detail | `ARCHITECTURE.md`, `CENTERING_CALIBRATION.md`, `PHYSICAL_FINGERPRINTING.md`, `IDENTIFICATION_ACCURACY.md`, `TEST_RESULTS.md` |
+| CardEdge | `CARDEDGE_DESIGN.md`, `CARDEDGE_DATASET.md`, `CARDEDGE_TRAINING.md`, `CARDEDGE_EVALUATION.md`, `CARDEDGE_INTEGRATION.md` |
 
 ## Safety boundaries (always)
 
@@ -27,5 +30,6 @@ Scans Pokemon cards on a Fujitsu fi-7160 (through a Windows PC), identifies them
 - Tests: `.venv/bin/python -m pytest -q` (the `testpaths` setting is `tests`). Browser checks need repeat runs before you trust them.
 - Label results honestly: hardware-tested / software-tested / simulated / unverified (TEST_RESULTS.md).
 - Held-out sets are used once; build a new disjoint set after fixes they informed.
-- Commit and push every small verified milestone on the working branch (`dev/sol-phase0-1`). Do not push to `master`.
+- Commit and push every small verified milestone on the working branch: **`dev/cardedge-v1` in this worktree** (`dev/sol-phase0-1` is the main line in `~/Projects/pokemon-card-scanner`). Do not merge either way and do not push to `master` without Patrick.
+- CardEdge training code runs only in the isolated venv `training/.venv` (`training/requirements.lock`; PyTorch is never added to the app venv): `cd training && .venv/bin/python -m pytest -q`, tools as `PYTHONPATH=. training/.venv/bin/python -m training.cardedge.<tool>`. App tests in this worktree: `../pokemon-card-scanner/.venv/bin/python -m pytest -q`. Datasets, checkpoints, exports and reports stay in `~/pcs-private/cardedge/`; never commit `*.pt` or `*.onnx`. No pretrained weights or outside images. Training is a supervised foreground job: no services, nothing that autostarts, nothing on mars.
 - At milestone end: update PROJECT_STATUS.md (short, current), put details in a milestone doc, add decisions to DECISIONS.md, and keep this file unchanged unless a boundary changes.

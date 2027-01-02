@@ -8,8 +8,9 @@ Every side is regenerated from its manifest entry and measured four ways on the 
   A  centering-v2 (unchanged application code) on the rendered scan
   B  CardEdge network lines (OpenCV DNN on the ONNX file: the planned production path)
   C  B plus full-resolution deterministic refinement
-  D  combined: C and A agreeing within max(U) + 0.5 points -> C; only C (U <= 2) -> C; only A -> A;
-     disagreement -> abstain for review
+  D  combined: C and A agreeing within max(U) + 0.5 points -> whichever states the lower uncertainty
+     (symmetric; changed before any test evaluation after the Qwen4 critique); only C (U <= 2) -> C;
+     only A -> A; disagreement -> abstain for review
 Sides whose geometry abstains count as abstentions for B, C and D (headline numbers always use
 every side of the set; section 7B of the brief). Nothing here tunes anything: the temperature
 comes from the validation set.
@@ -60,7 +61,8 @@ def _combine(a: dict, c: dict) -> dict:
     am, cm = a.get("status") == "measured", c.get("status") == "measured"
     if am and cm:
         if abs(a["first_pct"] - c["first_pct"]) <= max(a["unc"], c["unc"]) + 0.5:
-            return {**c, "source": "both agree"}
+            pick = c if c["unc"] <= a["unc"] else a
+            return {**pick, "source": "both agree: cardedge" if pick is c else "both agree: v2"}
         return {"status": "abstained", "why": "engines disagree (review)", "source": "disagree"}
     if cm and c["unc"] <= 2.0:
         return {**c, "source": "cardedge only"}

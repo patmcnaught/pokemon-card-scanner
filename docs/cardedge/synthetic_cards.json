@@ -1,0 +1,450 @@
+[
+ {
+  "label": "silver, copyright",
+  "spec_index": 900000,
+  "family": "modern_silver",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "silver, rule line",
+  "spec_index": 900001,
+  "family": "modern_silver",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "silver, thin border",
+  "spec_index": 900002,
+  "family": "modern_silver",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "silver, full copyright",
+  "spec_index": 900003,
+  "family": "modern_silver",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "modern yellow",
+  "spec_index": 900004,
+  "family": "modern_yellow",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "modern yellow, intruding art",
+  "spec_index": 900005,
+  "family": "modern_yellow",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "vintage yellow, thick",
+  "spec_index": 900006,
+  "family": "vintage_yellow",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "vintage yellow, holo",
+  "spec_index": 900007,
+  "family": "vintage_yellow",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "energy banner",
+  "spec_index": 900008,
+  "family": "energy",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "energy banner, tilt 0.9",
+  "spec_index": 900009,
+  "family": "energy",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "textured glitter",
+  "spec_index": 900010,
+  "family": "textured",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "textured holo",
+  "spec_index": 900011,
+  "family": "textured",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "gold metallic",
+  "spec_index": 900012,
+  "family": "gold_metallic",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "gold, deco frame",
+  "spec_index": 900013,
+  "family": "gold_metallic",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "white border",
+  "spec_index": 900014,
+  "family": "white_border",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "dark border",
+  "spec_index": 900015,
+  "family": "dark_border",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "blue back",
+  "spec_index": 900016,
+  "family": "back",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "blue back, rotated",
+  "spec_index": 900017,
+  "family": "back",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "blue back, off-centre",
+  "spec_index": 900018,
+  "family": "back",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "print tilt -1.0",
+  "spec_index": 900019,
+  "family": "modern_yellow",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "tilt 0.8 + edge skew",
+  "spec_index": 900020,
+  "family": "modern_silver",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "miscut (clipped)",
+  "spec_index": 900021,
+  "family": "modern_yellow",
+  "negative": "miscut",
+  "edge_states": {
+   "left": "clipped",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "abstain: printed border clipped by the cut (miscut)",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "miscut (clipped)",
+  "spec_index": 900022,
+  "family": "modern_silver",
+  "negative": "miscut",
+  "edge_states": {
+   "left": "clipped",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "abstain: printed border clipped by the cut (miscut)",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "full art (borderless)",
+  "spec_index": 900023,
+  "family": "full_art",
+  "negative": "image_clip",
+  "edge_states": {
+   "left": "absent",
+   "right": "absent",
+   "top": "absent",
+   "bottom": "absent"
+  },
+  "expected": {
+   "left_right": "abstain: card clipped by the image edge",
+   "top_bottom": "abstain: card clipped by the image edge"
+  }
+ },
+ {
+  "label": "full art, holo",
+  "spec_index": 900024,
+  "family": "full_art",
+  "negative": null,
+  "edge_states": {
+   "left": "absent",
+   "right": "absent",
+   "top": "absent",
+   "bottom": "absent"
+  },
+  "expected": {
+   "left_right": "abstain: borderless",
+   "top_bottom": "abstain: borderless"
+  }
+ },
+ {
+  "label": "image clipped (negative)",
+  "spec_index": 900025,
+  "family": "modern_yellow",
+  "negative": "image_clip",
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "abstain: card clipped by the image edge",
+   "top_bottom": "abstain: card clipped by the image edge"
+  }
+ },
+ {
+  "label": "OOD: colour + halftone",
+  "spec_index": 900026,
+  "family": "ood_colour_halftone",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ },
+ {
+  "label": "dust, streaks, jpeg",
+  "spec_index": 900027,
+  "family": "modern_yellow",
+  "negative": null,
+  "edge_states": {
+   "left": "valid",
+   "right": "valid",
+   "top": "valid",
+   "bottom": "valid"
+  },
+  "expected": {
+   "left_right": "measure",
+   "top_bottom": "measure"
+  }
+ }
+]
