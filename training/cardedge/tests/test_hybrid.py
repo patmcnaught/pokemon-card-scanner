@@ -44,3 +44,11 @@ def test_fallback_policy_prefers_cardedge_and_labels_the_fallback():
     assert r["source"] == "v2 fallback" and "too few" in r["reason"]
     with pytest.raises(ValueError):
         combine(A(), A(), policy="other")
+
+
+def test_catalog_full_art_goes_to_review():
+    v2 = {"status": "abstained", "why": "left: full-art card (the catalog image shows no printed border): judge by eye"}
+    ce = {"status": "measured", "first_pct": 46.1, "unc": 0.4}
+    r = combine(v2, ce, policy="conservative")
+    assert r["status"] == "review" and "full art" in r["reason"]
+    assert combine(v2, ce, policy="fallback")["status"] == "measured"      # D has no cross-check by design

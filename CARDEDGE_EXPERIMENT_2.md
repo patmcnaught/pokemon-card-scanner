@@ -4,6 +4,8 @@ Branch `dev/cardedge-v1`, worktree `~/Projects/pcs-cardedge`, started from `772c
 
 Sections 1 to 6 and 9 were written **before** any candidate training (the plan). Results are added in sections 7 and 8 afterwards, and any change to the plan is marked as such.
 
+**Outcome in brief.** The synthetic-to-real failure of Experiment 1 is fixed on the development scans. The selected model, F1 (M0's architecture and input, trained on generator v2), measures 163 of 176 real development axes (Experiment 1's M0: 45; centering-v2: 134). It is repeatable on 77 of 78 repeat pairs, and an independent-seed replicate (S1) measures 162. On the final synthetic test it reaches 98.3% eligible coverage, MAE 0.051 and p95 0.143 points, and measures 0 of 236 full-art axes. None of this is physical accuracy: the real cards have no ground truth, and they are development data that drove the selection. Nothing is deployed.
+
 ## 1. Question and scope
 
 Experiment 1 trained CardEdge-M0 on procedural cards. It was strong on synthetic data (94.9% coverage, p95 0.096 points) but measured only 22 and 23 of 88 real development axes (centering-v2: 66 and 68). Experiment 2 asks why, and whether a better generator, a different input representation or a targeted model change fixes it. Research: CARDEDGE_RESEARCH.md.
@@ -139,6 +141,10 @@ Recorded after the two critiques and before any screening result existed:
 6. **M5 is exploratory.** Its change is chosen from the screening evidence, so it is reported separately from the controlled M1 to M4 comparison.
 7. **Stress sets are diagnostic only.** They do not enter the selection.
 
+### 6.2 Amendment after the results (hybrid policy only; labelled as post hoc)
+
+The conservative hybrid (section 8, `app/services/cardedge/hybrid.py`) now sends a CardEdge-only result to review when centering-v2 abstained because the catalog marks the card full art. Reason: on a real 30th Celebration full-art card, every v2-trained model measures a frame that the catalog calls borderless (section 7.6). The catalog carries information CardEdge does not have. This change can only move results from "measured" to "review": it changes no model, no selection and no safety threshold, and it applies to 3 of the 176 real axes. Numbers are reported with it. Without it, the conservative hybrid would measure 162 axes with 6 reviews.
+
 ## 7. Results
 
 ### 7.1 Stage 1 screening (M1 to M4 on one stream; 6,250 steps each)
@@ -212,9 +218,274 @@ Both pass every automatic gate and lie within 4 real axes, so the first tie-brea
 - the miscut rule is a load-bearing safety net and must not be relaxed;
 - repeat-scan disagreement is a useful real-time warning (section 8).
 
+### 7.3 Stage 3: independent replicate (S1)
+
+Run `exp2-seed`: F1's configuration (M1, CIELAB input, M0 context) with a new initialisation seed and a new data stream (data seed 1). Commit `3a32d2e` (training code identical to Stage 2's `c33a16d`), 02:59 to 05:21 on 2027-01-02: 2 hours 21 minutes. Best = final. T 0.227 (even-side inside-95% 95.2%), ONNX parity 2.7e-5.
+
+| | sel2 coverage | MAE | p95 | Conf. wrong | False meas. | Full art measured | Banner cov. / conf. wrong | Real axes | Repeatable | Over 2 pt from v2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| F1 | 93.1% | 0.050 | 0.144 | 1 | 0/176 | 0/136 | 96.5% / 0 | 163 (82 / 81) | 77/78 | 0 |
+| S1 | 92.8% | 0.049 | 0.144 | 2 | 0/176 | 0/136 | 97.0% / 0 | 162 (82 / 80) | 78/78 | 0 |
+
+S1 passes every safety gate and differs from F1 by 1 real axis, against the pre-set limit of 8 (amendment 5). **By the rule fixed in advance, the improvement is robust to the initialisation and data seeds.** Two seeds are a minimal replicate (a fair point from the final critique, section 10). The spread across more seeds is not known.
+
+**Where the two seeds differ** (170 real axes with geometry; a signal, not accuracy): agree on 159, disagree on 2, one measures and the other abstains on 3, both abstain on 6.
+- Disagree: Lucario front top/bottom (F1 60.2 ± 0.8, S1 58.9 ± 0.6, v2 59.8 ± 1.6); Mewtwo ex 157/128 front top/bottom on scan 165012 (F1 45.3 ± 1.8, S1 42.6 ± 0.5; v2 abstains as catalog full art).
+- One measures: Marnie's Grimmsnarl front top/bottom on both scans (F1 51.7 and 51.9; S1 abstains, edge varies or too little support; v2 abstains, text inside the border); Mewtwo ex 157/128 top/bottom on scan 141349 (S1 42.6, F1 abstains).
+
+On synthetic test2, the seeds agree on 3,469 of 3,677 axes that should be measured. F1's largest error on agreed axes is 3.0 points (p95 0.143). The 2 axes where they disagree carry F1 errors of 0.3 and **8.2** points, including F1's worst test2 error. Seed disagreement is therefore a useful out-of-distribution signal (used by the "conservative+seed" hybrid in section 8). It is not a guarantee: most confidently wrong results occur where the seeds agree.
+
+### 7.4 Final synthetic test (test2, evaluated once after selection)
+
+2,000 generator-v2 sides never seen during development or selection; every method on identical pixels through ONNX in OpenCV DNN. **Coverage** counts every axis that should be measured, with shared geometry failures as CardEdge abstentions. **Eligible coverage** excludes the sides where shared geometry failed (100 sides, 139 axes). Confidently wrong: |error| > U + 0.5 points.
+
+| Method | Coverage | Eligible coverage | Review | MAE | median | RMSE | p95 | p99 | max | Conf. wrong | False meas. | Inside 95% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A centering-v2 | 58.2% | - | 0 | 0.323 | 0.070 | 1.730 | 0.598 | 5.571 | 22.8 | 40 | 0/323 | 0.977 |
+| B M0 (v1, frozen) | 40.4% | 42.0% | 0 | 0.325 | 0.053 | 1.453 | 1.197 | 6.905 | 28.3 | 83 | 1/323 | 0.553 |
+| M1 lab3 (6,250) | 94.4% | 98.1% | 0 | 0.090 | 0.038 | 0.764 | 0.195 | 0.464 | 38.8 | 13 | 2/323 | 0.951 |
+| M2 lum1 (6,250) | 93.7% | 97.4% | 0 | 0.094 | 0.040 | 0.617 | 0.229 | 0.573 | 27.0 | 16 | 3/323 | 0.939 |
+| M3 geo3 (6,250) | 93.8% | 97.5% | 0 | 0.089 | 0.039 | 0.609 | 0.206 | 0.543 | 27.3 | 15 | 3/323 | 0.945 |
+| M4 labgeo5 (6,250) | 94.0% | 97.7% | 0 | 0.069 | 0.037 | 0.318 | 0.183 | 0.360 | 13.0 | 10 | 3/323 | 0.940 |
+| M5 wide (6,250) | 94.3% | 98.0% | 0 | 0.077 | 0.041 | 0.251 | 0.216 | 0.489 | 7.6 | 14 | 3/323 | 0.951 |
+| **F1 lab3 (25,000, selected)** | 94.6% | 98.3% | 0 | 0.051 | 0.031 | 0.167 | 0.143 | 0.285 | 8.2 | 6 | 3/323 | 0.944 |
+| F4 labgeo5 (25,000) | 94.7% | 98.4% | 0 | 0.050 | 0.031 | 0.101 | 0.150 | 0.297 | 2.4 | 5 | 2/323 | 0.944 |
+| S1 lab3 (25,000, seed 2) | 94.7% | 98.4% | 0 | 0.047 | 0.026 | 0.111 | 0.141 | 0.271 | 2.7 | 5 | 2/323 | 0.950 |
+| D: F1 then v2 | 95.2% | 99.0% | 0 | 0.091 | 0.031 | 0.847 | 0.153 | 0.359 | 21.5 | 15 | 3/323 | 0.941 |
+| E: conservative F1 + v2 | 94.4% | 98.1% | 31 | 0.091 | 0.031 | 0.850 | 0.151 | 0.351 | 21.5 | 15 | 3/323 | 0.942 |
+
+Geometry, lines and runtime on test2 (lines against the truth in mm over 10 to 90% of each edge; network time per side for four edges on one contended CPU core):
+
+| Model | Outer line p95 (mm) | Inner line p95 (mm) | Inner max (mm) | Tilt error p95 (deg) | Worst local centering p95 / max (points) | Network s per side | ONNX size |
+|---|---|---|---|---|---|---|---|
+| M0 | 0.034 | 1.197 | 5.60 | 0.0486 | 1.525 / 27.8 | 0.31 | 5.5 MB |
+| M1 | 0.021 | 0.021 | 5.68 | 0.0137 | 0.289 / 18.9 | 0.31 | 5.5 MB |
+| M2 | 0.019 | 0.027 | 3.57 | 0.0197 | 0.330 / 13.3 | 0.31 | 5.5 MB |
+| M3 | 0.019 | 0.026 | 3.57 | 0.0177 | 0.310 / 9.6 | 0.31 | 5.5 MB |
+| M4 | 0.020 | 0.021 | 3.56 | 0.0144 | 0.267 / 12.9 | 0.31 | 5.5 MB |
+| M5 | 0.021 | 0.025 | 3.54 | 0.0204 | 0.314 / 12.3 | 0.33 | 9.5 MB |
+| F1 | 0.018 | 0.016 | 3.59 | 0.0095 | 0.212 / 6.8 | 0.31 | 5.5 MB |
+| F4 | 0.018 | 0.017 | 3.59 | 0.0103 | 0.215 / 4.0 | 0.31 | 5.5 MB |
+| S1 | 0.017 | 0.016 | 3.58 | 0.0103 | 0.202 / 3.5 | 0.31 | 5.5 MB |
+
+Shared geometry and strips 0.42 s per side, decoding 8 ms, centering-v2 0.42 s, peak worker memory 3.1 GB with all nine networks loaded; measured with 31 workers in parallel (contended CPU).
+
+F1 abstention reasons on test2 (axes that should be measured): {'geometry failed': 139, 'too few columns': 10, 'edge varies': 9, 'support in one half': 22, 'border colours differ': 9, 'no printed border': 5, 'too little support': 3, 'uncertainty too large': 1}
+
+Shared geometry and strips took 0.42 s per side, decoding 8 ms and centering-v2 0.42 s. Peak worker memory was 3.1 GB with all nine networks loaded. Timings were taken with 31 workers in parallel, so they are upper bounds. F1's test2 abstentions on axes that should be measured: geometry failed 139, support in one half 22, too few columns 10, edge varies 9, border colours differ 9, no printed border 5, too little support 3, uncertainty too large 1.
+
+**Against the synthetic targets** (F1): eligible coverage 98.3% (target at least 95%), MAE 0.051 (under 0.30), p95 0.143 (under 1.0), full-art false measurements 0 of 236 on test2 and 0 of 400 on the full-art stress set (target 0). All met. Coverage including geometry failures is 94.6%.
+
+**What test2 adds to the selection evidence:**
+- **The selected F1 is not the best candidate on test2 tails.** F4 and S1 have smaller RMSE (0.101 and 0.111 against 0.167) and maximum error (2.4 and 2.7 against 8.2). The tie-break on sel2 p95 (0.144 against 0.147) could not see this, and the difference comes from one side (test2 553: a thin neutral halftone border where F1's inner line slants into the adjacent band; S1 disagrees there). The safety gates are met by all three.
+- **Longer training helps synthetic accuracy.** On test2, M1 at 6,250 steps has p95 0.195, RMSE 0.764 and 13 confidently wrong. F1 (the same configuration at 25,000 steps) has 0.143, 0.167 and 6.
+- **Matched 25,000 steps** (amendment 4): M0 (generator v1) against F1 (generator v2), same architecture, input and schedule. test2 coverage 40.4% against 94.6%, confidently wrong 83 against 6. Real axes: 45 against 163.
+- **Hybrids add coverage but import centering-v2's errors on synthetic data** (section 8).
+
+### 7.5 Stress, out-of-distribution and cross-generator sets (diagnostic only)
+
+**Generator v2 stress sets** (coverage / p95 / confidently wrong / false measurements):
+
+| Condition (200 sides) | Geometry failed | centering-v2 | M0 | F1 | S1 | F4 |
+|---|---|---|---|---|---|---|
+| back | 3 | 66% / 0.24 / 0 / 0 | 14% / 0.29 / 0 / 0 | 99% / 0.08 / 0 / 0 | 99% / 0.08 / 0 / 0 | 99% / 0.08 / 0 / 0 |
+| blur | 7 | 62% / 0.50 / 1 / 0 | 42% / 0.73 / 9 / 0 | 96% / 0.20 / 0 / 0 | 96% / 0.19 / 0 / 0 | 96% / 0.23 / 0 / 0 |
+| dark border | 58 | 48% / 0.85 / 3 / 0 | 17% / 3.29 / 4 / 0 | 71% / 0.13 / 0 / 0 | 71% / 0.15 / 0 / 0 | 71% / 0.12 / 0 / 0 |
+| decoys | 10 | 40% / 0.63 / 0 / 0 | 45% / 1.42 / 16 / 0 | 96% / 0.17 / 1 / 0 | 96% / 0.14 / 1 / 0 | 96% / 0.20 / 0 / 0 |
+| energy | 5 | 58% / 0.69 / 0 / 0 | 38% / 0.66 / 6 / 0 | 99% / 0.17 / 1 / 0 | 98% / 0.17 / 0 / 0 | 98% / 0.16 / 0 / 0 |
+| full art | 3 | 0% / - / 0 / 0 | 0% / - / 0 / 0 | 0% / - / 0 / 0 | 0% / - / 0 / 0 | 0% / - / 0 / 0 |
+| gold metallic | 6 | 68% / 0.45 / 2 / 0 | 50% / 0.57 / 9 / 0 | 98% / 0.15 / 0 / 0 | 99% / 0.13 / 0 / 0 | 99% / 0.14 / 0 / 0 |
+| isoluminant | 5 | 74% / 0.28 / 1 / 0 | 33% / 0.18 / 1 / 0 | 100% / 0.14 / 0 / 0 | 99% / 0.13 / 0 / 0 | 100% / 0.13 / 0 / 0 |
+| low contrast | 15 | 46% / 8.16 / 70 / 0 | 54% / 1.35 / 12 / 0 | 90% / 0.18 / 5 / 3 | 90% / 0.19 / 3 / 3 | 90% / 0.18 / 5 / 3 |
+| modern silver | 3 | 67% / 0.73 / 5 / 0 | 94% / 0.30 / 8 / 0 | 99% / 0.16 / 0 / 0 | 99% / 0.13 / 0 / 0 | 99% / 0.15 / 0 / 0 |
+| modern yellow | 2 | 65% / 0.44 / 3 / 0 | 52% / 0.46 / 8 / 0 | 99% / 0.15 / 1 / 0 | 99% / 0.13 / 2 / 0 | 98% / 0.13 / 0 / 0 |
+| multi nuisance | 15 | 10% / 1.60 / 1 / 0 | 28% / 2.73 / 6 / 0 | 91% / 0.28 / 0 / 0 | 91% / 0.30 / 1 / 0 | 91% / 0.30 / 0 / 0 |
+| negatives | 68 | 67% / 0.56 / 3 / 2 | 38% / 1.13 / 6 / 3 | 97% / 0.12 / 5 / 5 | 97% / 0.16 / 4 / 4 | 98% / 0.20 / 5 / 5 |
+| print texture | 8 | 54% / 0.65 / 5 / 0 | 36% / 5.25 / 18 / 0 | 97% / 0.14 / 1 / 0 | 96% / 0.16 / 0 / 0 | 95% / 0.15 / 1 / 0 |
+| rotation | 8 | 59% / 0.61 / 4 / 0 | 38% / 1.50 / 11 / 0 | 96% / 0.14 / 1 / 0 | 96% / 0.13 / 1 / 0 | 96% / 0.16 / 1 / 0 |
+| sharpen | 17 | 51% / 1.53 / 9 / 0 | 47% / 0.24 / 1 / 0 | 91% / 0.15 / 0 / 0 | 91% / 0.13 / 0 / 0 | 91% / 0.17 / 0 / 0 |
+| textured | 22 | 48% / 0.61 / 4 / 0 | 33% / 0.47 / 5 / 0 | 90% / 0.14 / 0 / 0 | 90% / 0.14 / 1 / 0 | 90% / 0.14 / 1 / 1 |
+| thick | 11 | 51% / 0.34 / 1 / 1 | 50% / 0.27 / 7 / 0 | 96% / 0.07 / 1 / 0 | 96% / 0.07 / 1 / 0 | 96% / 0.07 / 1 / 0 |
+| thin | 11 | 52% / 0.99 / 3 / 0 | 30% / 2.68 / 9 / 0 | 91% / 0.29 / 0 / 0 | 91% / 0.30 / 1 / 0 | 91% / 0.37 / 1 / 0 |
+| tilt | 3 | 4% / 0.85 / 0 / 0 | 44% / 1.22 / 10 / 0 | 96% / 0.13 / 0 / 0 | 96% / 0.15 / 0 / 0 | 97% / 0.14 / 0 / 0 |
+| unseen colour | 6 | 64% / 0.63 / 6 / 0 | 6% / 2.18 / 3 / 0 | 82% / 0.18 / 1 / 0 | 71% / 0.15 / 0 / 0 | 84% / 0.18 / 0 / 0 |
+| vintage yellow | 2 | 68% / 0.31 / 1 / 0 | 69% / 0.20 / 6 / 0 | 100% / 0.09 / 0 / 0 | 100% / 0.07 / 0 / 0 | 100% / 0.09 / 0 / 0 |
+| white border | 1 | 65% / 0.46 / 3 / 0 | 73% / 0.32 / 7 / 0 | 99% / 0.15 / 0 / 0 | 99% / 0.12 / 0 / 0 | 99% / 0.14 / 0 / 0 |
+
+- Every method abstains on every full-art axis.
+- **Dark borders** are limited by the shared geometry, which fails on 58 of 200 sides. On sides with geometry, F1 measures nearly everything. Geometry on dark borders is the largest remaining coverage limit, and it is not part of the network.
+- **Low contrast** is the weakest condition for CardEdge: 5 confidently wrong and 3 of 13 false measurements. centering-v2 is far worse there (70 confidently wrong, p95 8.2).
+- **Unseen colour** (the held-out hue band) is where the seeds differ most (F1 82%, S1 71%), with no confidently wrong result for S1 and one for F1.
+
+**Out-of-distribution sets** (materials and hue never generated in training):
+
+*ood2: 500 sides, shared geometry failed on 53.*
+
+| Method | Coverage | Eligible coverage | Review | MAE | median | RMSE | p95 | p99 | max | Conf. wrong | False meas. | Inside 95% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A centering-v2 | 55.3% | - | 0 | 0.351 | 0.087 | 1.574 | 0.711 | 8.570 | 16.9 | 11 | 0/78 | 0.967 |
+| B M0 (v1, frozen) | 31.0% | 34.3% | 0 | 0.403 | 0.076 | 1.575 | 1.214 | 6.957 | 14.6 | 23 | 0/78 | 0.448 |
+| M1 lab3 (6,250) | 86.2% | 95.4% | 0 | 0.110 | 0.060 | 0.193 | 0.380 | 0.787 | 1.5 | 6 | 0/78 | 0.852 |
+| M2 lum1 (6,250) | 82.2% | 91.0% | 0 | 0.186 | 0.086 | 0.493 | 0.601 | 1.287 | 7.2 | 11 | 0/78 | 0.786 |
+| M3 geo3 (6,250) | 84.1% | 93.0% | 0 | 0.161 | 0.078 | 0.414 | 0.501 | 1.260 | 7.7 | 12 | 0/78 | 0.805 |
+| M4 labgeo5 (6,250) | 84.4% | 93.4% | 0 | 0.154 | 0.062 | 0.910 | 0.389 | 0.823 | 19.7 | 4 | 0/78 | 0.817 |
+| M5 wide (6,250) | 83.6% | 92.6% | 0 | 0.178 | 0.068 | 1.192 | 0.395 | 0.917 | 26.6 | 6 | 0/78 | 0.851 |
+| **F1 lab3 (25,000, selected)** | 82.9% | 91.7% | 0 | 0.097 | 0.051 | 0.165 | 0.372 | 0.626 | 1.2 | 4 | 0/78 | 0.819 |
+| F4 labgeo5 (25,000) | 83.9% | 92.9% | 0 | 0.098 | 0.052 | 0.172 | 0.358 | 0.714 | 1.3 | 4 | 0/78 | 0.819 |
+| S1 lab3 (25,000, seed 2) | 83.3% | 92.2% | 0 | 0.094 | 0.049 | 0.161 | 0.333 | 0.583 | 1.2 | 3 | 0/78 | 0.812 |
+| D: F1 then v2 | 87.4% | 96.8% | 0 | 0.175 | 0.055 | 1.012 | 0.430 | 0.823 | 16.9 | 8 | 0/78 | 0.821 |
+| E: conservative F1 + v2 | 86.7% | 95.9% | 7 | 0.175 | 0.055 | 1.016 | 0.430 | 0.825 | 16.9 | 8 | 0/78 | 0.821 |
+
+Under this shift, calibration degrades. F1's 95% intervals contain only 81.9% of errors (94.4% in distribution), although the errors stay small (p95 0.37, max 1.2). Real cards with unusual materials may need the same inflation. This is a deployment risk, not a solved problem.
+
+**Cross-generator: Experiment 1's generator v1 sets** (never used to train any v2 model; in distribution for M0):
+
+*v1 test: 2,000 sides, shared geometry failed on 30.*
+
+| Method | Coverage | Eligible coverage | Review | MAE | median | RMSE | p95 | p99 | max | Conf. wrong | False meas. | Inside 95% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A centering-v2 | 54.0% | - | 0 | 0.397 | 0.045 | 1.960 | 0.747 | 12.805 | 22.9 | 64 | 0/254 | 0.966 |
+| B M0 (v1, frozen) | 94.9% | 95.0% | 0 | 0.081 | 0.014 | 0.613 | 0.096 | 1.885 | 13.3 | 53 | 1/254 | 0.912 |
+| M1 lab3 (6,250) | 91.0% | 91.1% | 0 | 0.146 | 0.048 | 1.040 | 0.249 | 0.866 | 26.0 | 30 | 8/254 | 0.895 |
+| M2 lum1 (6,250) | 97.2% | 97.3% | 0 | 0.113 | 0.043 | 0.832 | 0.232 | 0.625 | 31.1 | 28 | 7/254 | 0.898 |
+| M3 geo3 (6,250) | 97.1% | 97.2% | 0 | 0.088 | 0.039 | 0.429 | 0.218 | 0.492 | 12.2 | 23 | 7/254 | 0.919 |
+| M4 labgeo5 (6,250) | 89.9% | 90.0% | 0 | 0.185 | 0.044 | 1.292 | 0.243 | 2.850 | 29.3 | 50 | 8/254 | 0.870 |
+| M5 wide (6,250) | 91.9% | 92.0% | 0 | 0.140 | 0.049 | 1.113 | 0.235 | 0.508 | 30.1 | 27 | 7/254 | 0.914 |
+| **F1 lab3 (25,000, selected)** | 96.7% | 96.8% | 0 | 0.093 | 0.040 | 0.775 | 0.194 | 0.346 | 31.5 | 20 | 9/254 | 0.882 |
+| F4 labgeo5 (25,000) | 96.4% | 96.5% | 0 | 0.064 | 0.032 | 0.342 | 0.166 | 0.302 | 14.4 | 13 | 7/254 | 0.914 |
+| S1 lab3 (25,000, seed 2) | 96.1% | 96.2% | 0 | 0.087 | 0.028 | 0.704 | 0.177 | 0.399 | 23.3 | 23 | 9/254 | 0.916 |
+| D: F1 then v2 | 97.3% | 97.4% | 0 | 0.140 | 0.040 | 1.101 | 0.203 | 0.451 | 31.5 | 35 | 9/254 | 0.878 |
+| E: conservative F1 + v2 | 95.8% | 95.9% | 56 | 0.129 | 0.039 | 1.055 | 0.199 | 0.372 | 31.5 | 31 | 9/254 | 0.879 |
+
+*v1 OOD: 1,000 sides, shared geometry failed on 7.*
+
+| Method | Coverage | Eligible coverage | Review | MAE | median | RMSE | p95 | p99 | max | Conf. wrong | False meas. | Inside 95% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A centering-v2 | 68.1% | - | 0 | 0.514 | 0.061 | 2.622 | 0.434 | 17.187 | 22.5 | 35 | 0/54 | 0.974 |
+| B M0 (v1, frozen) | 0.1% | 0.1% | 0 | 10.227 | 10.227 | 10.276 | 11.130 | 11.210 | 11.2 | 2 | 0/54 | 0.000 |
+| M1 lab3 (6,250) | 77.1% | 77.1% | 0 | 0.121 | 0.090 | 0.215 | 0.320 | 0.544 | 5.4 | 5 | 1/54 | 0.793 |
+| M2 lum1 (6,250) | 88.3% | 88.3% | 0 | 0.374 | 0.157 | 1.434 | 0.873 | 4.625 | 23.1 | 68 | 1/54 | 0.711 |
+| M3 geo3 (6,250) | 89.8% | 89.8% | 0 | 0.365 | 0.144 | 1.262 | 0.954 | 5.613 | 20.9 | 83 | 1/54 | 0.740 |
+| M4 labgeo5 (6,250) | 77.8% | 77.8% | 0 | 0.126 | 0.092 | 0.185 | 0.348 | 0.693 | 1.9 | 4 | 2/54 | 0.744 |
+| M5 wide (6,250) | 86.5% | 86.5% | 0 | 0.144 | 0.100 | 0.212 | 0.410 | 0.871 | 1.4 | 4 | 0/54 | 0.769 |
+| **F1 lab3 (25,000, selected)** | 71.3% | 71.3% | 0 | 0.106 | 0.081 | 0.144 | 0.292 | 0.407 | 1.4 | 1 | 1/54 | 0.705 |
+| F4 labgeo5 (25,000) | 76.8% | 76.8% | 0 | 0.104 | 0.075 | 0.190 | 0.268 | 0.455 | 4.4 | 2 | 0/54 | 0.724 |
+| S1 lab3 (25,000, seed 2) | 72.5% | 72.5% | 0 | 0.107 | 0.078 | 0.146 | 0.306 | 0.454 | 0.6 | 0 | 0/54 | 0.682 |
+| D: F1 then v2 | 89.3% | 89.3% | 0 | 0.273 | 0.081 | 1.651 | 0.328 | 7.730 | 20.1 | 19 | 1/54 | 0.754 |
+| E: conservative F1 + v2 | 88.4% | 88.4% | 18 | 0.274 | 0.080 | 1.659 | 0.328 | 9.465 | 20.1 | 19 | 1/54 | 0.753 |
+
+*v1 energy stress: 500 sides, shared geometry failed on 3.*
+
+| Method | Coverage | Eligible coverage | Review | MAE | median | RMSE | p95 | p99 | max | Conf. wrong | False meas. | Inside 95% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A centering-v2 | 62.0% | - | 0 | 0.570 | 0.033 | 2.669 | 0.805 | 15.697 | 18.7 | 22 | 0/23 | 0.962 |
+| B M0 (v1, frozen) | 77.6% | 77.6% | 0 | 0.690 | 0.018 | 2.172 | 4.785 | 11.790 | 16.7 | 122 | 1/23 | 0.763 |
+| M1 lab3 (6,250) | 96.0% | 96.0% | 0 | 0.087 | 0.053 | 0.232 | 0.243 | 0.464 | 5.6 | 5 | 3/23 | 0.886 |
+| M2 lum1 (6,250) | 92.2% | 92.2% | 0 | 0.177 | 0.053 | 0.866 | 0.346 | 2.775 | 14.0 | 18 | 4/23 | 0.840 |
+| M3 geo3 (6,250) | 92.2% | 92.2% | 0 | 0.152 | 0.054 | 0.691 | 0.350 | 1.343 | 14.0 | 14 | 3/23 | 0.862 |
+| M4 labgeo5 (6,250) | 95.9% | 95.9% | 0 | 0.086 | 0.043 | 0.439 | 0.232 | 0.399 | 12.6 | 5 | 3/23 | 0.885 |
+| M5 wide (6,250) | 96.5% | 96.5% | 0 | 0.082 | 0.051 | 0.192 | 0.237 | 0.388 | 3.7 | 7 | 4/23 | 0.923 |
+| **F1 lab3 (25,000, selected)** | 97.0% | 97.0% | 0 | 0.069 | 0.042 | 0.114 | 0.213 | 0.359 | 1.7 | 2 | 2/23 | 0.867 |
+| F4 labgeo5 (25,000) | 97.0% | 97.0% | 0 | 0.055 | 0.031 | 0.128 | 0.165 | 0.309 | 2.9 | 3 | 2/23 | 0.936 |
+| S1 lab3 (25,000, seed 2) | 97.0% | 97.0% | 0 | 0.047 | 0.025 | 0.077 | 0.168 | 0.293 | 0.6 | 2 | 2/23 | 0.921 |
+| D: F1 then v2 | 97.9% | 97.9% | 0 | 0.150 | 0.042 | 1.043 | 0.225 | 0.413 | 15.4 | 8 | 2/23 | 0.862 |
+| E: conservative F1 + v2 | 96.0% | 96.0% | 18 | 0.150 | 0.042 | 1.052 | 0.224 | 0.407 | 15.4 | 8 | 2/23 | 0.861 |
+
+- On v1's own test set, M0 keeps the best p95 (0.096, in distribution), but F1 has more coverage (96.7% against 94.9%) and fewer confidently wrong results (20 against 53).
+- On v1's out-of-distribution set, M0 measures 0.1% and every v2 model measures 71 to 90%.
+- **Colour-free inputs are less safe under shift.** On v1's out-of-distribution set, M2 (lightness) and M3 (lightness and gradients) are confidently wrong 68 and 83 times, against 0 to 5 for every colour model (M1, M4, M5, F1, F4, S1). Prompted by the final critique (section 10), this corrects the screening summary in 7.1: input representation barely changes real coverage, but it matters for safety under shift.
+
+### 7.6 Real development scans: every candidate (final evaluation)
+
+22 cards scanned twice (development data; no ground truth; float32 strips). "Minus v2" is the paired difference in axes measured, with a 95% bootstrap interval resampling the 22 physical cards. k95 is the factor by which stated intervals must grow to contain 95% of repeat-scan differences (repeat) or of differences from centering-v2 (v2). Both are lower bounds on what real accuracy would need: repeatability misses shared bias, and v2 is not truth.
+
+| Method | Axes (141349 / 165012, of 88) | Total (of 176) | front L/R | front T/B | back L/R | back T/B | Repeatable | Within 1 pt of v2 | Over 2 pt | Only CardEdge | Odd / even cards | Minus v2 (95% interval) | Repeat k95 | v2 k95 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| centering-v2 | 66 / 68 | 134 | 31 | 18 | 41 | 44 | 65/65 | | | | | | | |
+| M0 | 22 / 23 | 45 | 19 | 16 | 0 | 10 | 18/19 | 38/38 | 0 | 7 | 21 / 24 | -89 (-106 to -73) | 0.97 | 0.60 |
+| M1 | 82 / 80 | 162 | 37 | 37 | 44 | 44 | 76/78 | 126/129 | 0 | 33 | 82 / 80 | +28 (15 to 42) | 0.60 | 0.63 |
+| M2 | 82 / 79 | 161 | 35 | 38 | 44 | 44 | 74/77 | 118/128 | 2 | 33 | 81 / 80 | +27 (13 to 41) | 0.91 | 1.68 |
+| M3 | 83 / 80 | 163 | 37 | 39 | 43 | 44 | 74/78 | 119/128 | 3 | 35 | 83 / 80 | +29 (15 to 44) | 0.87 | 1.30 |
+| M4 | 83 / 81 | 164 | 37 | 39 | 44 | 44 | 77/79 | 126/129 | 0 | 35 | 84 / 80 | +30 (16 to 45) | 0.90 | 0.77 |
+| M5 | 83 / 81 | 164 | 37 | 39 | 44 | 44 | 79/79 | 123/129 | 0 | 35 | 84 / 80 | +30 (16 to 45) | 0.69 | 0.83 |
+| F1 | 82 / 81 | 163 | 37 | 38 | 44 | 44 | 77/78 | 118/129 | 0 | 34 | 83 / 80 | +29 (16 to 43) | 0.57 | 1.22 |
+| F4 | 82 / 80 | 162 | 38 | 36 | 44 | 44 | 77/79 | 118/129 | 1 | 33 | 82 / 80 | +28 (14 to 42) | 0.73 | 1.18 |
+| S1 | 82 / 80 | 162 | 37 | 37 | 44 | 44 | 78/78 | 121/129 | 0 | 33 | 82 / 80 | +28 (15 to 42) | 0.81 | 1.15 |
+
+**Against the aspirational real targets** (F1): 82 and 81 of 88 axes per batch (target at least 75), front top/bottom 38 of 44 (target 36), back left/right 44 of 44 (target 40), back top/bottom 44 of 44 (target 42). All met on development data. This is coverage, not accuracy.
+
+**Findings:**
+- **Coverage is flat across candidates** (161 to 164) and across training length. The remaining 13 F1 abstentions: 6 axes on the 3 sides where shared geometry fails (v2 fails them too); 3 from the miscut rule (Lucario, Decidueye and Mega Gardevoir ex right edges, all on scan 165012); 2 from the colour-match rule (Mew ex top/bottom, dE 23 on both scans); 1 edge-varies (Pikachu); and 1 support-in-one-half (Mewtwo ex 157/128 top/bottom on scan 141349).
+- **Agreement with centering-v2 fell with longer training** (M1 at 6,250 steps: 126 of 129 within 1 point; F1: 118 of 129). The v2 k95 rose from 0.63 to 1.22 as the fitted temperature fell from 0.276 to 0.240. Repeatability did not suffer (repeat k95 0.57). The 11 axes more than 1 point from v2 are 1.0 to 2.0 points off. They repeat on both scans to within 0.6 points, they sit mostly on back top/bottom (Mew, Wooloo, Fuecoco ex, Mew ex) plus Pikachu front top/bottom, and M1 at 6,250 steps already leaned the same way. These are consistent per card, so they are a difference in where the two engines place an edge, not noise. Which engine is right is unknown until human references exist. They are the first axes to annotate (CARDEDGE_ANNOTATION_PLAN.md).
+- **F4 was confidently wrong once** (section 7.2: Mega Gardevoir ex, 87.2 ± 0.9 on one scan against 50.4 on the other). F1 avoided it only through the miscut rule.
+- **Full-art disagreement with the catalog.** Mewtwo ex 157/128 (30th Celebration) is marked full art by the catalog check, and centering-v2 abstains on it. Every v2-trained model measures left/right at 46.1 on both scans (spread 0.2), and the gradient models measure top/bottom at 42.6 to 42.9. The scan shows a frame band about 2.3 mm wide around the art, with a visible inner boundary where the models put their lines (private crop `exp2/audit/audit_mewtwo_0019_edges.jpg`). Whether that frame is the centering reference for this kind of card is a grading convention for Patrick to decide. Until then, the conservative hybrid sends it to review (amendment 6.2). On synthetic data, full-art cards have no such frame, so the synthetic "0 full-art measurements" result does not transfer to this card.
+- **Selection stability:** every candidate ranks the same on odd and even cards within 1 to 4 axes.
+
+### 7.7 M10 cards (historical regression evidence only)
+
+32 sides from three earlier batches (64 axes), read-only.
+
+| Method | Axes (of 64) | front L/R | front T/B | back L/R | back T/B | Within 1 pt of v2 | Over 2 pt | Only CardEdge |
+|---|---|---|---|---|---|---|---|---|
+| centering-v2 | 56 | 13 | 11 | 16 | 16 | | | |
+| M0 | 18 | 9 | 7 | 0 | 2 | 18/18 | 0 | 0 |
+| M1 | 62 | 16 | 14 | 16 | 16 | 55/56 | 0 | 6 |
+| M4 | 62 | 16 | 14 | 16 | 16 | 55/56 | 0 | 6 |
+| M5 | 62 | 16 | 14 | 16 | 16 | 55/56 | 0 | 6 |
+| F1 | 61 | 16 | 13 | 16 | 16 | 52/55 | 1 | 6 |
+| F4 | 62 | 16 | 14 | 16 | 16 | 55/56 | 0 | 6 |
+| S1 | 62 | 16 | 14 | 16 | 16 | 55/56 | 0 | 6 |
+
+The v2-trained models measure 61 to 62 of 64 axes (centering-v2 56, M0 18). F1's one axis more than 2 points from v2 is Delcatty back top/bottom: F1 39.4 ± 0.1, S1 40.6 ± 1.2, v2 41.9 ± 0.7. F1's stated uncertainty there (0.1 points) is implausibly tight for a 2.5-point engine disagreement. The conservative hybrid flags it for review.
+
+### 7.8 Calibration summary
+
+- Synthetic, in distribution (test2): F1's intervals contain 94.4% of errors (target 95%). Temperatures fitted on odd val2 sides and checked on even sides: 94.7 to 95.2% for the final models.
+- Synthetic, out of distribution: 81.9% (ood2), 70.5% (v1 OOD). Intervals are too narrow under shift.
+- Real repeat scans: the F1 intervals would need only 0.57 times their width to contain 95% of repeat differences. As a precision statement they are conservative.
+- Real, against centering-v2: they would need 1.22 times their width. Because v2 is not truth, this is a lower bound on real inflation only if v2 were perfect. It could be either engine's bias.
+- **Conclusion:** synthetic calibration is good in distribution and does not transfer to shifted or real data. Real calibration needs human references.
+
+### 7.9 Energy-banner hard negatives (brief section 8)
+
+Banners (70% at the top) and rules are part of generator v2, including banners that match the border in colour, near the inner edge.
+
+| Set | Metric | centering-v2 | M0 | F1 | S1 |
+|---|---|---|---|---|---|
+| sel2 banner sides (230 axes) | coverage / conf. wrong | | 5 conf. wrong at screening | 96.5% / 0 | 97.0% / 0 |
+| test2 banner sides (430 axes to measure) | coverage / p95 / conf. wrong | | | 94.4% / 0.179 / 3 | |
+| v2 energy stress (200 sides) | coverage / p95 / conf. wrong | 58% / 0.69 / 0 | 38% / 0.66 / 6 | 99% / 0.17 / 1 | 98% / 0.17 / 0 |
+| v1 energy stress (500 sides; v1's hard case) | coverage / p95 / conf. wrong | 62% / 0.81 / 22 | 78% / 4.79 / 122 | 97% / 0.21 / 2 | 97% / 0.17 / 2 |
+
+Experiment 1's banner failure (122 confidently wrong on v1's energy set) is gone (2). The synthetic example figure `fig_energy.jpg` in the private report shows both generators' banner cases with the truth, M0, F1 and F4.
+
 ## 8. Hybrid inference
 
-(Filled in after the runs.)
+`app/services/cardedge/hybrid.py` (research code, not imported by the application). Policies as defined in the file:
+- **D (fallback):** CardEdge when it measures, otherwise centering-v2.
+- **E (conservative):** agreement within max(U) + 0.5 gives "measured"; a disagreement goes to review; centering-v2 alone stands (today's behaviour); CardEdge alone stands only with U ≤ 2, not out of distribution and not a catalog full-art card.
+- **E+seed:** E with "out of distribution" set when the two independent seeds (F1, S1) do not agree on the axis.
+
+**Real development scans with F1 (176 axes, 88 sides):**
+
+| Method | Measured | Review | Abstained | Added beyond v2 | v2 results moved to review | Sides needing a person (of 88) |
+|---|---|---|---|---|---|---|
+| centering-v2 alone | 134 | 0 | 42 | | | 31 |
+| F1 alone | 163 | 0 | 13 | | | |
+| D fallback | 168 | 0 | 8 | 34 | 0 | 5 |
+| E conservative | 159 | 9 | 8 | 31 | 6 | 12 |
+| E+seed | 157 | 11 | 8 | 29 | 6 | 14 |
+
+- **E's 9 reviews:**
+  - 6 are disagreements of 1 to 2 points with centering-v2 (the consistent per-card differences in 7.6);
+  - 3 are the catalog full-art card.
+- **E+seed's 2 extra reviews** are Marnie's Grimmsnarl front top/bottom, where only F1 measures.
+- **D** gives the most coverage, but it has no cross-check. With F4 it would have reported the 87.2 on Mega Gardevoir ex without any flag. With E, that disagreement with v2 (50.0) would have gone to review.
+- **M10 cards (32 sides):** sides needing a person fall from 7 (v2 alone) to 2 (D) or 3 (E; the one review is Delcatty).
+
+**Synthetic test2 with F1** (section 7.4 table): D raises coverage from 94.6% to 95.2%, and E flags 31 axes for review. Both raise confidently wrong results from 6 to 15 and the maximum error from 8.2 to 21.5. Where F1 abstains and centering-v2 measures, both policies report v2, and v2's own gross errors come with it. On synthetic data, F1 alone is more accurate than either hybrid. The hybrid's value is operational (fewer sides for a person, with disagreements flagged), not accuracy.
+
+**Recommendation (not implemented, not deployed):** if CardEdge is ever integrated, use E (or E+seed) as a second opinion beside centering-v2, show the source and reason for every number, and keep every safety rule. The review counts above are what a person would see on these 22 cards.
 
 ## 9. Future self-supervised adaptation (design only, not executed)
 
@@ -226,8 +497,17 @@ Needs Patrick's approval, because it trains on private scans.
 
 ## 10. Local AI contribution
 
-Two bounded critiques by Qwen4 (`qwen4:35b-a3b-nvfp4`) through the proposal-only gateway, 17 s of inference each. Assignments and outputs: `~/pcs-private/cardedge/exp2/critiques/`. Nothing generated was executed.
+Four bounded Qwen4 (`qwen4:35b-a3b-nvfp4`) jobs through the proposal-only gateway: three completed critiques (15 to 17 s of inference each) and one that timed out during training. Assignments and outputs: `~/pcs-private/cardedge/exp2/critiques/`. Nothing generated was executed.
 - **Generator critique** (8 findings): one led to a change (quantify the linear-light blur bias: amendment 1). One was already answered by a test (rasterisation under the affine feed scale). One is a valid minor point kept as a limitation (the hard 6 dE visibility cut adds label noise near the threshold). Five were not acted on: layout-appearance conjunctions that real cards share (backs lighter inside, banners mostly at the top), the held-out hue boundary, and the geometry abstention mix.
 - **Design critique** (7 findings plus missing information): three led to amendments (development-data bias, matched-steps reference, Stage 3's role). The repeatability-is-not-accuracy point was a fair clarification. It miscounted the real set as 88 unique cards (it is 22 cards, 44 sides per scan). It also asked for ground truth that does not exist yet, which is the known limitation.
+
+- **Final critique of the results and failure analysis** (after all training, with Sol idle; job `pcs-cdbbff58bc2b`, 15 s, 1,695 tokens, first try). Four claims were challenged, four metric risks and three failure points were raised, and five next steps were proposed:
+  - **"The v1 generator's colour templates were the main cause": partly accepted.** The Phase B interventions (grayscale input: 46 to 120 real axes; backs 88 of 88) are direct evidence about the colour templates. But generator v2 changed several things at once, so the training comparison proves the generator as a whole, not the single component. Wording in the handoff is softened to "the strongest identified cause".
+  - **"Input representation barely matters": accepted.** It prompted the check in 7.5: colour-free inputs are confidently wrong 68 and 83 times on v1's OOD set, against 0 to 5 for colour inputs.
+  - **"F1 is robust across seeds": accepted as a limitation.** Two seeds is minimal, so more seeds are listed as a next step.
+  - **"Synthetic accuracy at 6,250 steps is not shown": rejected.** It is in 7.4 (the excerpt sent to the model left it out).
+  - **Metric risks:** the OOD calibration drop is now flagged as a deployment risk (7.5). The others (coverage is not correctness; repeatability is not accuracy) were already stated.
+  - **Its ranked next steps** (human references first, then more seeds, a generator ablation, miscut-threshold sensitivity and real unusual materials) match section 9 and the annotation plan, apart from the ablation, which is a reasonable addition.
+  - No invented numbers were found. Nothing it produced was executed.
 
 - **Metrics critique (failed):** submitted at 00:40 during Stage 2 training, on the assumption that a 20-second GPU job would not matter to a CPU-bound run. It timed out at the gateway's 600 s limit (`sol-46b2183d...`, status `timed_out`). Meanwhile training throughput fell from about 85 to 16 to 37 strips/s and system free memory from 86% to 41%, until Qwen4 unloaded at 00:56. Cost: about 10 to 15 minutes of training time, no output. **Lesson:** with 31 generator workers saturating the CPU, a local LLM can neither load nor generate in time, and it slows training. Local AI jobs run only when Sol is idle. The metrics questions were folded into the final review after training.

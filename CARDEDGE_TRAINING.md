@@ -87,7 +87,7 @@ Same venv, hardware and optimiser configuration as Experiment 1 (AdamW 1e-3, 500
 | `exp2-screen` | M1 lab3, M2 lum1, M3 geo3, M4 labgeo5 (M0 context) | 6,250 (200,000 strips) | data seed 0 | 42 min for all four | about 100 strips/s (GPU-bound, 4 models) | commit `854c818`; best = final for all |
 | `exp2-screen-m5` | M5 labgeo5, wide context (2,364,963 parameters) | 6,250 | data seed 0 (same batches as M1 to M4) | 35 min | data-bound | exploratory; commit `854c818` |
 | `exp2-full` | M4 labgeo5 and M1 lab3 (Stage 2) | 25,000 (800,000 strips) | data seed 0 | 2 h 37 min for both | 80 to 100 strips/s (data-bound) | commit `c33a16d`; best = final; 10 to 15 min lost to a Qwen4 job |
-| `exp2-seed` | M1 lab3 (Stage 3 replicate of the winner) | 25,000 | data seed 1, init seed 1 | (running at this commit) | | commit `3a32d2e`; independent initialisation and data |
+| `exp2-seed` | M1 lab3 (Stage 3 replicate of the winner) | 25,000 | data seed 1, init seed 1 | 2 h 21 min | 90 to 106 strips/s (data-bound) | commit `3a32d2e` (code identical to `c33a16d` apart from report tools); best = final; independent initialisation and data |
 
 Resource use during the screening: MPS driver memory 4.4 GB, system free memory 69 to 89% (Ollama idle; Qwen4 unloaded after the critiques), 31 data workers, no thermal warning, no memory-pressure pause, 0 non-finite losses. Checkpoints: `~/pcs-private/cardedge/exp2/checkpoints/<run>/<model>/` (`best.pt`, `final.pt`, `last.pt`, one `step_XXXXXX.pt` per validation). Histories: `~/pcs-private/cardedge/exp2/experiments/<run>/history.jsonl`. Registry: `~/pcs-private/cardedge/exp2/registry/registry.json`.
 

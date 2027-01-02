@@ -16,8 +16,10 @@ Policies
     both measure and agree within max(U) + AGREE_MARGIN  -> measured, the lower stated uncertainty
     both measure and disagree                            -> review (the gap is reported)
     only v2 measures                                     -> measured from v2 (today's behaviour)
-    only CardEdge measures, U <= CE_ONLY_MAX_UNC, side in distribution -> measured from CardEdge
-    only CardEdge measures otherwise                     -> review
+    only CardEdge measures, U <= CE_ONLY_MAX_UNC, side in distribution, and centering-v2 did not
+        abstain because the catalog marks the card full art   -> measured from CardEdge
+    only CardEdge measures otherwise                     -> review (a catalog full-art card with a
+        frame CardEdge found goes to a person: is that frame the centering reference?)
     neither measures; both say there is no printed border -> abstained: borderless
     neither measures otherwise                           -> abstained
 """
@@ -30,6 +32,10 @@ CE_ONLY_MAX_UNC = 2.0       # points: a CardEdge-only result must be at least th
 
 def _m(a: dict | None) -> bool:
     return bool(a) and a.get("status") == "measured"
+
+
+def _catalog_full_art(a: dict | None) -> bool:
+    return bool(a) and "full-art card" in str(a.get("why") or "")
 
 
 def _no_border(a: dict | None) -> bool:
@@ -62,6 +68,10 @@ def combine(v2: dict | None, ce: dict | None, policy: str = "conservative", ood:
         return {"status": "measured", "first_pct": v2["first_pct"], "unc": v2["unc"], "source": "v2 only",
                 "reason": "CardEdge abstained: " + str((ce or {}).get("why"))}
     if cm:
+        if _catalog_full_art(v2):
+            return {"status": "review", "source": "cardedge only", "cardedge": ce["first_pct"],
+                    "reason": "the catalog marks this card full art but CardEdge found a frame: a person decides "
+                              "whether that frame is the centering reference"}
         if ood:
             return {"status": "review", "source": "cardedge only", "cardedge": ce["first_pct"],
                     "reason": "only CardEdge measured and the side is outside its validated distribution"}
