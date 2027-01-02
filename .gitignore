@@ -20,3 +20,6 @@ data/back_templates/
 data/backups/
 data/pokemon_species_names.csv
 data/
+# CardEdge (M12): training venv lives in training/.venv (covered by .venv/); checkpoints and datasets stay in ~/pcs-private/cardedge
+*.pt
+*.onnx
