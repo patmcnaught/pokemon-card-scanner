@@ -134,3 +134,38 @@ def column_truth(fr: Frame, ln: geom.Line) -> np.ndarray:
     """Depth (strip v) of a scan-pixel line at each column centre."""
     a, b = fr.line_in_strip(ln)
     return a + b * fr.column_u()
+
+
+# ------------------------------------------------------------------ Experiment 2 input representations
+# One function computes every channel any Experiment 2 model may use, from the same BGR strip, for
+# training and inference alike:  0-2 normalised CIELAB (identical to to_lab), 3 dL/du (along the
+# edge), 4 dL/dv (depth), the Scharr derivatives of normalised L, scaled by 1/8 (4x the slope per
+# strip pixel). Padded columns are filled from the nearest valid column before the derivatives (no
+# artificial edge at the padding) and then zeroed in every channel, as extract() does.
+REPR_CHANNELS = {"lab3": (0, 1, 2), "lum1": (0,), "geo3": (0, 3, 4), "labgeo5": (0, 1, 2, 3, 4)}
+N_REPR = 5
+
+
+def extract_bgr(img: np.ndarray, fr_all: dict) -> tuple[np.ndarray, np.ndarray]:
+    """(BGR strips float32 (4, DEPTH, ALONG, 3), column validity (4, NCOL)) in SIDES order."""
+    img_f = img.astype(np.float32) if img.dtype != np.float32 else img
+    return (np.stack([sample_bgr(img_f, fr_all[s]) for s in geom.SIDES]),
+            np.stack([fr_all[s].column_valid() for s in geom.SIDES]))
+
+
+def represent(bgr: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """(4, DEPTH, ALONG, 3) BGR strips and (4, NCOL) validity -> (4, N_REPR, DEPTH, ALONG) float32."""
+    out = np.zeros((bgr.shape[0], N_REPR, DEPTH, ALONG), np.float32)
+    for k in range(bgr.shape[0]):
+        lab = to_lab(bgr[k])
+        pix = np.repeat(valid[k], COL)
+        L = lab[0].copy()
+        idx = np.where(pix)[0]
+        if len(idx):
+            L[:, :idx[0]] = L[:, idx[0]:idx[0] + 1]
+            L[:, idx[-1] + 1:] = L[:, idx[-1]:idx[-1] + 1]
+        out[k, :3] = lab
+        out[k, 3] = cv2.Scharr(L, cv2.CV_32F, 1, 0, borderType=cv2.BORDER_REPLICATE) / 8.0
+        out[k, 4] = cv2.Scharr(L, cv2.CV_32F, 0, 1, borderType=cv2.BORDER_REPLICATE) / 8.0
+        out[k][:, :, ~pix] = 0.0
+    return out

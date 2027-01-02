@@ -37,9 +37,15 @@ def down(a: int, b: int) -> nn.Sequential:
 
 
 class CardEdgeM0(nn.Module):
-    def __init__(self):
+    """in_ch: input channels (3 for CIELAB; Experiment 2 variants use 1, 3 or 5). ctx: "m0" is the
+    Experiment 1 edge-context layer (one kernel-5 conv along the 140 columns, about 3 mm); "wide"
+    adds three dilated residual 1-D convs (dilation 2, 4, 8) so a column sees about 40 mm of the
+    edge (Experiment 2 variant M5 only). Defaults reproduce CardEdge-M0 exactly."""
+
+    def __init__(self, in_ch: int = 3, ctx: str = "m0"):
         super().__init__()
-        self.stem = down(3, 32)
+        self.in_ch, self.ctx_kind = in_ch, ctx
+        self.stem = down(in_ch, 32)
         self.s1 = nn.Sequential(Res(32), Res(32))
         self.d2 = down(32, 64)
         self.s2 = nn.Sequential(Res(64), Res(64))
@@ -47,6 +53,8 @@ class CardEdgeM0(nn.Module):
         self.s3 = nn.Sequential(Res(96), Res(96))
         self.col = nn.Conv1d(96 * 16, 256, 1)
         self.ctx = nn.Conv1d(256, 256, 5, padding=2)
+        if ctx == "wide":
+            self.ctx_wide = nn.ModuleList([nn.Conv1d(256, 256, 5, padding=2 * d, dilation=d) for d in (2, 4, 8)])
         self.h_out = nn.Conv1d(256, NBINS + 1, 1)
         self.h_in = nn.Conv1d(256, NBINS + 1, 1)
         self.h_vis = nn.Conv1d(256, 1, 1)
@@ -56,6 +64,9 @@ class CardEdgeM0(nn.Module):
         b, c, d, w = x.shape
         x = F.relu(self.col(x.reshape(b, c * d, w)))
         x = F.relu(x + self.ctx(x))
+        if self.ctx_kind == "wide":
+            for c in self.ctx_wide:
+                x = F.relu(x + c(x))
         return self.h_out(x), self.h_in(x), self.h_vis(x)[:, 0]
 
 
