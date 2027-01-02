@@ -66,16 +66,17 @@ class Stream(IterableDataset):
 
 
 def collate(recs: list[dict]) -> dict:
-    out = {}
-    for k in recs[0]:
-        v = np.stack([r[k] for r in recs])
-        out[k] = torch.from_numpy(v)
-    return out
+    """Stack records into numpy arrays. Batches cross the worker boundary as pickled numpy
+    arrays, never as torch tensors: on macOS torch's default tensor sharing (file_system, via
+    torch_shm_manager) stalled the first Experiment 1 launch after 900 steps and leaked shared
+    memory (system free memory fell from 90% to 37%)."""
+    return {k: np.stack([r[k] for r in recs]) for k in recs[0]}
 
 
 def to_device(b: dict, dev) -> dict:
     o = {}
     for k, v in b.items():
+        v = torch.from_numpy(v) if isinstance(v, np.ndarray) else v
         if k == "x":
             o[k] = v.to(dev, non_blocking=True).float()
         elif v.dtype == torch.bool or k in ("st_in", "family", "edge"):

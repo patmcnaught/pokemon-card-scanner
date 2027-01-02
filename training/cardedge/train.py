@@ -173,7 +173,7 @@ class FixedSet(torch.utils.data.IterableDataset):
             for i in rng.permutation(self.idx):
                 b = batch_from_store(self.x, self.metas, [int(i)], u)
                 for k in range(4):
-                    yield {kk: vv[k].numpy() for kk, vv in b.items()}
+                    yield {kk: vv[k] for kk, vv in b.items()}
 
 
 def main():
@@ -275,6 +275,9 @@ def main():
             if bad_run >= 20:
                 save(ck_dir / "last.pt")
                 say("20 non-finite losses in a row: stopping")
+                import multiprocessing as mp
+                for ch in mp.active_children():
+                    ch.terminate()
                 sys.exit(2)
             continue
         bad_run = 0
@@ -331,7 +334,13 @@ def main():
         say(f"finished {step} steps: final.pt saved")
     log.close()
     hist.close()
-    os._exit(0)          # do not wait on persistent data workers
+    # stop the persistent data workers explicitly, then exit without waiting on their queues
+    import multiprocessing as mp
+    for ch in mp.active_children():
+        ch.terminate()
+    for ch in mp.active_children():
+        ch.join(timeout=10)
+    os._exit(0)
 
 
 if __name__ == "__main__":
