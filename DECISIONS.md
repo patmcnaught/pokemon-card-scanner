@@ -263,3 +263,19 @@ Rejected: keeping every card object in memory (real cards carry large centering 
 ## 2026-12-31: Corrections become a private dataset, never automatic retraining (milestone 11)
 Why: the owner wants corrections to improve the system without silent behaviour changes. Each correction keeps the prediction, candidates, evidence, algorithm version, scans and checksums; a person verifies it before it may join the development set (never validation); replay scores any recognizer on them. Changing production needs an evaluation and approval.
 Rejected: feeding corrections straight into thresholds or references (the pre-existing confirmed-reference library is flagged for the owner's decision instead).
+
+## 2027-01-01: CardEdge training data is procedural only, truth before rasterisation (milestone 12)
+Why: Patrick's decision 2 (no catalog art, scans, outside measurements or pretrained weights). Edges are drawn analytically from signed distances to the true lines, so truth is exact (rasterisation error under 0.01 mm) and every invalid geometry is redrawn and counted, never silently labelled.
+Rejected: catalog artwork for the interior (image rights, decision 2); storing rendered datasets (regenerated from seeds and manifests instead).
+
+## 2027-01-01: CardEdge uncertainty inflates for correlated columns (milestone 12)
+Why: adjacent columns share receptive fields. Monte Carlo showed i.i.d. least-squares intervals cover only 30 to 56% at realistic correlation; an AR(1) inflation with a Student-t quantile restores 91 to 96%, and a temperature fitted on half the validation set calibrates the rest (94.4% held-out).
+Rejected: trusting column agreement as confidence (brief 7D).
+
+## 2027-01-01: CardEdge decoding rules chosen on validation, frozen before the test (milestone 12)
+Why: all 20 false measurements at the first validation were miscuts where the inner frame band looked like a border. Adopting centering-v2's opposite-border colour rule, the truth's own 0.30 mm miscut rule and a 20% support share cut confidently wrong from 25 to 6 on validation. The test was evaluated once afterwards.
+Rejected: further rule iterations after seeing test results.
+
+## 2027-01-01: CardEdge-M0 is not promoted to any preview (milestone 12)
+Why: strong on synthetic data (94.9% coverage, p95 0.096 points against v2's 54.0% and 0.747) but it measures only 22 to 23 of 88 real development axes (v2 66 to 68), mostly saying "no printed border": the synthetic-to-real gap. The refinement step also made synthetic results worse.
+Rejected: deploying the combined rule (adds 3 to 5 real axes that still need human verification, slightly worse repeatability). Next: Experiment 2 on the generator gap, with Patrick's approval.

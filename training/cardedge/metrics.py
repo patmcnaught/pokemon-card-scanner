@@ -72,7 +72,10 @@ def coverage_curve(recs: list[dict], score_key: str = "unc", points=(0.5, 0.6, 0
 def temperature_for(recs: list[dict], target: float = 0.95) -> float:
     """Smallest scale T on the stated uncertainty so that the target share of measured errors
     lies inside T x unc (uncertainty abstention ignored here; used on validation only)."""
-    r = np.array([abs(x["err"]) / x["unc"] for x in recs if x["status"] == "measured" and x.get("unc")])
+    # only axes that should be measured and have a finite error (a false measurement of a
+    # borderless or clipped axis has no true ratio, and a NaN would poison the quantile)
+    r = np.array([abs(x["err"]) / x["unc"] for x in recs if x["status"] == "measured" and x.get("unc")
+                  and x["expected"] == "measure" and x.get("err") is not None and np.isfinite(x["err"])])
     if not len(r):
         return 1.0
     return float(max(1e-3, np.quantile(r, target)))

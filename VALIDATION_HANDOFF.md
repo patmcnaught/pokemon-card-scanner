@@ -1,5 +1,31 @@
 # Validation Handoff
 
+# Milestone 12 (2027-01-01): CardEdge v1, Experiments 0 and 1 (branch `dev/cardedge-v1` only)
+
+Worktree `~/Projects/pcs-cardedge`. Design v0.4 approved by Patrick. Nothing deployed, no preview started, no instance on 8420 to 8424 touched, no scanner access, no live data changed, no pretrained weights or outside images used. Label: simulated (synthetic) and hardware scans read only (real replay, no ground truth).
+
+**Commits** (in order): `94c8055` shared geometry; `1e56c6d` generator, model, decoding; `76c217c` Experiment 0 complete; `8186052` loader fix and evaluation tools; `3f58b0e` inference interface and integration doc; `00c4429` decoding rules frozen before the test; `4a15160` temperatures and design record; final documentation commit (see `git log`).
+
+**What to review**
+1. CARDEDGE_EVALUATION.md sections 1 and 8: the verdict and the Experiment 2 proposal.
+2. The HTML report: `~/pcs-private/cardedge/evaluations/exp1/report/report.html` (training curves, tables, visual comparisons; synthetic only).
+3. The private real-scan sheets: `~/pcs-private/cardedge/replay/sheet-dev-141349.png` and `sheet-dev-165012.png`.
+4. The synthetic contact sheets in Git: `docs/cardedge/synthetic_cards.png` and `synthetic_strips.png`.
+
+**Results in one paragraph:** CardEdge-M0 (1,380,579 parameters) trained for 800,000 strips in 1 h 52 min. On the synthetic test it measures 94.9% of axes with a mean error of 0.081 and a p95 of 0.096 points (centering-v2: 54.0%, 0.397, 0.747). Modern front top/bottom coverage is 93.1% (v2 55.9%), and every full-art side abstains. It takes energy banners for the border (52 of 53 confidently wrong), and refinement makes it worse. On real scans it measures only 22 to 23 of 88 axes (v2 66 to 68), because it does not recognise real borders. **Not ready for a preview.**
+
+**Checks**
+- App suite: 555 passed, 4 skipped, after the geometry refactor and at the end.
+- Training suite: `cd training && .venv/bin/python -m pytest -q`, 30 passed.
+- centering-v2 is bit-identical on 16 synthetic, 88 development and 36 M10 sides (golden test `tests/test_card_geometry.py`).
+
+**Rollback:** revert `94c8055` to restore the original `centering.py` (outputs are identical either way). Delete `app/services/cardedge/`, `training/` and `~/pcs-private/cardedge/` to remove everything else (CARDEDGE_INTEGRATION.md).
+
+**Decisions for Patrick**
+1. Approve Experiment 2 with the scope in CARDEDGE_EVALUATION.md section 8: closing the synthetic-to-real gap first. A second training run needs your approval.
+2. Keep refinement out of the default path, and base the combined rule on the network lines.
+3. Whether to merge the shared-geometry refactor (`94c8055`) into the main line independently of CardEdge. It changes no output.
+
 # Milestone 11 (2026-12-31): identification accuracy, physical reconciliation, collection intelligence
 
 Branch `dev/sol-phase0-1`. Commits: `448378b` (reconciliation v2, back-surface fingerprint), `49fbb32` (premium protection, correction dataset), `4b00827` (scale, analytics, visual-only identification), `020fcbe` and `3c77462` (surface only supports a match, cohort margin), `aab5441` (Collection and Corrections pages, calibration fail-closed, recovery tests), `5bd0b98` and `531bcc4` (visual-only threshold), `cc55b74` (printing panel, browser checks), `66e19f9` (background refresh, docs), and the docs commit after it.

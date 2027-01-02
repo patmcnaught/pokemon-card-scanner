@@ -1,5 +1,18 @@
 # Project Status
 
+Last updated: 2027-01-01 (sol), **branch `dev/cardedge-v1`: milestone 12, CardEdge v1 (Experiments 0 and 1 done; stopped for Patrick's review).** The main line (`dev/sol-phase0-1`, milestone 11) is unchanged by this branch; 8421 still runs `30faf6d`; previews 8420, 8422, 8423, 8424 untouched. The fi-7160 is offline (broken USB connector).
+
+## Milestone 12 (2027-01-01): CardEdge v1, first custom-trained model (branch only)
+
+- **Built:** shared outer geometry (`app/services/card_geometry.py`, centering-v2 bit-identical), procedural synthetic generator with exact truth, strip extraction, CardEdge-M0 (1,380,579 parameters, 5.5 MB), decoding with correlation-aware uncertainty, refinement, evaluation and replay tools, an isolated training venv. Not integrated, disabled, nothing deployed.
+- **Trained:** 25,000 steps (800,000 strips) on MPS in 1 h 52 min, about 124 strips/s (bound by procedural generation), 4.4 GB GPU memory, deterministic.
+- **Synthetic test (2,000 sides):** network lines measure 94.9% of axes (centering-v2 54.0%), mean error 0.081 points (v2 0.397), p95 0.096 (v2 0.747), modern front top/bottom coverage 93.1% (v2 55.9%); full art always abstains. Weakness: energy banners (52 of 53 confidently wrong). Refinement made results worse. Label: simulated.
+- **Real scans (22 development cards twice, read only):** CardEdge measures only 22 and 23 of 88 axes (v2 66 and 68); it says "no printed border" on most real borders (the synthetic-to-real gap). Where it measures it is repeatable (18/19) and within 0.3 to 0.4 points of v2. Label: hardware scans (read only), no ground truth.
+- **Verdict:** not ready for an isolated preview. Experiment 2 should close the synthetic-to-real gap first (CARDEDGE_EVALUATION.md section 8). Needs Patrick's decision.
+- Details: CARDEDGE_EVALUATION.md, CARDEDGE_TRAINING.md, CARDEDGE_DATASET.md, CARDEDGE_INTEGRATION.md, VALIDATION_HANDOFF.md "Milestone 12".
+
+## Previous state (main line, milestone 11)
+
 Last updated: 2026-12-31 (sol), milestone 11 on branch `dev/sol-phase0-1` (identification +2.7 points on held-out test6 with no new wrong answers, reconciliation v2 with a back-surface fingerprint and feed position never proof, premium cross-set variant protection, correction dataset, Collection page, caches for 100,000 cards, recovery tests; isolated synthetic preview on 8424). **8421 still runs `30faf6d`** (milestone 11 not deployed; decision in VALIDATION_HANDOFF.md section 12). The fi-7160 is offline (broken USB connector). Previews on 8422 (M9), 8423 (M10), 8424 (M11).
 
 Scope: eBay is the only selling marketplace. TCGplayer (via TCGCSV) is used only for catalog identification and as a reference price. The TCGplayer CSV exports are deprecated.
@@ -12,8 +25,7 @@ Labels: hardware-tested / software-tested / simulated / unverified (definitions 
 - **Scanner:** offline until the USB connector is repaired. The 63-card physical calibration scan is pending.
 - **Milestone 11.6 (local AI benchmark):** done, no application code changed. Qwen4 is the best local model, but delegating small functions cost about 3x the cloud tokens of writing them directly. Routing: LOCAL_AI_ROUTING.md.
 - **Milestone 11.7 (context optimization):** done. This repo now has a short `CLAUDE.md` (boundaries plus a read-on-demand index). Global instructions were slimmed outside the repo.
-- **CardEdge (design draft, awaiting Patrick):** `CARDEDGE_DESIGN.md` v0.1 proposes shared card geometry, edge defect segments in mm with uncertainty, repeat-noise thresholds, a synthetic damage set and edge references. Four decisions in its section 9. The Qwen4 critique failed on structure (4 of 4 attempts; the gateway control passed), so only Claude has reviewed it. No code yet.
-- **CardEdge original plan:** centering and edge measurement as the next development track. Start it in a fresh session. Claude writes the design and the measurement math, with hidden tests. Qwen4 critiques the design doc before building. Local models are used only for large repetitive new modules. No CardEdge training until Patrick approves the design.
+- **CardEdge:** superseded by milestone 12 above (design v0.4 approved; Experiments 0 and 1 done on `dev/cardedge-v1`).
 
 ## Milestone 11.5 (2027-01-01): local AI pilot
 
