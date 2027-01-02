@@ -22,7 +22,10 @@ Nothing in the application imports CardEdge. No preview or production instance r
 | Decoding, refinement, uncertainty | `app/services/cardedge/lines.py` | soft-argmax, robust line fits, AR(1) correlation inflation with a Student-t quantile, full-resolution step refinement, 4-point abstention rule |
 | Inference entry point | `app/services/cardedge/infer.py` | `load(path, sha256)`, `measure_side(img, dpi, model, temperature)`; numpy and OpenCV only |
 
-These modules need only numpy and OpenCV. They are not imported by `app/main.py` or any service.
+| Experiment 2 input representation | `app/services/cardedge/strips.py` (`extract_bgr`, `represent`, `REPR_CHANNELS`) | the 5-channel input (CIELAB plus lightness derivatives) for training and inference alike; CIELAB channels are bit-identical to M0's input |
+| Hybrid policies | `app/services/cardedge/hybrid.py` | per-axis "fallback" and "conservative" combination with centering-v2; disagreement, wide CardEdge-only intervals and out-of-distribution sides go to review, never to measured |
+
+These modules need only numpy and OpenCV (hybrid.py is pure Python). They are not imported by `app/main.py` or any service. `infer.measure_side` still implements Experiment 1's M0 path (CIELAB input, optional refinement). An Experiment 2 model needs its channel subset and no refinement: see CARDEDGE_EXPERIMENT_2.md section 8 before wiring one in.
 
 ## Future steps (each needs Patrick's approval; none is part of milestone 12)
 

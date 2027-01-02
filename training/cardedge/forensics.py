@@ -235,7 +235,7 @@ def _extract_one(args) -> dict:
     from training.cardedge import sample, synth
     kind = args[0]
     if kind == "real":
-        _, set_name, rec, path = args
+        set_name, rec, path = args[1:4]
         img = cv2.imread(path)
         v2 = rec["v2"]
         meta = {"kind": "real", "set": set_name, "id": rec["id"], "name": rec["name"], "card_set": rec.get("set"),
@@ -281,7 +281,52 @@ def _extract_one(args) -> dict:
             e["native_error"] = repr(ex)
         edges[sd] = e
     meta["edges"] = edges
-    return {"meta": meta, "bgr": bgr.astype(np.float16)}
+    return {"meta": meta, "bgr": bgr.astype(np.float32 if kind == "real" and args[-1:] == ("f32",) else np.float16)}
+
+
+def extract_real32(workers: int) -> None:
+    """Exact float32 strips of the development and M10 sides for evaluation (the float16 copies
+    used for the statistics differ by up to 0.125 of a level, enough to flip one borderline axis)."""
+    for kind, names in (("real32", REAL_SETS), ("m1032", ("val-112351", "val-113415", "val-135613"))):
+        jobs = []
+        for name in names:
+            d = REPLAY / name
+            cards = {c["id"]: c for c in json.loads((d / "set.json").read_text())["cards"]}
+            for line in (d / "results.jsonl").read_text().splitlines():
+                rec = json.loads(line)
+                jobs.append(("real", name, rec, cards[rec["id"]][rec["side"]], "f32"))
+        metas, strips = [], []
+        with ProcessPoolExecutor(workers) as ex:
+            for res in ex.map(_extract_one, jobs, chunksize=1):
+                res["meta"]["row"] = len(strips) if "bgr" in res else None
+                metas.append(res["meta"])
+                if "bgr" in res:
+                    strips.append(res["bgr"])
+        np.save(OUT / f"strips_{kind}.npy", np.stack(strips))
+        (OUT / f"meta_{kind}.json").write_text(json.dumps(metas))
+        print(kind, len(metas), "sides,", len(strips), "with strips")
+
+
+def extract_m10(workers: int) -> None:
+    """Strips of the 16 M10 cards (historical regression evidence only; read-only replay copies)."""
+    jobs = []
+    for name in ("val-112351", "val-113415", "val-135613"):
+        d = REPLAY / name
+        cards = {c["id"]: c for c in json.loads((d / "set.json").read_text())["cards"]}
+        for line in (d / "results.jsonl").read_text().splitlines():
+            rec = json.loads(line)
+            jobs.append(("real", name, rec, cards[rec["id"]][rec["side"]]))
+    metas, strips = [], []
+    with ProcessPoolExecutor(workers) as ex:
+        for res in ex.map(_extract_one, jobs, chunksize=1):
+            res["meta"]["kind"] = "m10"
+            res["meta"]["row"] = len(strips) if "bgr" in res else None
+            metas.append(res["meta"])
+            if "bgr" in res:
+                strips.append(res["bgr"])
+    np.save(OUT / "strips_m10.npy", np.stack(strips))
+    (OUT / "meta_m10.json").write_text(json.dumps(metas))
+    print("m10", len(metas), "sides,", len(strips), "with strips")
 
 
 def extract(n_syn: int, workers: int) -> None:
@@ -310,12 +355,16 @@ def extract(n_syn: int, workers: int) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["extract", "stats", "infer"])
+    ap.add_argument("cmd", choices=["extract", "extract-m10", "extract-real32", "stats", "infer"])
     ap.add_argument("--n-syn", type=int, default=400)
     ap.add_argument("--workers", type=int, default=30)
     a = ap.parse_args()
     if a.cmd == "extract":
         extract(a.n_syn, a.workers)
+    elif a.cmd == "extract-m10":
+        extract_m10(a.workers)
+    elif a.cmd == "extract-real32":
+        extract_real32(a.workers)
     elif a.cmd == "stats":
         from training.cardedge import forensics_stats
         forensics_stats.main()

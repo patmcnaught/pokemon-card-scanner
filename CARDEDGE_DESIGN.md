@@ -298,3 +298,17 @@ Where the implementation differs from sections 1 to 16:
 | Refinement | v2 step detector within 0.3 mm | half-departure crossing between the medians 0.3 to 0.6 mm either side of the network line, step at least 8 dE, refit; moves over 0.15 mm rejected with added uncertainty | the same convention as v2, on a per-column profile |
 | Combined method | not specified | agree within max(U) + 0.5: the lower stated uncertainty; only CardEdge with U at most 2: CardEdge; only v2: v2; disagree: abstain | Qwen4 critique: symmetric choice |
 | Validation set use | early stopping and temperature | best checkpoint by validation loss; decoding rules and temperature from validation; the test set evaluated once | - |
+
+## 18. Experiment 2 changes (milestone 12.1)
+
+Details and evidence: CARDEDGE_EXPERIMENT_2.md (forensics, generator, matrix, results) and CARDEDGE_RESEARCH.md.
+
+| Item | Experiment 1 | Experiment 2 | Why |
+|---|---|---|---|
+| Generator | `cardedge-synth-1` (`synth.py`): 10 families, each with one narrow palette, texture and inner polarity | `cardedge-synth-2` (`synth2.py`): the same geometry and truth, appearance attributes sampled independently (border colour over the Lab gamut, 7 materials, 0 to 3 frame bands of random polarity, the same materials in artwork and full art), realistic back statistics, banner and rule-line decoys, a measured scanner model | M0 learned family colour and texture templates (grayscale recovered 88/88 real back axes; a dark sparkle border collapsed synthetic coverage) |
+| Visibility truth | occluded where text or art is within 0.3 mm | also occluded where the local contrast across the true line is below 6 dE in the final strip | random colours can make an edge invisible; positions there would teach invention |
+| Input | CIELAB (3 channels) | one shared representation (`strips.represent`): CIELAB plus the Scharr derivatives of lightness along and across the edge; each model takes a subset (`REPR_CHANNELS`: lab3, lum1, geo3, labgeo5) | controlled input comparison with one preprocessing function for training and inference |
+| Model | CardEdge-M0 | the same layout with `in_ch` 1, 3 or 5 (parameter counts within 0.05%); optional `ctx="wide"` (three dilated 1-D context convolutions, about 40 mm along the edge, +983k parameters) | the input and context questions, with everything else fixed |
+| Training | one model per run | `train2.py`: several candidates on one shared generator stream (identical batches), each with its own optimiser | generation was the bottleneck; sharing makes the comparison controlled and nearly free |
+| Scanner blur | encoded values | linear light on half of the sides, encoded values on the other half | linear-light blur shifts the encoded 50% crossing of a high-contrast edge by up to about 40 µm; the fi-7160's behaviour is not settled |
+| Hybrid | D: agree within max(U) + 0.5 (refined lines) | `app/services/cardedge/hybrid.py` on network lines: "fallback" (CardEdge first, v2 where it abstains) and "conservative" (agreement, v2 only, CardEdge only with U at most 2 and an in-distribution side, disagreement to review) | refinement was dropped from the default path after Experiment 1 |

@@ -32,18 +32,28 @@ SETS = ("dev-141349", "dev-165012")
 AXES = ("left_right", "top_bottom")
 
 
-def load(repr_dtype=np.float16) -> dict:
+M10_SETS = ("val-112351", "val-113415", "val-135613")
+
+
+def load_m10() -> dict:
+    """The 16 M10 cards (historical regression evidence only), extracted by forensics extract-m10."""
+    return load(np.float32, kind="m1032" if (FOR / "meta_m1032.json").exists() else "m10", sets=M10_SETS)
+
+
+def load(repr_dtype=np.float16, kind: str | None = None, sets=SETS) -> dict:
     """Representation (N, 4, 5, D, A) of the real sides with strips, their metas, and v2 results
     for every real side (including those whose geometry failed)."""
     from app.services.cardedge import strips as S
-    metas_all = json.loads((FOR / "meta_real.json").read_text())
-    X = np.load(FOR / "strips_real.npy", mmap_mode="r")
+    if kind is None:                       # exact float32 strips when extracted (evaluation), else the float16 copies
+        kind = "real32" if (FOR / "meta_real32.json").exists() else "real"
+    metas_all = json.loads((FOR / f"meta_{kind}.json").read_text())
+    X = np.load(FOR / f"strips_{kind}.npy", mmap_mode="r")
     metas = [m for m in metas_all if m.get("row") is not None]
     reps = np.zeros((len(metas), 4, S.N_REPR, S.DEPTH, S.ALONG), repr_dtype)
     for i, m in enumerate(metas):
         reps[i] = S.represent(np.asarray(X[m["row"]], np.float32), np.array(m["valid"], bool))
     v2 = {}
-    for name in SETS:
+    for name in sets:
         for line in (PRIV / "replay" / name / "results.jsonl").read_text().splitlines():
             r = json.loads(line)
             v2[(name, r["id"], r["side"])] = r["methods"]["A_v2"]
@@ -81,7 +91,7 @@ def _reason(why):
 
 def metrics(dec: list[dict], real: dict) -> dict:
     metas, v2 = real["metas"], real["v2"]
-    per_set = {s: 0 for s in SETS}
+    per_set = Counter()
     groups = Counter()
     reasons = Counter()
     by_key = {}
@@ -107,11 +117,10 @@ def metrics(dec: list[dict], real: dict) -> dict:
                 only_v2 += 1
         for sd, w in d["inner_why"].items():
             reasons[_reason(w)] += 1
-    rep = [abs(v[SETS[0]]["first_pct"] - v[SETS[1]]["first_pct"]) for v in by_key.values()
-           if all(v.get(s, {}).get("status") == "measured" for s in SETS)]
-    rep_in = [abs(v[SETS[0]]["first_pct"] - v[SETS[1]]["first_pct"]) <= math.hypot(v[SETS[0]]["unc"], v[SETS[1]]["unc"])
-              for v in by_key.values() if all(v.get(s, {}).get("status") == "measured" for s in SETS)]
-    return {"axes_per_set": per_set, "axes_total": int(sum(per_set.values())), "groups": dict(groups),
+    pairs = [v for v in by_key.values() if all(v.get(s, {}).get("status") == "measured" for s in SETS)]
+    rep = [abs(v[SETS[0]]["first_pct"] - v[SETS[1]]["first_pct"]) for v in pairs]
+    rep_in = [abs(v[SETS[0]]["first_pct"] - v[SETS[1]]["first_pct"]) <= math.hypot(v[SETS[0]]["unc"], v[SETS[1]]["unc"]) for v in pairs]
+    return {"axes_per_set": dict(per_set), "axes_total": int(sum(per_set.values())), "groups": dict(groups),
             "repeat_pairs": len(rep), "repeat_within_unc": int(sum(rep_in)),
             "repeat_mean_diff": float(np.mean(rep)) if rep else None, "repeat_max_diff": float(np.max(rep)) if rep else None,
             "both_with_v2": both, "v2_within_1pt": agree1, "v2_over_2pt": over2, "only_cardedge": only_ce, "only_v2": only_v2,
